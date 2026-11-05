@@ -4,6 +4,7 @@
 
   "project": {
     "lanes": {
+      "gatsby-verification": { "stack": "bun-cli", "cwd": ".", "$comment": "Focused verification of Gatsby adoption and declared unsupported results, with one worker." },
       "nen": { "stack": "bun-cli", "cwd": "." },
       "device-records": { "stack": "bun-cli", "cwd": "." },
       "release-guard": {
@@ -25,6 +26,50 @@
     },
 
     "verbs": {
+      "gatsby-verification": {
+        "test": {
+          "exe": "bunx",
+          "argv": [
+            "vitest",
+            "run",
+            "src/cli/json-shape.test.ts",
+            "src/profiles/pack.test.ts",
+            "src/profiles/gatsby.test.ts",
+            "src/shu/typecheck.test.ts",
+            "src/shu/unsupported.test.ts",
+            "src/shu/detect.test.ts",
+            "src/scaffold/templates.test.ts",
+            "src/shu/run.test.ts",
+            "src/shu/coverage.test.ts",
+            "src/dev/matrix.test.ts",
+            "src/shu/command.test.ts",
+            "--maxWorkers=1",
+            "--coverage",
+            "--coverage.provider=v8",
+            "--coverage.reporter=lcov",
+            "--coverage.reportsDirectory=.nen/gatsby-verification/coverage",
+            "--reporter=default",
+            "--reporter=junit",
+            "--outputFile.junit=.nen/gatsby-verification/junit.xml"
+          ],
+          "artifacts": [
+            ".nen/gatsby-verification/junit.xml",
+            ".nen/gatsby-verification/coverage/lcov.info"
+          ],
+          "why": "Runs the Gatsby adoption and unsupported-result suites plus their profile, detection, execution, coverage, and documentation consumers. One worker writes dedicated JUnit and LCOV artifacts."
+        },
+        "coverage": {
+          "exe": "bun",
+          "argv": [
+            "--eval",
+            "const file = Bun.file('.nen/gatsby-verification/coverage/lcov.info'); if (!(await file.exists()) || file.size === 0) throw new Error('Missing scoped Gatsby capture');"
+          ],
+          "artifacts": [
+            ".nen/gatsby-verification/coverage/lcov.info"
+          ],
+          "why": "Checks that the scoped LCOV exists before Nen reads it. Use --from-capture to verify that the report belongs to the current tree."
+        }
+      },
       "nen": {
         "build": {
           "exe": "bun",

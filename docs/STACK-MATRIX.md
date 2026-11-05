@@ -331,7 +331,7 @@ Adopt the documented Gatsby/Jest configuration: this lane has no jest.config.cjs
 
 | pattern | must contain | why |
 | --- | --- | --- |
-| `jest.config.cjs` |  | Required adoption configuration from the documented Gatsby/Jest fixture. |
+| `./jest.config.cjs` |  | Required adoption configuration from the documented Gatsby/Jest fixture. |
 
 ### Cross-checks for `test`, `coverage`
 
@@ -339,7 +339,7 @@ Adopt the documented Gatsby/Jest configuration: this lane has no jest-preprocess
 
 | pattern | must contain | why |
 | --- | --- | --- |
-| `jest-preprocess.cjs` |  | Required adoption configuration from the documented Gatsby/Jest fixture. |
+| `./jest-preprocess.cjs` |  | Required adoption configuration from the documented Gatsby/Jest fixture. |
 
 ### Cross-checks for `test`, `coverage`
 
@@ -347,7 +347,7 @@ Adopt the documented Gatsby/Jest configuration: this lane has no setup-test-env.
 
 | pattern | must contain | why |
 | --- | --- | --- |
-| `setup-test-env.cjs` |  | Required adoption configuration from the documented Gatsby/Jest fixture. |
+| `./setup-test-env.cjs` |  | Required adoption configuration from the documented Gatsby/Jest fixture. |
 
 ### Cross-checks for `test`, `coverage`
 

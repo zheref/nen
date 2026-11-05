@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdirSync, cpSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, cpSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeTempDir } from "../testing/tempdir.js";
 import { detect } from "../shu/detect.js";
@@ -38,6 +38,16 @@ describe("Gatsby recommended Jest adoption (#530)", () => {
       expect(lane?.verbs.test).toMatchObject({ unsupported: expect.stringContaining(file) });
       expect(lane?.verbs.coverage).toMatchObject({ unsupported: expect.stringContaining(file) });
     });
+
+    it(`withholds test/coverage when ${file} exists only in a nested directory`, () => {
+      const root = fixture();
+      const nested = join(root, "examples");
+      mkdirSync(nested);
+      renameSync(join(root, file), join(nested, file));
+      const lane = detect(root, "linux").lanes.find((entry) => entry.stack === "gatsby");
+      expect(lane?.verbs.test).toMatchObject({ unsupported: expect.stringContaining(file) });
+      expect(lane?.verbs.coverage).toMatchObject({ unsupported: expect.stringContaining(file) });
+    });
   }
 
   function withoutDevDependencies(names: readonly string[] | "all"): string {
@@ -71,6 +81,23 @@ describe("Gatsby recommended Jest adoption (#530)", () => {
       expect(lane?.verbs.coverage).toMatchObject({ unsupported: expect.stringContaining(`declares no "${dependency}"`) });
     });
   }
+
+  it("withholds the local Jest command when only a script and a differently scoped package name Jest", () => {
+    const root = withoutDevDependencies(["jest"]);
+    const manifestPath = join(root, "package.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+      devDependencies: Record<string, string>;
+      scripts: Record<string, string>;
+    };
+    manifest.scripts.jest = "jest --version";
+    manifest.devDependencies["@example/jest"] = "1.0.0";
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+    const lane = detect(root, "linux").lanes.find((entry) => entry.stack === "gatsby");
+    expect(lane?.verbs.test).toBeUndefined();
+    expect(lane?.verbs.coverage).toBeUndefined();
+    expect(lane?.notes.join("\n")).toContain("node_modules/jest/bin/jest.js");
+    expect(lane?.notes.join("\n")).toContain("declares no such dependency");
+  });
 
   it("roots report artifacts at the nested lane without changing the runner cwd", () => {
     const root = makeTempDir("nen-gatsby-nested-");

@@ -209,7 +209,7 @@
       ],
       "markers": [
         {
-          "pattern": "jest.config.cjs",
+          "pattern": "./jest.config.cjs",
           "contains": null,
           "why": "Required adoption configuration from the documented Gatsby/Jest fixture."
         }
@@ -223,7 +223,7 @@
       ],
       "markers": [
         {
-          "pattern": "jest-preprocess.cjs",
+          "pattern": "./jest-preprocess.cjs",
           "contains": null,
           "why": "Required adoption configuration from the documented Gatsby/Jest fixture."
         }
@@ -237,7 +237,7 @@
       ],
       "markers": [
         {
-          "pattern": "setup-test-env.cjs",
+          "pattern": "./setup-test-env.cjs",
           "contains": null,
           "why": "Required adoption configuration from the documented Gatsby/Jest fixture."
         }
