@@ -4,6 +4,7 @@
 
   "project": {
     "lanes": {
+      "gatsby-fixture": { "stack": "gatsby", "cwd": "fixtures/gatsby-jest", "$comment": "Pinned Jest component fixture with its own coverage capture." },
       "gatsby-verification": { "stack": "bun-cli", "cwd": ".", "$comment": "Focused verification of Gatsby adoption and declared unsupported results, with one worker." },
       "nen": { "stack": "bun-cli", "cwd": "." },
       "device-records": { "stack": "bun-cli", "cwd": "." },
@@ -26,6 +27,30 @@
     },
 
     "verbs": {
+      "gatsby-fixture": {
+        "test": {
+          "exe": "node",
+          "argv": [
+            "node_modules/jest/bin/jest.js",
+            "--config",
+            "jest.config.cjs",
+            "--runInBand",
+            "--coverage",
+            "--coverageReporters=lcov",
+            "--coverageDirectory=../../.nen/gatsby-fixture/coverage",
+            "--json",
+            "--outputFile=../../.nen/gatsby-fixture/jest-results.json"
+          ],
+          "artifacts": [".nen/gatsby-fixture/jest-results.json", ".nen/gatsby-fixture/coverage/lcov.info"],
+          "why": "Runs the pinned Gatsby fixture with its local Jest and component coverage configuration. It writes separate Jest JSON and LCOV reports."
+        },
+        "coverage": {
+          "exe": "node",
+          "argv": ["-e", "const fs = require('node:fs'); const path = '../../.nen/gatsby-fixture/coverage/lcov.info'; if (!fs.existsSync(path) || fs.statSync(path).size === 0) throw new Error('Missing Gatsby fixture coverage');"],
+          "artifacts": [".nen/gatsby-fixture/coverage/lcov.info"],
+          "why": "Checks that the fixture LCOV exists before Nen reads it. Use --from-capture to verify that the report belongs to the current tree."
+        }
+      },
       "gatsby-verification": {
         "test": {
           "exe": "bunx",
