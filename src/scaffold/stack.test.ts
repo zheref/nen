@@ -1514,20 +1514,25 @@ describe("a proposal with more than one lane gets one CI job per lane", () => {
   });
 
   it("writes NO workflow when a lane's stack has no CI template, and names the manual step", async () => {
-    const root = twoStacks((tree): void => {
-      cpSync(markerTree("compose-desktop"), join(tree, "apps", "desk"), { recursive: true });
-    });
-    const desk = detect(root, "linux").lanes.find((lane): boolean => lane.stack === "compose-desktop");
-    expect(desk, "the fixture must detect the untemplated lane").toBeDefined();
+    const root = twoStacks();
+    mkdirSync(join(root, "nen"), { recursive: true });
+    writeFileSync(join(root, "nen", "contract.json"), JSON.stringify({
+      $schema: "nen.contract/v0.1",
+      project: {
+        defaultLane: null,
+        lanes: { web: { stack: "nextjs", cwd: "apps/web" }, app: { stack: "expo", cwd: "apps/mobile" }, desk: { stack: "fixture-without-template", cwd: "." } },
+        verbs: { web: {}, app: {}, desk: {} },
+      },
+    }));
     const result = await capture(["scaffold", "init", "--accept-detected", ...TRAILERS], root);
-    // A note, not a refusal: every other step stands and the run is not red.
-    expect(result.code).toBe(0);
+    // The existing custom declaration is preserved; overwriting it is refused.
+    expect(result.code).toBe(1);
     // THE MUTATION THIS CATCHES: a workflow written for the covered lanes only,
     // a green check over a lane nothing built.
     expect(existsSync(join(root, WORKFLOW))).toBe(false);
     const out = result.out.join("\n");
     expect(out).toMatch(/the declaration has 3 lanes across 3 stacks/);
-    expect(out).toContain(`'${desk?.lane}' (compose-desktop): the catalogue proposes no template for 'compose-desktop'`);
+    expect(out).toContain("'desk' (fixture-without-template): the catalogue proposes no template for 'fixture-without-template'");
     expect(out).toMatch(/The manual step: write \.github\/workflows\/nen-shu\.yml with one job per lane/);
     expect(out).toContain("'--repo . --lane <lane>'");
   });

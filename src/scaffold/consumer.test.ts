@@ -1,6 +1,6 @@
+import { makeTempDir } from "../testing/tempdir.js";
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runFamily } from "../index.js";
 import { defaultSeams, type Seams } from "../seam/exec.js";
@@ -14,7 +14,7 @@ import { executeNative } from "./native-exec.js";
 import { scaffoldNew } from "./new.js";
 
 const hook = { agentTrailer: "Fixture-Agent", runTrailer: null, markerEnvVar: "FIXTURE_AUTOMATED" };
-const temp = (): string => mkdtempSync(join(tmpdir(), "nen-consumer-"));
+const temp = (): string => makeTempDir("nen-consumer-");
 const noSpawn = (): Seams => ({ ...defaultSeams(), run: (): never => { throw new Error("unexpected spawn"); }, platform: "linux", env: {} });
 const policy = (root: string): void => { mkdirSync(join(root, "nen")); writeFileSync(join(root, "nen", "workflow.json"), JSON.stringify({ $schema: "nen.workflow/v0.1", commits: { allowedAttributionTrailers: ["Fixture-Agent"] } })); };
 

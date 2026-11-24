@@ -1,7 +1,6 @@
+import { makeTempDir } from "../testing/tempdir.js";
 // Opt-in host smoke. No tool/template installation is part of this test.
 import { expect, it } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
@@ -20,7 +19,7 @@ for (const [stack, tool, hosts] of [
   const reason = probe.spawnFailed ? "tool missing" : !hosts.some(host => host === seams.platform) ? "host unsupported" : seams.env.NEN_NATIVE_SMOKE !== "1" ? "explicit NEN_NATIVE_SMOKE=1 consent absent" : null;
   if (reason !== null) console.info(`native smoke ${stack}: skipped: ${reason}; generated-tree schema check and build dry-run not performed`);
   it.skipIf(reason !== null)(`${stack} native smoke${reason === null ? "" : ` — skipped: ${reason}`}`, async () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "nen-native-smoke-")), "FixtureApp");
+    const dir = join(makeTempDir("nen-native-smoke-"), "FixtureApp");
     const planned = scaffoldNew({ stack, name: "FixtureApp", dir, platform: seams.platform, runNative: true });
     expect(planned.nativeExecution).toBeDefined();
     expect(executeNative(planned.nativeExecution!, seams).exitCode).toBe(0);

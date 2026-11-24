@@ -1,3 +1,4 @@
+import { makeTempDir } from "../testing/tempdir.js";
 // src/shu/detect.test.ts -- the marker scan, against real fixture trees rather
 // than a mocked filesystem: `detect` reads directories, and a test that stubbed
 // `readdirSync` would prove only that the stub matches the assumptions of the
@@ -823,7 +824,7 @@ describe("nen shu detect -- ambiguity is reported, never resolved", () => {
 
 describe("nen shu detect -- an empty tree", () => {
   it("proposes nothing and exits 1 with the reason", async () => {
-    const root = mkdtempSync(join(tmpdir(), "nen-detect-truly-empty-"));
+    const root = makeTempDir("nen-detect-truly-empty-");
     const report = detect(root);
     expect(report.lanes).toEqual([]);
     expect(report.proposal).toBeNull();

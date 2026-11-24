@@ -1,13 +1,13 @@
+import { makeTempDir } from "../testing/tempdir.js";
 import { describe, it, expect } from "vitest";
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runFamily } from "../index.js";
 import { ScriptedSeams } from "../seam/scripted.js";
 import { shuCommand } from "./command.js";
 
 async function select(pattern: unknown = ["src/one/**"], options: { stdout?: string; stdoutBytes?: Uint8Array; code?: number; extra?: string[] } = {}): Promise<{ code: number; report: Record<string, unknown> | null; err: string; calls: number; gitEnv: Readonly<Record<string, string | undefined>> | null }> {
-  const root = mkdtempSync(join(tmpdir(), "nen-lanes-"));
+  const root = makeTempDir("nen-lanes-");
   try {
     mkdirSync(join(root, "nen"));
     writeFileSync(join(root, "nen/contract.json"), JSON.stringify({ project: { defaultLane: "one", lanes: { one: { stack: "fixture", cwd: ".", paths: pattern }, two: { stack: "fixture", cwd: ".", paths: ["src/two/*.ts"] }, unknown: { stack: "fixture", cwd: "." } }, verbs: { one: { test: { exe: "must-not-start", argv: ["test"] } }, two: { test: { exe: "must-not-start", argv: ["test"] } }, unknown: { test: { exe: "must-not-start", argv: ["test"] } } } } }));
