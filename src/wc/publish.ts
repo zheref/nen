@@ -337,8 +337,11 @@ export function publish(seams: Seams, cwd: string, options: PublishOptions): Pub
   if (asked !== null && (asked.trim() === "" || looksLikeRefspecOrForce(asked) || asked.includes("/"))) {
     return { kind: "refused", reason: `--remote '${asked}' is not a remote name this verb will put in a push argv (a leading '+' or '-', a ':' or a '/'). Nothing was fetched or pushed.` };
   }
-  const upstreamResult = runGit(seams, cwd, ["rev-parse", "--abbrev-ref", `${branch}@{upstream}`]);
-  const upstreamBefore = upstreamResult.code === 0 ? upstreamResult.stdout.trim() : null;
+  // Read configured tracking even when fetch --prune removed its target ref.
+  // Resolving @{upstream} would conflate that state with a first publish.
+  const upstreamResult = runGit(seams, cwd, ["for-each-ref", "--format=%(upstream:short)", `refs/heads/${branch}`]);
+  if (upstreamResult.code !== 0) throw new SquashStateError(`could not read the branch's configured upstream ('git for-each-ref' failed: ${upstreamResult.error}).`);
+  const upstreamBefore = upstreamResult.stdout.trim() || null;
   let ahead: number | null = null;
   let needsForce = false;
   let remote: string;

@@ -8,7 +8,7 @@
 // directory, so a run of this suite can never write into the checkout.
 
 import { describe, expect, it } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { toolsNamedIn } from "./fixtures/toolchain.js";
 import { tmpdir } from "node:os";
@@ -55,8 +55,9 @@ import { defaultWorkflowDocument } from "../scaffold/templates.js";
 import {
   EMPTY_TREE,
   EXPO_BARE,
+  EXPO_MANAGED,
   GATSBY_SITE,
-  KRO_SHAPED,
+  FIXTUREAPP_SHAPED,
   markerTree,
   NEXTJS_MULTI,
   NEXTJS_PARTIAL,
@@ -86,8 +87,10 @@ function detect(repo: string, platform: NodeJS.Platform = "linux"): ReturnType<t
   return detectOn(repo, platform);
 }
 
+const HAVE_GIT = spawnSync("git", ["--version"], { encoding: "utf8" }).status === 0;
+
 describe("linked checkout boundaries (NN533)", () => {
-  it("finds one lane beside three real linked worktrees and scans a requested worktree normally", () => {
+  it.skipIf(!HAVE_GIT)("finds one lane beside three real linked worktrees and scans a requested worktree normally", () => {
     const root = mkdtempSync(join(tmpdir(), "nen-detect-worktrees-"));
     const git = (...argv: string[]): void => {
       execFileSync("git", ["-C", root, ...argv], { stdio: "pipe" });
@@ -112,7 +115,7 @@ describe("linked checkout boundaries (NN533)", () => {
     }
   });
 
-  it("keeps dot-prefixed workspace members when the requested root is linked", () => {
+  it.skipIf(!HAVE_GIT)("keeps dot-prefixed workspace members when the requested root is linked", () => {
     const root = mkdtempSync(join(tmpdir(), "nen-detect-worktree-workspace-"));
     const git = (...argv: string[]): void => {
       execFileSync("git", ["-C", root, ...argv], { stdio: "pipe" });
@@ -143,6 +146,28 @@ describe("linked checkout boundaries (NN533)", () => {
         expect(notes, pattern).toContain("members nen can see here are @fixture/app.");
         expect(notes, pattern).not.toContain("@fixture/excluded");
       }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps sibling members when a lane is inside the requested linked checkout", () => {
+    const root = mkdtempSync(join(tmpdir(), "nen-detect-sibling-members-"));
+    try {
+      const linked = join(root, "linked");
+      const app = join(linked, "app");
+      cpSync(NEXTJS_SINGLE, app, { recursive: true });
+      mkdirSync(join(root, ".git", "worktrees", "linked"), { recursive: true });
+      writeFileSync(join(linked, ".git"), "gitdir: ../.git/worktrees/linked\n");
+      writeFileSync(join(root, ".git", "worktrees", "linked", "commondir"), "../..\n");
+      mkdirSync(join(linked, "shared"));
+      writeFileSync(join(linked, "shared", "package.json"), JSON.stringify({ name: "@fixture/shared" }));
+      const manifestPath = join(app, "package.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+      writeFileSync(manifestPath, JSON.stringify({ ...manifest, workspaces: ["../shared"] }));
+      const report = detect(linked);
+      expect(report.lanes.map((lane) => lane.cwd)).toEqual(["app"]);
+      expect(report.lanes[0]?.notes.join("\n")).toContain("members nen can see here are @fixture/shared.");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -730,7 +755,7 @@ describe("nen shu detect -- one marker per stack", () => {
       // finding that the markers do not license the two rows that run the
       // screenshot plugin's task. The tree keeps its minimality and the golden
       // moves: it is the smallest proof that identifying the stack and
-      // evidencing a row are different questions. `kro-shaped/` is the tree
+      // evidencing a row are different questions. `fixture-app-shaped/` is the tree
       // that answers the second one.
       marker: "app/build.gradle.kts",
       proposed: ["build", "lint"],
@@ -1980,7 +2005,7 @@ describe("nen shu detect -- {gw} is resolved from the host, into the proposal", 
 
   for (const { platform, exe } of HOSTS) {
     it(`writes '${exe}' into every proposed row on ${platform}`, () => {
-      const report = detect(KRO_SHAPED, platform);
+      const report = detect(FIXTUREAPP_SHAPED, platform);
       const root = report.lanes.find((lane): boolean => lane.stack === "gradle-android");
       const desktop = report.lanes.find((lane): boolean => lane.stack === "compose-desktop");
       expect(commandRows(root?.verbs)).toEqual(["build", "lint", "test", "ui-test"]);
@@ -1994,7 +2019,7 @@ describe("nen shu detect -- {gw} is resolved from the host, into the proposal", 
 
   it("leaves no pack token in any proposed argv, on either host", () => {
     for (const platform of ["darwin", "win32"] as const) {
-      for (const lane of detect(KRO_SHAPED, platform).lanes) {
+      for (const lane of detect(FIXTUREAPP_SHAPED, platform).lanes) {
         for (const verb of commandRows(lane.verbs)) {
           const row = lane.verbs[verb] as { exe?: string; argv?: string[] };
           for (const word of [row.exe ?? "", ...(row.argv ?? [])]) {
@@ -2009,15 +2034,15 @@ describe("nen shu detect -- {gw} is resolved from the host, into the proposal", 
   // the single-value substitution a reader would write first, and the one a
   // POSIX-only suite would never notice.
   it("does not write the same word on both hosts", () => {
-    const posix = detect(KRO_SHAPED, "linux").lanes[0]?.verbs["build"] as { exe?: string };
-    const windows = detect(KRO_SHAPED, "win32").lanes[0]?.verbs["build"] as { exe?: string };
+    const posix = detect(FIXTUREAPP_SHAPED, "linux").lanes[0]?.verbs["build"] as { exe?: string };
+    const windows = detect(FIXTUREAPP_SHAPED, "win32").lanes[0]?.verbs["build"] as { exe?: string };
     expect(posix?.exe).not.toBe(windows?.exe);
   });
 
   it("withholds every row when the lane carries only the OTHER host's spelling", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-wrapper-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       rmSync(join(dir, "gradlew"));
       const lane = detect(dir, "linux").lanes.find(
         (entry): boolean => entry.stack === "gradle-android",
@@ -2040,7 +2065,7 @@ describe("nen shu detect -- {gw} is resolved from the host, into the proposal", 
   it("does the same the other way round, on win32", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-wrapper-win-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       rmSync(join(dir, "gradlew.bat"));
       const lane = detect(dir, "win32").lanes.find(
         (entry): boolean => entry.stack === "gradle-android",
@@ -2097,21 +2122,21 @@ describe("nen shu detect -- {gw} is resolved from the host, into the proposal", 
 
 describe("nen shu detect -- {unitTestTask}, answered only from the lane's own settings file", () => {
   it("answers it from the single library module the settings file includes", () => {
-    const row = detect(KRO_SHAPED).lanes[0]?.verbs["test"] as { argv?: string[] };
+    const row = detect(FIXTUREAPP_SHAPED).lanes[0]?.verbs["test"] as { argv?: string[] };
     expect(row?.argv).toEqual(["verifyPaparazziDebug", ":PlaceholderCore:test", "--stacktrace"]);
   });
 
   // THE MUTANT THIS KILLS: taking the first included module. `:app` is included
   // first, and `:app:test` is the row this stack's own `why` exists to forbid.
   it("never answers it from a module that applies the application plugin", () => {
-    const row = detect(KRO_SHAPED).lanes[0]?.verbs["test"] as { argv?: string[] };
+    const row = detect(FIXTUREAPP_SHAPED).lanes[0]?.verbs["test"] as { argv?: string[] };
     expect(row?.argv?.join(" ")).not.toContain(":app:");
   });
 
   it("withholds it, naming the modules, when TWO library modules are included", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-two-modules-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       mkdirSync(join(dir, "PlaceholderData"));
       writeFileSync(
         join(dir, "PlaceholderData", "build.gradle.kts"),
@@ -2137,7 +2162,7 @@ describe("nen shu detect -- {unitTestTask}, answered only from the lane's own se
   it("withholds it, saying so, when the settings file includes NO module", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-no-modules-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       // `includeBuild` survives and must not be read as a module: it names a
       // whole separate build, not one of this build's own.
       writeFileSync(
@@ -2190,7 +2215,7 @@ describe("nen shu detect -- {unitTestTask}, answered only from the lane's own se
   it("withholds it when every included module is an application module", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-app-only-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       writeFileSync(join(dir, "settings.gradle.kts"), 'include(":app")\n');
       const lane = detect(dir).lanes.find((entry): boolean => entry.stack === "gradle-android");
       // `ui-test` too, for the other suite's reason: the settings file this
@@ -2208,7 +2233,7 @@ describe("nen shu detect -- {unitTestTask}, answered only from the lane's own se
   it("reads the Groovy spelling of the same statement", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-groovy-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       rmSync(join(dir, "settings.gradle.kts"));
       writeFileSync(join(dir, "settings.gradle"), "include ':app', ':PlaceholderCore'\n");
       const row = detect(dir).lanes[0]?.verbs["test"] as { argv?: string[] };
@@ -2221,7 +2246,7 @@ describe("nen shu detect -- {unitTestTask}, answered only from the lane's own se
 
 describe("nen shu detect -- a module nen cannot classify is never named", () => {
   /**
-   * A KRO_SHAPED copy whose `:app` module applies the plugin INDIRECTLY.
+   * A FIXTUREAPP_SHAPED copy whose `:app` module applies the plugin INDIRECTLY.
    *
    * The lane still matches, because `:legacy` applies the plugin the old way
    * and the marker is a file carrying the literal -- which is exactly the shape
@@ -2229,7 +2254,7 @@ describe("nen shu detect -- a module nen cannot classify is never named", () => 
    * the two-valued classification got wrong.
    */
   function withIndirectApp(dir: string, appBuild: string): void {
-    cpSync(KRO_SHAPED, dir, { recursive: true });
+    cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
     writeFileSync(join(dir, "app", "build.gradle.kts"), appBuild);
     mkdirSync(join(dir, "legacy"));
     writeFileSync(
@@ -2307,7 +2332,7 @@ describe("nen shu detect -- a module nen cannot classify is never named", () => 
   // blanket refusal: a module that plainly applies something else IS a library,
   // and the answer still comes out.
   it("still answers from a module that plainly applies a different plugin", () => {
-    const row = detect(KRO_SHAPED).lanes[0]?.verbs["test"] as { argv?: string[] };
+    const row = detect(FIXTUREAPP_SHAPED).lanes[0]?.verbs["test"] as { argv?: string[] };
     expect(row?.argv).toEqual(["verifyPaparazziDebug", ":PlaceholderCore:test", "--stacktrace"]);
   });
 });
@@ -2320,7 +2345,7 @@ describe("nen shu detect -- a module the project does not contain is a warning",
   it("never reads a BLOCK-COMMENTED include as a module", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-block-comment-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       writeFileSync(
         join(dir, "settings.gradle.kts"),
         'include(":app")\n/* include(":retired") */\ninclude(":PlaceholderCore")\n',
@@ -2340,7 +2365,7 @@ describe("nen shu detect -- a module the project does not contain is a warning",
   it("withholds, naming it, for an include with no directory at all", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-ghost-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       writeFileSync(
         join(dir, "settings.gradle.kts"),
         'include(":app", ":PlaceholderCore", ":ghost")\n',
@@ -2359,7 +2384,7 @@ describe("nen shu detect -- a module the project does not contain is a warning",
   it("withholds a module whose projectDir is remapped OUT of the repository", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-remap-out-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       writeFileSync(
         join(dir, "settings.gradle.kts"),
         'include(":app")\ninclude(":shared")\nproject(":shared").projectDir = file("../shared")\n',
@@ -2383,7 +2408,7 @@ describe("nen shu detect -- a module the project does not contain is a warning",
   it("follows a projectDir remap that stays inside the repository", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-remap-in-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       mkdirSync(join(dir, "libs", "shared"), { recursive: true });
       // THE FIXTURE'S OWN LIBRARY MODULE, MOVED WHERE THE REMAP POINTS. Copying
       // it rather than writing a build file keeps this test from spelling any
@@ -2391,7 +2416,7 @@ describe("nen shu detect -- a module the project does not contain is a warning",
       // inside a module the settings file includes, which is the same remap
       // read by a second reader.
       cpSync(
-        join(KRO_SHAPED, "PlaceholderCore", "build.gradle.kts"),
+        join(FIXTUREAPP_SHAPED, "PlaceholderCore", "build.gradle.kts"),
         join(dir, "libs", "shared", "build.gradle.kts"),
       );
       writeFileSync(
@@ -2429,7 +2454,7 @@ describe("nen shu detect -- a module the project does not contain is a warning",
     it(`withholds a module whose projectDir is ${name}`, () => {
       const dir = mkdtempSync(join(tmpdir(), "nen-detect-remap-rooted-"));
       try {
-        cpSync(KRO_SHAPED, dir, { recursive: true });
+        cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
         if (plant !== undefined) {
           mkdirSync(join(dir, ...plant), { recursive: true });
           writeFileSync(
@@ -2464,10 +2489,10 @@ describe("nen shu detect -- a module the project does not contain is a warning",
   it("follows a remap written with BACKSLASH separators that stays in the tree", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-remap-backslash-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       mkdirSync(join(dir, "libs", "shared"), { recursive: true });
       cpSync(
-        join(KRO_SHAPED, "PlaceholderCore", "build.gradle.kts"),
+        join(FIXTUREAPP_SHAPED, "PlaceholderCore", "build.gradle.kts"),
         join(dir, "libs", "shared", "build.gradle.kts"),
       );
       writeFileSync(
@@ -2488,7 +2513,7 @@ describe("nen shu detect -- a module the project does not contain is a warning",
   it("withholds a module whose projectDir is a property reference", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-remap-property-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       writeFileSync(
         join(dir, "settings.gradle.kts"),
         // A plain quoted string, so the `${...}` reaches the fixture unexpanded.
@@ -2732,7 +2757,7 @@ describe("nen shu detect -- the host a {gw} was resolved for is written down", (
     { platform: "win32", exe: "gradlew.bat" },
   ] as const) {
     it(`names the platform and the spelling it wrote, on ${platform}`, () => {
-      const report = detect(KRO_SHAPED, platform);
+      const report = detect(FIXTUREAPP_SHAPED, platform);
       for (const lane of report.lanes) {
         const notes = lane.notes.join("\n");
         expect(notes, lane.lane).toContain(`{gw} in this lane's proposed rows was resolved for ${platform}`);
@@ -2754,7 +2779,7 @@ describe("nen shu detect -- the host a {gw} was resolved for is written down", (
     // reader is already being asked to read several.
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-no-host-note-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       rmSync(join(dir, "gradlew"));
       const lane = detect(dir, "linux").lanes.find(
         (entry): boolean => entry.stack === "gradle-android",
@@ -2769,7 +2794,7 @@ describe("nen shu detect -- the host a {gw} was resolved for is written down", (
 
 describe("nen shu detect -- two Gradle builds in one tree", () => {
   it("proposes two lanes, names them from the tree, and picks neither", () => {
-    const report = detect(KRO_SHAPED);
+    const report = detect(FIXTUREAPP_SHAPED);
     expect(report.exitCode).toBe(0);
     expect(report.lanes.map((lane): string => lane.lane)).toEqual(["gradle-android", "program"]);
     expect(report.lanes.map((lane): string => lane.stack)).toEqual([
@@ -2791,7 +2816,7 @@ describe("nen shu detect -- two Gradle builds in one tree", () => {
   // the root was ALSO proposed as a desktop lane: three lanes for two builds,
   // one of them pointing the root's own wrapper at a build file it never reads.
   it("never proposes the nested build's stack at the root as well", () => {
-    const report = detect(KRO_SHAPED);
+    const report = detect(FIXTUREAPP_SHAPED);
     expect(report.lanes).toHaveLength(2);
     expect(
       report.lanes.filter((lane): boolean => lane.cwd === ".").map((lane): string => lane.stack),
@@ -2803,7 +2828,7 @@ describe("nen shu detect -- two Gradle builds in one tree", () => {
     // The contract's `hosts` is keyed by VERB, not by lane, so a per-lane map
     // can only be proposed where the lanes AGREE. These two do, so the block is
     // the map either of them states -- not a widening of one by the other.
-    const report = detect(KRO_SHAPED);
+    const report = detect(FIXTUREAPP_SHAPED);
     expect((report.proposal as unknown as Proposal).project.hosts).toEqual({
       "*": ["darwin", "linux", "win32"],
     });
@@ -2817,7 +2842,7 @@ describe("nen shu detect -- the paparazzi rule survives into the declaration", (
   // interchangeable with the obvious one -- and the obvious one reports PASSED
   // while a golden is being overwritten.
   it("carries the pack's `why` verbatim onto the proposed test row", () => {
-    const why = String((detect(KRO_SHAPED).lanes[0]?.verbs["test"] as { why?: string }).why);
+    const why = String((detect(FIXTUREAPP_SHAPED).lanes[0]?.verbs["test"] as { why?: string }).why);
     expect(why).toContain("verifyPaparazziDebug");
     expect(why).toContain("testDebugUnitTest");
     expect(why).toContain(
@@ -2835,11 +2860,11 @@ describe("nen shu detect -- the paparazzi rule survives into the declaration", (
     // Two canonical sources disagree about which task this verb runs. That has
     // to reach the maintainer -- it is a bug in one of them -- and it must
     // never reach an argv, because an argv is the thing that gets pasted.
-    const notes = detect(KRO_SHAPED).lanes[0]?.notes.join("\n") ?? "";
+    const notes = detect(FIXTUREAPP_SHAPED).lanes[0]?.notes.join("\n") ?? "";
     expect(notes).toMatch(/A CONFLICT THIS PACK RECORDS AND REFUSES TO RESOLVE/);
     expect(notes).toMatch(/the canonical `compose-uzf-v2` handbook/);
     expect(notes).toMatch(/Resolve it upstream in whichever source is wrong/);
-    const project = (detect(KRO_SHAPED).proposal as unknown as Proposal).project;
+    const project = (detect(FIXTUREAPP_SHAPED).proposal as unknown as Proposal).project;
     for (const [lane, verbs] of Object.entries(project.verbs)) {
       for (const [verb, row] of Object.entries(verbs)) {
         for (const word of (row as { argv?: string[] }).argv ?? []) {
@@ -2852,7 +2877,7 @@ describe("nen shu detect -- the paparazzi rule survives into the declaration", (
   });
 
   it("prints the conflict where a maintainer reading the proposal will see it", () => {
-    expect(renderDetect(detect(KRO_SHAPED)).join("\n")).toMatch(
+    expect(renderDetect(detect(FIXTUREAPP_SHAPED)).join("\n")).toMatch(
       /\^ the reference pack's own note on gradle-android: A CONFLICT/,
     );
   });
@@ -2906,7 +2931,7 @@ describe("nen shu detect -- gradle-android's screenshot rows are gated on the pl
   });
 
   /**
-   * KRO_SHAPED with its LIBRARY module's build file replaced.
+   * FIXTUREAPP_SHAPED with its LIBRARY module's build file replaced.
    *
    * The library module is where the fixture applies the plugin, and it is also
    * the one module the settings file names that `{unitTestTask}` can answer
@@ -2915,7 +2940,7 @@ describe("nen shu detect -- gradle-android's screenshot rows are gated on the pl
    */
   function laneWith(body: string, file = "build.gradle.kts"): string {
     const dir = mkdtempSync(join(tmpdir(), "nen-detect-paparazzi-"));
-    cpSync(KRO_SHAPED, dir, { recursive: true });
+    cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
     rmSync(join(dir, "PlaceholderCore", "build.gradle.kts"));
     writeFileSync(join(dir, "PlaceholderCore", file), body);
     return dir;
@@ -3597,13 +3622,13 @@ describe("nen shu detect -- gradle-android's screenshot rows are gated on the pl
 
   // ── the fixtures, as goldens ─────────────────────────────────────────────
 
-  it("keeps kro-shaped PROPOSING both rows, because its library module applies it", () => {
-    const lane = androidLane(KRO_SHAPED);
+  it("keeps fixture-app-shaped PROPOSING both rows, because its library module applies it", () => {
+    const lane = androidLane(FIXTUREAPP_SHAPED);
     expect(commandRows(lane?.verbs)).toEqual(["build", "lint", "test", "ui-test"]);
     expect(lane?.verbs["ui-test"]).toMatchObject({ argv: ["verifyPaparazziDebug"] });
     expect(lane?.notes.join("\n")).not.toContain("applies the plugin whose task this row runs");
     // And the evidence really is in the fixture rather than in this test.
-    expect(readFileSync(join(KRO_SHAPED, "PlaceholderCore", "build.gradle.kts"), "utf8")).toContain(
+    expect(readFileSync(join(FIXTUREAPP_SHAPED, "PlaceholderCore", "build.gradle.kts"), "utf8")).toContain(
       PLUGIN_ID,
     );
   });
@@ -3679,7 +3704,7 @@ describe("nen shu detect -- gradle-android's screenshot rows are gated on the pl
     ]);
     // The same stack WITH the plugin carries `test` and `ui-test` in the pack's
     // own order, which is where the gated rows sit when they are proposed.
-    expect(Object.keys(androidLane(KRO_SHAPED)?.verbs ?? {})).toEqual([
+    expect(Object.keys(androidLane(FIXTUREAPP_SHAPED)?.verbs ?? {})).toEqual([
       "build",
       "test",
       "ui-test",
@@ -3723,7 +3748,7 @@ describe("nen shu detect -- the two Gradle lanes, end to end through the executo
     it(`writes a declaration whose every row runs, on ${platform}`, async () => {
       const dir = mkdtempSync(join(tmpdir(), `nen-golden-gradle-${platform}-`));
       try {
-        cpSync(KRO_SHAPED, dir, { recursive: true });
+        cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
         expect((await capture(["detect", "--write"], dir, platform)).code).toBe(0);
         for (const [invocation, line] of Object.entries(LINES[platform] ?? {})) {
           const result = await capture([...invocation.split(" "), "--dry-run"], dir, platform);
@@ -3742,7 +3767,7 @@ describe("nen shu detect -- the two Gradle lanes, end to end through the executo
   it("refuses every proposed unsupported row at exit 4, quoting the pack's sentence", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-golden-gradle-unsup-"));
     try {
-      cpSync(KRO_SHAPED, dir, { recursive: true });
+      cpSync(FIXTUREAPP_SHAPED, dir, { recursive: true });
       expect((await capture(["detect", "--write"], dir)).code).toBe(0);
       const verbs = detect(dir).lanes[0]?.verbs;
       expect(unsupportedRows(verbs)).toEqual([
@@ -3809,7 +3834,7 @@ describe("nen shu detect -- the two Gradle lanes, end to end through the executo
 // ── the expo stack, and the native lanes a bare workflow proposes ───────────
 //
 // THE TREE UNDER TEST is ./fixtures/expo-bare/, a three-lane repository shaped
-// like the one the catalogue read (zheref/food-diary) with every name replaced:
+// like the one the catalogue read (anonymized-source-snapshot-36) with every name replaced:
 // a Metro lane at the root, and `ios/` and `android/` prebuild output committed
 // beside it. Its iOS half reproduces the finding that made this stack worth a
 // cross-check of its own -- a shared scheme whose test action names a target
@@ -3818,11 +3843,13 @@ describe("nen shu detect -- the two Gradle lanes, end to end through the executo
 //
 // THE MUTANTS THESE KILL, each stated where it is killed:
 //
-//   1. `build` PROPOSED FOR expo. The reference `run` row builds AND launches,
-//      so a `build` row on this stack is a row that starts an application on
-//      somebody's simulator the first time a script asks for a compile. Two
-//      assertions hold it: the pack's cell must be `unsupported`, and no expo
-//      lane in any fixture may carry a `build` COMMAND row.
+//   1. A `build` ROW THAT LAUNCHES. The reference `run` row builds AND launches,
+//      so a `build` row on this stack that reached for `expo run:*` would start
+//      an application on somebody's simulator the first time a script asked for
+//      a compile. The pack's build row is the reference's EXPORT script
+//      (zheref/nen#502), and three assertions hold it: the pack's argv names no
+//      `run:` form, no expo lane proposes a `build` row its own manifest does
+//      not script, and the bare tree -- which scripts only `run:*` -- has none.
 //   2. `{platform}` PROPOSED UNSUBSTITUTED. The row must stay withheld even
 //      though this lane's own scripts spell both values -- SEEING a value and
 //      CHOOSING one are different acts, and only the second is forbidden.
@@ -4014,20 +4041,47 @@ describe("nen shu detect -- the expo stack, three lanes in one tree", () => {
   });
 
   // MUTANT 1.
-  it("NEVER proposes a build row for this stack, and seats the pack's reason instead", () => {
+  it("NEVER proposes a build row that launches an app, and none the lane does not script", () => {
     const cell = verbCell(profileById(loadProfilesPack(), "expo"), "build");
-    expect(cell.kind, "the catalogue's own cell is what makes this true").toBe("unsupported");
+    expect(cell.kind, "the catalogue's own cell is the export script").toBe("command");
+    expect(cell.kind === "command" ? cell.invocation.kind : cell.kind).toBe("command");
+    if (cell.kind === "command" && cell.invocation.kind === "command") {
+      expect(cell.invocation.argv).toEqual(["run", "build"]);
+      expect(cell.invocation.argv.join(" ")).not.toMatch(/run:/);
+      expect(cell.invocation.why).toMatch(/LAUNCHES NOTHING/);
+    }
     for (const tree of [EXPO_BARE, markerTree("expo")]) {
       for (const lane of detect(tree).lanes.filter((entry): boolean => entry.stack === "expo")) {
         expect(commandRows(lane.verbs), tree).not.toContain("build");
-        expect(unsupportedRows(lane.verbs), tree).toContain("build");
-        expect(reasonOf(lane.verbs, "build")).toMatch(
-          /build AND launch, there is no build-only invocation/,
-        );
-        expect(reasonOf(lane.verbs, "build")).toMatch(
-          /Conflating the two would make `nen shu build` launch an app/,
-        );
+        const note = lane.notes.find((entry): boolean => entry.startsWith("'build' withheld"));
+        expect(note, tree).toBeDefined();
       }
+    }
+    const bareNote = laneNamed("expo")?.notes.find((entry): boolean =>
+      entry.startsWith("'build' withheld"),
+    );
+    expect(bareNote).toMatch(/carries the evidence this row needs \('package\.json' carrying 'expo export'\)/);
+  });
+
+  // THE COUNTEREXAMPLE (zheref/nen#643): a lane whose `build` SCRIPT launches.
+  // The script key exists, so the script check alone would pass the row and
+  // `nen shu build` would quote the build-only reason over `expo run:ios`.
+  it("withholds build where the lane's build script is a launch, not the export", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nen-expo-launching-build-"));
+    try {
+      cpSync(EXPO_MANAGED, dir, { recursive: true });
+      const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
+        scripts: Record<string, string>;
+      };
+      manifest.scripts["build"] = "expo run:ios";
+      writeFileSync(join(dir, "package.json"), JSON.stringify(manifest, null, 2));
+      const lane = detect(dir).lanes.find((entry): boolean => entry.stack === "expo");
+      expect(commandRows(lane?.verbs)).not.toContain("build");
+      expect(lane?.notes.find((entry): boolean => entry.startsWith("'build' withheld"))).toMatch(
+        /'package\.json' carrying 'expo export'/,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -5198,7 +5252,7 @@ describe("nen shu detect -- the xcode-ios lane", () => {
 
   // A QUOTED TARGET NAME MAY CARRY AN ESCAPED QUOTE, and the direction the old
   // reader failed in was the unsafe one: `"([^"]*)"` stops at the backslash, so
-  // `name = "Kro\"Q";` yielded `Kro\`, the real target went missing from the
+  // `name = "FixtureApp\"Q";` yielded `FixtureApp\`, the real target went missing from the
   // list, and the scan resumed mid-value -- which is how a project that DOES
   // declare a scheme's test target got a BROKEN ON A CLEAN CHECKOUT.
   //
@@ -5214,7 +5268,7 @@ describe("nen shu detect -- the xcode-ios lane", () => {
         pbxproj,
         readFileSync(pbxproj, "utf8").replace(
           "\t\t\tname = PlaceholderTests;",
-          '\t\t\tname = "Kro\\"Q";',
+          '\t\t\tname = "FixtureApp\\"Q";',
         ),
         "utf8",
       );
@@ -5239,8 +5293,8 @@ describe("nen shu detect -- the xcode-ios lane", () => {
       // The escaped name is UNESCAPED in the list, and the target declared
       // after it is still there -- a reader that stopped at the backslash would
       // have resumed in the middle of the value and lost the next one.
-      expect(withheld).toContain('it declares Kro"Q, Placeholder, PlaceholderUITests');
-      expect(withheld, "the truncated form must not appear").not.toContain("Kro\\");
+      expect(withheld).toContain('it declares FixtureApp"Q, Placeholder, PlaceholderUITests');
+      expect(withheld, "the truncated form must not appear").not.toContain("FixtureApp\\");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -6012,7 +6066,7 @@ describe("nen shu detect -- the xcode-ios proposal, executed", () => {
     release: "No fastlane, no `altool`, no `xcrun notarytool`",
     dev: "the documented dev loop is a GUI gesture",
     run: "Zero `xcrun simctl install` / `simctl launch` occurrences",
-    deploy: "KroApple's only deploy lane is a Supabase DATABASE MIGRATION",
+    deploy: "ExampleService's only deploy lane is a Supabase DATABASE MIGRATION",
   };
 
   for (const [verb, quoted] of Object.entries(SEATS)) {
@@ -6048,7 +6102,7 @@ describe("nen shu detect -- the xcode-ios proposal, executed", () => {
         const result = await capture(["deploy", "--dry-run", ...extra], dir, "darwin");
         expect(result.code, extra.join(" ")).toBe(4);
         expect(result.err.join("\n"), extra.join(" ")).toContain(
-          "KroApple's only deploy lane is a Supabase DATABASE MIGRATION",
+          "ExampleService's only deploy lane is a Supabase DATABASE MIGRATION",
         );
       }
     });
@@ -6186,12 +6240,11 @@ describe("nen shu detect -- the expo markers themselves", () => {
       expect(note).toMatch(
         /a seat whose quoted reason turns on its absence is the first row to distrust/,
       );
-      // The pack's own sentence for the marker carries the claim, and it is the
-      // sentence that explains the `archive` seat a few rows down.
-      expect(note).toMatch(
-        /no repository in the inventory has one, which is why `archive` is unsupported/,
-      );
-      expect(reasonOf(lane?.verbs, "archive")).toMatch(/NO `eas\.json` AND NO EAS PROJECT ID/);
+      // The pack's own sentence for the marker carries the claim: the file is
+      // what the reference's `archive` row reads.
+      expect(note).toMatch(/the EAS build-profile file, which the reference's `archive` row reads/);
+      // And with no manifest to script it, that row is withheld, not proposed.
+      expect(commandRows(lane?.verbs)).not.toContain("archive");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -6298,19 +6351,82 @@ describe("nen shu detect -- the expo proposal, executed", () => {
     }
   });
 
-  it("refuses the build seat at exit 4, quoting the pack's own sentence back", async () => {
+  it("seats the withheld build row with its reason, so build refuses at exit 4", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-expo-seat-"));
     try {
       cpSync(EXPO_BARE, dir, { recursive: true });
       expect((await capture(["detect", "--write"], dir)).code).toBe(0);
       const result = await capture(["build", "--dry-run", "--lane", "expo"], dir);
       expect(result.code).toBe(4);
-      expect(result.err.join("\n")).toMatch(/PROPOSED SEAT -- replace it/);
       expect(result.err.join("\n")).toMatch(
-        /Conflating the two would make `nen shu build` launch an app/,
+        /'build' is unsupported on lane 'expo' \(expo\).*no file in this lane carries the evidence/,
       );
       // And nothing was spawned to find that out.
       expect(result.out).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // THE MANAGED REFERENCE, END TO END (zheref/nen#502). Every row the pack now
+  // seats from the `apps/mobile` lane of the referenceworkspace snapshot is proposed on a tree that carries
+  // the same evidence, and each renders back to the reference's own argv.
+  const MANAGED: Readonly<Record<string, readonly string[]>> = {
+    archive: ["would run:     pnpm run archive"],
+    build: ["would run:     pnpm run build"],
+    coverage: ["would run:     pnpm exec -- jest --ci --coverage"],
+    dev: ["would run:     expo start"],
+    lint: ["would run:     expo lint"],
+    test: ["would run:     pnpm exec -- jest --ci"],
+    "ui-test": ["would run:     maestro test .maestro"],
+  };
+
+  it("proposes the managed lane's five newer rows and renders each to the reference's argv", async () => {
+    const lane = detect(EXPO_MANAGED).lanes.find((entry): boolean => entry.stack === "expo");
+    expect(commandRows(lane?.verbs)).toEqual(Object.keys(MANAGED).sort());
+    expect(lane?.evidence).toEqual(["eas.json"]);
+    const dir = mkdtempSync(join(tmpdir(), "nen-golden-expo-managed-"));
+    try {
+      cpSync(EXPO_MANAGED, dir, { recursive: true });
+      expect((await capture(["detect", "--write"], dir)).code).toBe(0);
+      for (const [verb, lines] of Object.entries(MANAGED)) {
+        const result = await capture([verb, "--dry-run", "--lane", lane?.lane ?? ""], dir);
+        expect(result.code, verb).toBe(0);
+        expect(
+          result.out.filter((line): boolean => line.startsWith("would run:")),
+          verb,
+        ).toEqual(lines);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // THE NPM LANE (zheref/nen#643). `npm exec jest --ci` hands `--ci` to npm,
+  // not Jest; the separator is what forwards it, so the golden pins it.
+  it("renders the Jest rows with npm's separator on an npm-managed lane", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nen-golden-expo-npm-"));
+    try {
+      cpSync(EXPO_MANAGED, dir, { recursive: true });
+      const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<
+        string,
+        unknown
+      >;
+      manifest["packageManager"] = "npm@11.13.0";
+      writeFileSync(join(dir, "package.json"), JSON.stringify(manifest, null, 2));
+      expect((await capture(["detect", "--write"], dir)).code).toBe(0);
+      const lane = detect(dir).lanes.find((entry): boolean => entry.stack === "expo")?.lane ?? "";
+      for (const [verb, line] of [
+        ["test", "would run:     npm exec -- jest --ci"],
+        ["coverage", "would run:     npm exec -- jest --ci --coverage"],
+      ] as const) {
+        const result = await capture([verb, "--dry-run", "--lane", lane], dir);
+        expect(result.code, verb).toBe(0);
+        expect(
+          result.out.filter((entry): boolean => entry.startsWith("would run:")),
+          verb,
+        ).toEqual([line]);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -6427,7 +6543,7 @@ describe("nen shu detect -- the dotnet-winui lane, end to end", () => {
     // THE REFERENCE AND THE SIBLING PATH ARE BOTH NAMED, because "something
     // escapes" is not a finding a maintainer can act on and "this file states
     // this path, which lands there" is.
-    expect(notes).toContain("KroCore/KroCore.csproj states");
+    expect(notes).toContain("FixtureCore/FixtureCore.csproj states");
     expect(notes).toContain("..\\..\\Bankai\\C#\\BankaiCore\\BankaiCore\\BankaiCore.csproj");
     expect(notes).toContain("../Bankai/C#/BankaiCore/BankaiCore/BankaiCore.csproj");
     expect(notes).toContain("resolves OUTSIDE the repository");
@@ -6445,7 +6561,7 @@ describe("nen shu detect -- the dotnet-winui lane, end to end", () => {
     const declared = proposal.project.preconditions?.["dotnet-winui"] ?? [];
     expect(declared).toHaveLength(1);
     expect(declared[0]?.["kind"]).toBe("path");
-    expect(declared[0]?.["value"]).toBe("KroCore/KroCore.csproj");
+    expect(declared[0]?.["value"]).toBe("FixtureCore/FixtureCore.csproj");
     expect(String(declared[0]?.["why"])).toContain(
       "Placeholder.csproj points this lane's project graph at it",
     );
@@ -7522,7 +7638,7 @@ describe("nen shu detect -- the dotnet-winui rows live in the pack, not in this 
     // a rule the project reader acts on" -- and they agreed only by accident
     // while exactly one profile stated either. A borrowed list is a pin that
     // moves when something unrelated does.
-    const READS_THE_TREE: readonly string[] = ["dotnet-winui", "gradle-android"];
+    const READS_THE_TREE: readonly string[] = ["dotnet-winui", "expo", "gradle-android"];
     // And the other list is still what it was, so the divergence above is a
     // real one rather than a rename nobody noticed.
     expect(PACK_MATCHED_STACKS).toEqual(["dotnet-winui"]);
@@ -7562,7 +7678,7 @@ describe("nen shu detect -- the targets stub", () => {
     ["nextjs-workspaces", NEXTJS_WORKSPACES],
     ["gatsby-site", GATSBY_SITE],
     ["expo-bare", EXPO_BARE],
-    ["kro-shaped", KRO_SHAPED],
+    ["fixture-app-shaped", FIXTUREAPP_SHAPED],
     ["winui-linked", WINUI_LINKED],
     ["winui-nested", WINUI_NESTED],
   ];
@@ -7604,7 +7720,7 @@ describe("nen shu detect -- the targets stub", () => {
     const gatsby = detect(GATSBY_SITE).lanes[0]?.notes.join("\n") ?? "";
     expect(gatsby).toMatch(/'targets' is proposed EMPTY and nen will never fill it in/);
     expect(gatsby).toContain("THE CI PROFILE HAS NO COMMAND AT ALL");
-    expect(gatsby).toContain("zheref.io/package.json:14");
+    expect(gatsby).toContain("anonymoussite/package.json:14");
 
     const nextjs = detect(NEXTJS_SINGLE).lanes[0]?.notes.join("\n") ?? "";
     expect(nextjs).toContain("THREE OBSERVED SHAPES, NONE A DEFAULT");
@@ -7702,7 +7818,7 @@ describe("detect proposes deploy.defaultTarget only for a DECLARED canonical tar
   });
 
   it("proposes NOTHING for a declared target NOT marked nonProduction, naming the marker (Feitan F2)", () => {
-    // Prose that READS non-production is not the mark: only the boolean is.
+    // Only the explicit boolean grants non-production permission; prose never does.
     for (const testflight of [{ why: "the internal beta channel -- non-production" }, { nonProduction: false }]) {
       const dir = xcodeTree({ testflight });
       try {

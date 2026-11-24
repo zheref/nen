@@ -348,6 +348,9 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
     mustGit(work, ["merge", "--abort"]);
   }, GIT_CASE_MS);
 
+  // An explicit budget (zheref/nen#598): this test spawns real programs synchronously and runs
+  // about 3.4 s on the Windows runners. vitest 4, unlike vitest 2, fails a test that returns after
+  // the 5 s default even if it never yielded.
   it("an ALL-MECHANICAL merge stop exits 3 with the declared regenerate argv; following the steps and re-running continues and pushes nothing", async () => {
     seedCase("allmech");
     const work = branchWith("allmech-merge", releaseEdits("allmech", "0.2.0"));
@@ -489,7 +492,7 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", () => {
     expect(more.code).toBe(0);
     expect(more.doc).toMatchObject({ upstreamBefore: "origin/plain-push", ahead: 1, pushed: true });
     expect(mustGit(work, ["ls-remote", "origin", "refs/heads/plain-push"]).split(/\s+/)[0]).toBe(mustGit(work, ["rev-parse", "HEAD"]));
-  });
+  }, 30_000);
 
   it("refuses a branch git holds as `+main` -- the argv that would have force-pushed main -- and pushes nothing (S1)", async () => {
     const work = branchWith("+main", { "sneaky.txt": "sneaky\n" });
@@ -658,7 +661,7 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", () => {
     expect(mustGit(work, ["rev-parse", "--abbrev-ref", "same-name@{upstream}"])).toBe("origin/same-name");
   });
 
-  it("F2: a stacked branch whose base was DELETED on the remote still publishes under --set-upstream -- ahead: null, said so -- while a bare publish still refuses (Nobunaga F2)", async () => {
+  it("F2: a deleted upstream requires explicit retargeting", async () => {
     const base = branchWith("gone-base", { "gone.txt": "base\n" });
     mustGit(base, [...PINNED, "push", "--quiet", "-u", "origin", "gone-base"]);
     const work = join(root, "orphaned-stack");
@@ -678,12 +681,44 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", () => {
 
     const bare = await wc(["publish", "--repo", work], false);
     expect(bare.code).toBe(2);
+    expect(mustGit(work, ["config", "branch.orphaned.merge"])).toBe("refs/heads/gone-base");
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/orphaned"])).toBe("");
     const published = await wc(["publish", "--repo", work, "--set-upstream"]);
     expect(published.code).toBe(0);
     expect(published.doc).toMatchObject({ branch: "orphaned", remote: "origin", upstreamBefore: "origin/gone-base", ahead: null, pushed: true, retargetedUpstream: true });
     expect(mustGit(work, ["ls-remote", "origin", "refs/heads/orphaned"]).split(/\s+/)[0]).toBe(mustGit(work, ["rev-parse", "HEAD"]));
     expect(mustGit(work, ["ls-remote", "origin", "refs/heads/gone-base"])).toBe("");
     expect(mustGit(work, ["rev-parse", "--abbrev-ref", "orphaned@{upstream}"])).toBe("origin/orphaned");
+  });
+  it("a pruned upstream is preserved until explicitly retargeted", async () => {
+    const base = branchWith("pruned-base", { "gone.txt": "base\n" });
+    mustGit(base, [...PINNED, "push", "--quiet", "-u", "origin", "pruned-base"]);
+    const work = join(root, "pruned-stack-stack");
+    mustGit(root, [...PINNED, "clone", "--quiet", origin, work]);
+    pin(work);
+    mustGit(work, ["switch", "--quiet", "-c", "pruned-stack", "--track", "origin/pruned-base"]);
+    writeFileSync(join(work, "pruned-stack.txt"), "stacked\n");
+    mustGit(work, ["add", "-A"]);
+    mustGit(work, [...WHO, "commit", "--quiet", "-m", "feat: stacked on a base that is about to go"]);
+    // The base is merged and deleted on the remote; this clone still names it (no prune).
+    mustGit(base, [...PINNED, "push", "--quiet", "origin", "--delete", "pruned-base"]);
+    expect(mustGit(work, ["rev-parse", "--abbrev-ref", "pruned-stack@{upstream}"])).toBe("origin/pruned-base");
+    // The real git's own words for it -- what the F2 route recognises.
+    const probe = git(work, ["fetch", "--end-of-options", "origin", "refs/heads/pruned-base:refs/remotes/origin/pruned-base"]);
+    expect(probe.code).not.toBe(0);
+    expect(probe.stderr).toMatch(/couldn't find remote ref/);
+
+    mustGit(work, ["fetch", "--prune", "origin"]);
+    const bare = await wc(["publish", "--repo", work], false);
+    expect(bare.code).toBe(2);
+    expect(mustGit(work, ["config", "branch.pruned-stack.merge"])).toBe("refs/heads/pruned-base");
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/pruned-stack"])).toBe("");
+    const published = await wc(["publish", "--repo", work, "--set-upstream"]);
+    expect(published.code).toBe(0);
+    expect(published.doc).toMatchObject({ branch: "pruned-stack", remote: "origin", upstreamBefore: "origin/pruned-base", ahead: null, pushed: true, retargetedUpstream: true });
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/pruned-stack"]).split(/\s+/)[0]).toBe(mustGit(work, ["rev-parse", "HEAD"]));
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/pruned-base"])).toBe("");
+    expect(mustGit(work, ["rev-parse", "--abbrev-ref", "pruned-stack@{upstream}"])).toBe("origin/pruned-stack");
   });
 
   it("the real git accepts `git fetch --end-of-options` (2.24+): a publish with an upstream fetches through it and pushes", async () => {
