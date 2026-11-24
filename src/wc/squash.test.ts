@@ -343,6 +343,12 @@ describe("performSquash -- the mechanism, and only the mechanism", () => {
       { match: "git reset --soft base0000", result: { code: 0 } },
       { match: "git commit -F msg.txt", result: { code: 1, stderr: "fatal: nothing to commit" } },
     ]);
-    expect((): unknown => performSquash(seams, "/repo", "base0000", "msg.txt")).toThrow(/git -C \/repo reset --soft ORIG_HEAD/);
+    let recovery = "";
+    try { performSquash(seams, "/repo", "base0000", "msg.txt"); }
+    catch (error) { recovery = (error as Error).message; }
+    expect(recovery).toMatch(/git -C \/repo reset --soft ORIG_HEAD/);
+    expect(recovery).not.toContain("--hard"); // NN#609/AC-3
+    expect(recovery).not.toMatch(/\bgit\s+reset\b/);
+
   });
 });

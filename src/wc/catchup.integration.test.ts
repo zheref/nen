@@ -30,6 +30,8 @@ import { join } from "node:path";
 import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
+import { readBack } from "../commit/readback.js";
+import { loadWorkflow } from "../schema/workflow.js";
 import { wcCommand } from "./command.js";
 import { renderCommand, shellWord } from "./mechanical.js";
 
@@ -218,6 +220,22 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", () => {
     const text = await wc(["catch-up", "--repo", work, "--base", "main", "--strategy", "merge"], false);
     expect(text.out.join("\n")).toContain("  docs/ünï.md\n    ours  :\n      branch ü\n    theirs:\n      main ü");
     mustGit(work, ["merge", "--abort"]);
+  });
+
+  it("NN#445/AC-2 clean catch-up merge passes attribution without an amend", async () => {
+    const work = branchWith("clean-attributed-merge", { "own-attributed.txt": "branch\n", "nen/workflow.json": JSON.stringify({ commits: { allowedAttributionTrailers: ["Hatsu-Agent"] } }) });
+    advanceMain({ "other-attributed.txt": "main\n" }, "chore: attributed merge base");
+    const before = mustGit(work, ["rev-parse", "HEAD"]);
+    const result = await wc(["catch-up", "--repo", work, "--base", "main", "--strategy", "merge"]);
+    expect(result.code, result.err.join("\n")).toBe(0);
+    expect(result.doc).toMatchObject({ strategy: "merge", noOp: false, conflicted: [] });
+    const head = mustGit(work, ["rev-parse", "HEAD"]);
+    expect(mustGit(work, ["show", "-s", "--format=%P", "HEAD"]).split(" ")).toContain(before);
+    expect(mustGit(work, ["log", "-1", "--format=%(trailers:key=Hatsu-Agent,valueonly)"]).trim()).toBe("tester");
+    const attribution = readBack(defaultSeams(), work, head, [{ key: "Hatsu-Agent", value: "tester" }], loadWorkflow(work));
+    expect(attribution.injected).toEqual([]);
+    expect(attribution.findings).toEqual([]);
+    expect(mustGit(work, ["rev-parse", "HEAD"])).toBe(head);
   });
 
   it("a clean catch-up rebases the unpublished branch onto the fresh origin/main", async () => {
