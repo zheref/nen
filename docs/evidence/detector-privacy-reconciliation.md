@@ -12,7 +12,7 @@ a fictional alias is a public repository or that new live verification occurred.
 The detector's executable implementation is unchanged. No assertions, matcher,
 ignore entries or prior rulings are weakened.
 
-Verification:
+Original verification (before the main catch-up):
 
 - 589 focused detector, scaffold, profile and matrix tests pass.
 - Typecheck and scoped lint pass; the generated matrix matches its source.
@@ -28,3 +28,26 @@ Verification:
 
 Git history is retained. The public record deliberately contains no private
 identity, catalog, ignored-name list or mapping back from fictional examples.
+
+## November 24 reconciliation
+
+Sergio ruled on November 24, 2026 at 14:07 COT: retain the Expo support
+from #502 and its second source, and reapply fictional examples on top.
+The Expo profile keeps the current main executable declarations unchanged.
+`sourceworkspace` identifies the original bare-workflow snapshot;
+`referenceworkspace` identifies the distinct maintained mobile snapshot added
+by #502. Both retain the observed paths, line references and preconditions.
+The names are fictional source aliases, not new verification claims.
+
+The managed fixture and the script/dependency cross-checks introduced by #502
+remain intact. The matrix is regenerated from the reconciled profile pack.
+
+The round-2 live guard passes both complete detector files, all seven profiles,
+the generated matrix and fixture guide, with no ignore file. It is a new live
+check, not a reuse of the original snapshot count. The first round-2 focused
+selection executed 389 tests in the detector and matrix suites; two selected
+paths did not exist, so that run did not certify scaffold/profile coverage.
+The corrected selection uses `src/scaffold/stack.test.ts`,
+`src/profiles/pack.test.ts` and `src/profiles/inertness.test.ts` beside those two
+suites; the corrected run passes all 611 tests. Full regression at the reconciled code head passed 12,432 tests, with
+three skips, across 377 files.

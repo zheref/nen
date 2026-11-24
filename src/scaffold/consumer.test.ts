@@ -79,6 +79,12 @@ describe("hook-only existing policy", () => {
       expect(readFileSync(target, "utf8")).toBe("outside sentinel\n");
     }
   });
+  it("preserves non-UTF-8 bytes in a forced foreign hook backup", () => {
+    const root = temp(); policy(root); const path = join(root, "custom-hook");
+    const original = Buffer.from([35, 33, 255, 254, 13, 10, 0]); writeFileSync(path, original);
+    expect(scaffoldHookOnly({ root, hook, hookPath: "custom-hook", force: true }).exitCode).toBe(0);
+    expect(readFileSync(path + ".bak")).toEqual(original);
+  });
   it("backs up only with force, and dry-run creates nothing", () => {
     const root = temp(); policy(root); const path = join(root, "custom-hook"); writeFileSync(path, "foreign\n");
     expect(scaffoldHookOnly({ root, hook, hookPath: "custom-hook" }).exitCode).not.toBe(0);
@@ -97,6 +103,11 @@ describe("declared native handoffs", () => {
     expect(result.path).toBe("native-handoff"); expect(result.writes).toEqual([]); expect(result.postSteps).toHaveLength(2);
     expect(result.postSteps[1]).toContain("scaffold init");
     expect(result.postSteps[0]).toContain(dir); expect(existsSync(dir)).toBe(false);
+  });
+  it("prints the complete WinUI generator command in the default handoff", () => {
+    const dir = join(temp(), "project space");
+    const result = scaffoldNew({ stack: "dotnet-winui", name: "Fixture", dir, platform: "win32", dryRun: true });
+    expect(result.postSteps[0]).toContain(`dotnet new winui -n 'Fixture' -o '${dir}' --no-restore`);
   });
   it("probes capabilities then runs only explicitly selected Android generator", () => {
     const calls: string[][] = []; const dir = join(temp(), "project");

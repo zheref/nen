@@ -16,16 +16,21 @@ export function changedLanes(context: CommandContext, root: string): number {
   const { project } = openDeclaration(root);
   const base = context.args.values["base"] ?? `origin/${loadWorkflow(root).workflow.branch.base}`;
   if (!base || base.startsWith("-") || /[\x00-\x1f\x7f]/.test(base)) throw new VerbUsageError("--base must be a non-option Git reference.");
-  const read = context.seams.run(GIT, ["--no-replace-objects", "--no-lazy-fetch", "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--no-renames", `${base}...HEAD`, "--"], { cwd: root, env: { ...scrubbedGitEnv(context.seams.env), ...GIT_ENV, GIT_NO_LAZY_FETCH: "1" } });
+  const read = context.seams.run(GIT, ["--no-replace-objects", "--no-lazy-fetch", "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--no-renames", `${base}...HEAD`, "--"], { cwd: root, bytes: true, env: { ...scrubbedGitEnv(context.seams.env), ...GIT_ENV, GIT_NO_LAZY_FETCH: "1" } });
   if (read.code !== 0 || read.spawnFailed) { context.io.err(`changed lane selection could not read the diff: ${read.stderr}`); return 1; }
-  if (read.stdout !== "" && !read.stdout.endsWith("\0")) { context.io.err("changed lane selection received incomplete NUL-delimited Git paths"); return 1; }
-  const listed = read.stdout === "" ? [] : read.stdout.slice(0, -1).split("\0");
+  let stdout: string;
+  try {
+    if (read.stdoutBytes === undefined) throw new Error("missing byte capture");
+    stdout = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(read.stdoutBytes);
+  } catch { context.io.err("changed lane selection requires a complete UTF-8 byte capture of Git paths"); return 1; }
+  if (stdout !== "" && !stdout.endsWith("\0")) { context.io.err("changed lane selection received incomplete NUL-delimited Git paths"); return 1; }
+  const listed = stdout === "" ? [] : stdout.slice(0, -1).split("\0");
   if (listed.some(path => path === "")) { context.io.err("changed lane selection received an empty Git path"); return 1; }
   const paths = [...new Set(listed)].sort();
   const declared = Object.values(project.lanes).filter(lane => lane.paths?.length);
   const selected = declared.flatMap(lane => {
     // Git paths may contain line breaks; globstar still means every character.
-    const rules = lane.paths!.map(pattern => new RegExp(globToRegExp(pattern).source, "s"));
+    const rules = lane.paths!.map(pattern => new RegExp(globToRegExp(pattern.split("/").filter((part, index, parts) => part !== "**" || parts[index - 1] !== "**").join("/")).source, "s"));
     const matched = paths.filter(path => rules.some(rule => rule.test(path)));
     return matched.length ? [{ lane: lane.name, paths: matched }] : [];
   });
