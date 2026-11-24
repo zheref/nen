@@ -360,7 +360,7 @@ publish:
   nen wc publish --repo <path> [--set-upstream] [--remote <name>] [--dry-run]
                  [--json]
 
-  --set-upstream    push with -u, so the branch tracks <remote>/<branch>
+  --set-upstream    explicitly retarget tracking to <remote>/<branch>
                     afterwards -- REPLACING an upstream of another name
                     (the only way past the refusal below), or one on
                     another remote than --remote names.
@@ -383,6 +383,10 @@ tracks it -- is a fact to report, never a place to push. Without
 the upstream and the route; with --set-upstream the push goes to
 <remote>/<branch>, its fast-forward judged against that ref when the remote
 has it, and -u replaces the upstream (retargetedUpstream: true).
+
+When no upstream is configured, the first push sets tracking automatically.
+A configured upstream still counts after its remote-tracking ref is pruned;
+replacing it requires explicit --set-upstream.
 
 The remote, in this order: no upstream -- --remote, else origin; a
 same-name upstream kept -- the upstream's remote; --set-upstream replacing

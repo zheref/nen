@@ -8,7 +8,7 @@
 // to is decided in this order, and nowhere else:
 //
 //   1. NO UPSTREAM: `--remote <name>` when given (it must be one `git remote`
-//      lists), else `origin`.
+//      lists), else `origin`. The first push automatically sets tracking.
 //   2. AN UPSTREAM OF THE SAME NAME (`fork/<b>`), without `--set-upstream`
 //      or with it and no `--remote`: the upstream's remote. The branch
 //      already says where it goes, so a `--remote` that disagrees is refused
@@ -342,6 +342,17 @@ export function publish(seams: Seams, cwd: string, options: PublishOptions): Pub
   const upstreamResult = runGit(seams, cwd, ["for-each-ref", "--format=%(upstream:short)", `refs/heads/${branch}`]);
   if (upstreamResult.code !== 0) throw new SquashStateError(`could not read the branch's configured upstream ('git for-each-ref' failed: ${upstreamResult.error}).`);
   const upstreamBefore = upstreamResult.stdout.trim() || null;
+  if (upstreamBefore === null) {
+    // A narrowed fetch refspec can make %(upstream:short) empty even though
+    // tracking is configured. Do not silently replace that configuration.
+    for (const key of ["remote", "merge"]) {
+      const configured = runGit(seams, cwd, ["config", "--get", `branch.${branch}.${key}`]);
+      if (configured.code === 0) {
+        return { kind: "refused", reason: `the branch has configured tracking but git cannot map its upstream. Restore the remote's fetch mapping, or explicitly remove tracking with 'git branch --unset-upstream' before publishing. Nothing was fetched or pushed.` };
+      }
+      if (configured.code !== 1) throw new SquashStateError(`could not read branch tracking configuration ('git config --get' failed: ${configured.error}).`);
+    }
+  }
   let ahead: number | null = null;
   let needsForce = false;
   let remote: string;

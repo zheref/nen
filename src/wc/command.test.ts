@@ -1012,7 +1012,11 @@ const ON_WORK = { match: "git symbolic-ref --short HEAD", result: { stdout: "fea
 const WORK_OK = { match: "git check-ref-format --branch feature/work", result: { code: 0 } };
 const PUSH_WORK = "git push origin -- refs/heads/feature/work:refs/heads/feature/work";
 const PUSH_WORK_U = "git push -u origin -- refs/heads/feature/work:refs/heads/feature/work";
-const NO_TRACKING = { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "" } };
+const NO_TRACKING = [
+  { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "" } },
+  { match: "git config --get branch.feature/work.remote", result: { code: 1 } },
+  { match: "git config --get branch.feature/work.merge", result: { code: 1 } },
+];
 const TRACKING = { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "origin/feature/work\n" } };
 const FETCH_WORK = { match: "git fetch --end-of-options origin refs/heads/feature/work:refs/remotes/origin/feature/work", result: { code: 0 } };
 /** `git remote`, which the replace route (--set-upstream over an upstream of another name) reads to find origin -- rule 3 of ./publish.ts's header. */
@@ -1020,14 +1024,23 @@ const REMOTES_O = { match: "git remote", result: { stdout: "origin\n" } };
 
 describe("nen wc publish -- push the current branch to origin, never a force, never the trunk", () => {
   it("sets upstream automatically on a first bare publish", async () => {
-    const result = await captureJson(["wc", "publish"], [ON_WORK, WORK_OK, NO_TRACKING, { match: PUSH_WORK_U, result: { code: 0 } }]);
+    const result = await captureJson(["wc", "publish"], [ON_WORK, WORK_OK, ...NO_TRACKING, { match: PUSH_WORK_U, result: { code: 0 } }]);
     expect(result.code).toBe(0);
     expect(gitCalls(result.seams)).toContain(PUSH_WORK_U);
   });
 
+  it("fails closed when tracking configuration cannot be read", async () => {
+    const result = await capture(["wc", "publish"], [
+      ON_WORK, WORK_OK, NO_TRACKING[0]!,
+      { match: "git config --get branch.feature/work.remote", result: { code: 3, stderr: "unreadable config" } },
+    ]);
+    expect(result.code).toBe(1);
+    expect(gitCalls(result.seams).some((call) => call.startsWith("git push"))).toBe(false);
+  });
+
   it("pushes with -u on --set-upstream when there is no upstream yet, reporting the nen.wc.publish/v0.1 document", async () => {
     const result = await captureJson(["wc", "publish", "--set-upstream"], [
-      ON_WORK, WORK_OK, NO_TRACKING, { match: PUSH_WORK_U, result: { code: 0 } },
+      ON_WORK, WORK_OK, ...NO_TRACKING, { match: PUSH_WORK_U, result: { code: 0 } },
     ]);
     expect(result.code).toBe(0);
     expect(Object.keys(result.doc)).toEqual(["contract", "branch", "remote", "destination", "upstreamBefore", "ahead", "needsForce", "pushed", "dryRun", "retargetedUpstream"]);
@@ -1093,7 +1106,7 @@ describe("nen wc publish -- push the current branch to origin, never a force, ne
   });
 
   it("--dry-run prints the push line and pushes nothing", async () => {
-    const result = await capture(["wc", "publish", "--set-upstream", "--dry-run"], [ON_WORK, WORK_OK, NO_TRACKING]);
+    const result = await capture(["wc", "publish", "--set-upstream", "--dry-run"], [ON_WORK, WORK_OK, ...NO_TRACKING]);
     expect(result.code).toBe(0);
     expect(result.out).toEqual([`would run: ${PUSH_WORK_U}  (no upstream yet)`]);
     expect(gitCalls(result.seams).some((call): boolean => call.startsWith("git push"))).toBe(false);
@@ -1488,7 +1501,7 @@ describe("nen wc publish -- the remote pushed to is the one the upstream names",
 
   it("--remote names where a branch with NO upstream goes, after 'git remote' confirms it exists", async () => {
     const result = await captureJson(["wc", "publish", "--set-upstream", "--remote", "fork"], [
-      ON_WORK, WORK_OK, NO_TRACKING,
+      ON_WORK, WORK_OK, ...NO_TRACKING,
       { match: "git remote", result: { stdout: "origin\nfork\n" } },
       { match: "git push -u fork -- refs/heads/feature/work:refs/heads/feature/work", result: { code: 0 } },
     ]);
@@ -1496,7 +1509,7 @@ describe("nen wc publish -- the remote pushed to is the one the upstream names",
     expect(result.doc).toMatchObject({ remote: "fork", destination: "feature/work", upstreamBefore: null, pushed: true });
 
     const unknown = await capture(["wc", "publish", "--remote", "nosuch"], [
-      ON_WORK, WORK_OK, NO_TRACKING,
+      ON_WORK, WORK_OK, ...NO_TRACKING,
       { match: "git remote", result: { stdout: "origin\n" } },
     ]);
     expect(unknown.code).toBe(2);

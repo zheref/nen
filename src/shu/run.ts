@@ -434,7 +434,8 @@ function kindWidth(preconditions: readonly AssertedPrecondition[]): number {
   return preconditions.reduce((width, entry): number => Math.max(width, entry.kind.length), 4);
 }
 
-function describePrecondition(entry: AssertedPrecondition, width: number): string {
+/** Shared prerequisite detail for direct execution and delegated warmup reports. */
+export function describePrecondition(entry: AssertedPrecondition, width: number): string {
   const mark = entry.satisfied === true ? "ok  " : entry.satisfied === false ? "FAIL" : "????";
   const value = Array.isArray(entry.value) ? entry.value.join(" ") : String(entry.value);
   // THE DIRECTION IS PRINTED BESIDE THE VALUE, not only in the failure tail: a

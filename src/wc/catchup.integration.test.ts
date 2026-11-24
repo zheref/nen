@@ -721,6 +721,17 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", () => {
     expect(mustGit(work, ["rev-parse", "--abbrev-ref", "pruned-stack@{upstream}"])).toBe("origin/pruned-stack");
   });
 
+  it("refuses configured tracking whose fetch mapping no longer covers the branch", async () => {
+    const work = branchWith("narrowed", { "narrowed.txt": "one\n" });
+    mustGit(work, [...PINNED, "push", "--quiet", "-u", "origin", "narrowed"]);
+    mustGit(work, ["config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"]);
+    expect(mustGit(work, ["for-each-ref", "--format=%(upstream:short)", "refs/heads/narrowed"])).toBe("");
+    const before = mustGit(work, ["config", "branch.narrowed.merge"]);
+    const result = await wc(["publish", "--repo", work], false);
+    expect(result.code).toBe(2);
+    expect(mustGit(work, ["config", "branch.narrowed.merge"])).toBe(before);
+  });
+
   it("the real git accepts `git fetch --end-of-options` (2.24+): a publish with an upstream fetches through it and pushes", async () => {
     // The whole guard rests on this: Copilot (zheref/nen#231) read the flag
     // as one fetch rejects. On this host's git the fetch below succeeds.

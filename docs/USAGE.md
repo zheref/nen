@@ -5343,7 +5343,9 @@ Everything that could rewrite somebody else's history is refused before the
 push. **Which remote** it goes to is decided in this order, and nowhere else:
 
 1. **No upstream:** `--remote <name>` when given (it must be one `git remote`
-   lists), else `origin`; `--set-upstream` then tracks `<remote>/<branch>`.
+   lists), else `origin`; the push automatically tracks `<remote>/<branch>`.
+   A configured upstream still counts after its remote-tracking ref is pruned;
+   replacing that tracking requires explicit `--set-upstream`.
 2. **An upstream of the same name** (`fork/feature` for `feature`), kept — no
    `--set-upstream`, or `--set-upstream` without `--remote`: the upstream's
    remote, with the fast-forward check made against `fork/feature`, the ref
@@ -14450,6 +14452,10 @@ more. See also the [Exit codes](#exit-codes) convention.
 | `4` | **unsupported verb for this lane** — the declaration says so, in its own words. The invocation was correct; the answer is a fact about the repository. Across the seven stacks this family is designed for, it is the majority case. [`shu warmup`](#nen-shu-warmup) passes it through from the build (or test) it delegates, unchanged. On [`shu deploy`](#nen-shu-deploy) it is also the answer for a **destination** the declaration marks `unsupported` — one that has no command line at all — for the same reason and in the same words |
 | `5` | the declared program could not be started at all — not installed, or not on `PATH`. On [`shu tools`](#nen-shu-tools) it is also the CHECK verdict for a host where anything is missing or is not the pinned version |
 
+Failed Shu preconditions retain their declared `why` text in structured reports
+and display it beside the human refusal. Reasons are explanatory data, never
+executed as install commands.
+
 **`--json`**, on every verb that executes one, is one object with these keys, in
 this order: `{ contract, lane, stack, verb, target, steps, cwd, env, host,
 preconditions, exitCode, durationMs, artifacts, log, proof }`. `contract` is
@@ -21572,11 +21578,6 @@ A `severity` enumeration with `[+]` is highest-first; two severities such as
 `corrected`. Mixed alternatives, incomplete lines and boundary-changing rewrites keep
 the existing refusal without an invented correction; legacy scalar placeholders stay.
 
-
-Failed Shu preconditions retain their declared `why` text in structured reports
-and display it beside the human refusal. Reasons are explanatory data, never
-executed as install commands. First `wc publish` pushes automatically set the
-upstream when none exists; existing upstream routing remains unchanged.
 
 `nen stop --prompt-shown --repo <checkout> --effort <id> --pr <number>
 --head <full-judged-sha> --gate G2|G4 [--json]` explicitly records that the

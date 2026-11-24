@@ -1197,7 +1197,7 @@ describe("the build/test verification, delegated to the executor", () => {
     expect(result.code).toBe(3);
   });
 
-  it("reports a delegated 2 as 1, and never as a refusal with a document beside it", async () => {
+  it.each([false, true])("reports delegated prerequisite details with exit 1 (json: %s)", async (json) => {
     // The executor's 2 is "this verb could not be performed as declared" -- an
     // unmet precondition. Warmup's 2 means "nen refused and changed nothing",
     // which by this point is false: the trunk is fast-forwarded and the branch
@@ -1209,12 +1209,14 @@ describe("the build/test verification, delegated to the executor", () => {
         verbs: { only: { build: { exe: "placeholder-tool", argv: ["build"] } } },
         preconditions: { only: [{ kind: "path", value: "never-built", why: "the dependencies must be installed" }] },
       },
-      ["warmup", "--branch", BRANCH, "--json"],
+      ["warmup", "--branch", BRANCH, ...(json ? ["--json"] : [])],
       { script: happyPath([ok(DECLARED_PLACEHOLDER)]) },
     );
     expect(result.code).toBe(1);
-    const report = JSON.parse(result.out.join("\n")) as { exitCode: number };
-    expect(report.exitCode).toBe(1);
+    if (json) expect((JSON.parse(result.out.join("\n")) as { exitCode: number }).exitCode).toBe(1);
+    expect(result.out.join("\n")).toContain("never-built");
+    expect(result.out.join("\n")).toContain("the dependencies must be installed");
+    expect(argvOf(result.seams)).not.toContain(DECLARED_PLACEHOLDER);
     expect(result.err.join("\n")).toMatch(/the executor answered 2; warmup exits 1/);
     expect(result.err.join("\n")).toMatch(/preconditions? on lane 'only'/);
   });
@@ -1628,7 +1630,7 @@ describe("the --json contract", () => {
     const cut = report.steps.find((step): boolean => step.argv.includes("switch"));
     expect(cut?.argv.join(" ")).toBe("git switch --no-track -c my-idea origin/trunk");
     expect(cut?.note).toBe(
-      "upstream: none -- --no-track leaves 'my-idea' tracking nothing, never origin/trunk, whatever branch.autoSetupMerge says. Its first 'nen wc publish --set-upstream' pushes it to origin/my-idea and tracks that",
+      "upstream: none -- --no-track leaves 'my-idea' tracking nothing, never origin/trunk, whatever branch.autoSetupMerge says. Its first 'nen wc publish' pushes it to origin/my-idea and tracks that",
     );
   });
 
@@ -1641,7 +1643,7 @@ describe("the --json contract", () => {
     expect(cut?.exitCode).toBe(0);
     expect(cut?.note?.split("\n")).toEqual([
       "cut from origin/main, the tip this run just fetched",
-      `upstream: none -- --no-track leaves '${BRANCH}' tracking nothing, never origin/main, whatever branch.autoSetupMerge says. Its first 'nen wc publish --set-upstream' pushes it to origin/${BRANCH} and tracks that`,
+      `upstream: none -- --no-track leaves '${BRANCH}' tracking nothing, never origin/main, whatever branch.autoSetupMerge says. Its first 'nen wc publish' pushes it to origin/${BRANCH} and tracks that`,
     ]);
     // No other git call in the run names a tracking flag: the cut is the one place an upstream could be set.
     expect(argvOf(result.seams).filter((line): boolean => /--track|--set-upstream|branch\.autoSetupMerge/.test(line))).toEqual([]);

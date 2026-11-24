@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { makeTempDir } from "../testing/tempdir.js";
 import { toolsNamedIn } from "./fixtures/toolchain.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -91,7 +92,7 @@ const HAVE_GIT = spawnSync("git", ["--version"], { encoding: "utf8" }).status ==
 
 describe("linked checkout boundaries (NN533)", () => {
   it.skipIf(!HAVE_GIT)("finds one lane beside three real linked worktrees and scans a requested worktree normally", () => {
-    const root = mkdtempSync(join(tmpdir(), "nen-detect-worktrees-"));
+    const root = makeTempDir("nen-detect-worktrees-");
     const git = (...argv: string[]): void => {
       execFileSync("git", ["-C", root, ...argv], { stdio: "pipe" });
     };
@@ -116,7 +117,7 @@ describe("linked checkout boundaries (NN533)", () => {
   });
 
   it.skipIf(!HAVE_GIT)("keeps dot-prefixed workspace members when the requested root is linked", () => {
-    const root = mkdtempSync(join(tmpdir(), "nen-detect-worktree-workspace-"));
+    const root = makeTempDir("nen-detect-worktree-workspace-");
     const git = (...argv: string[]): void => {
       execFileSync("git", ["-C", root, ...argv], { stdio: "pipe" });
     };
@@ -152,7 +153,7 @@ describe("linked checkout boundaries (NN533)", () => {
   });
 
   it("keeps sibling members when a lane is inside the requested linked checkout", () => {
-    const root = mkdtempSync(join(tmpdir(), "nen-detect-sibling-members-"));
+    const root = makeTempDir("nen-detect-sibling-members-");
     try {
       const linked = join(root, "linked");
       const app = join(linked, "app");
@@ -174,7 +175,7 @@ describe("linked checkout boundaries (NN533)", () => {
   });
 
   it("excludes arbitrary linked checkout names but preserves ordinary lanes under worktrees", () => {
-    const root = mkdtempSync(join(tmpdir(), "nen-detect-boundary-"));
+    const root = makeTempDir("nen-detect-boundary-");
     try {
       cpSync(NEXTJS_SINGLE, root, { recursive: true });
       const linked = join(root, "efforts", "arbitrary-name");
@@ -190,7 +191,7 @@ describe("linked checkout boundaries (NN533)", () => {
   });
 
   it("preserves a lane with a gitdir file that has no linked-worktree commondir", () => {
-    const root = mkdtempSync(join(tmpdir(), "nen-detect-submodule-"));
+    const root = makeTempDir("nen-detect-submodule-");
     try {
       cpSync(NEXTJS_SINGLE, join(root, "module"), { recursive: true });
       writeFileSync(join(root, "module", ".git"), "gitdir: ../.git/modules/module\n");
