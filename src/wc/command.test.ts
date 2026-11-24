@@ -318,8 +318,6 @@ describe("nen wc squash -- CLI wiring", () => {
     const result = await capture(["wc", "squash", "--onto", "main", "--message-file", path], script);
     expect(result.code).toBe(0);
     expect(result.out.join("\n")).toContain("squashed into newsha00");
-    expect(result.err.join("\n")).not.toContain("--hard"); // NN#609/AC-3: exit-3 recovery too.
-    expect(result.err.join("\n")).not.toMatch(/\bgit\s+reset\b/);
   });
 
   it("--json prints the nen.wc.squash/v0.1 contract, folded oldest-first, newSha set", async () => {
@@ -377,6 +375,8 @@ describe("nen wc squash -- CLI wiring", () => {
     expect(result.code).toBe(3);
     expect(result.out.join("\n")).toContain("squashed into newsha00");
     expect(result.err.join("\n")).toMatch(/^nen wc: the written commit newsha00 carries a trailer this repository refuses: 'Co-authored-by' \(added by a hook.*git -C .* reset --soft ORIG_HEAD/m);
+    expect(result.err.join("\n")).not.toContain("--hard"); // NN#609/AC-3: exit-3 recovery too.
+    expect(result.err.join("\n")).not.toMatch(/\bgit\s+reset\b/);
   });
 
   // zheref/nen#594: the fold under commits.stripInjected. The scripted `git

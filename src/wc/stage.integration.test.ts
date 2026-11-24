@@ -34,10 +34,16 @@ describe("wc deletion staging and single-commit reword", () => {
     const messages = makeTempDir("nen-wc-message-");
     try {
       git(root, "init", "-b", "main"); git(root, "config", "user.name", "Tester"); git(root, "config", "user.email", "test@example.test");
+      mkdirSync(join(root, "nen"));
+      writeFileSync(join(root, "nen", "workflow.json"), JSON.stringify({ commits: { allowedAttributionTrailers: ["Hatsu-Agent"] } }));
       writeFileSync(join(root, "file"), "base"); git(root, "add", "-A"); git(root, "commit", "-m", "test: base");
       git(root, "switch", "-c", "effort"); writeFileSync(join(root, "file"), "change"); git(root, "add", "-A"); git(root, "commit", "-m", "test: old message");
-      const file = join(messages, "message"); writeFileSync(file, "test: corrected message\n\nHatsu-Agent: tester\n");
+      const file = join(messages, "message"); writeFileSync(file, "test: corrected message\n");
       const invoke = async (): Promise<number> => runFamily(wcCommand, ["wc", "squash", "--onto", "main", "--message-file", file], root, false, { out: () => {}, err: () => {} }, defaultSeams());
+      const original = git(root, "rev-parse", "HEAD");
+      expect(await invoke()).toBe(2);
+      expect(git(root, "rev-parse", "HEAD")).toBe(original);
+      writeFileSync(file, "test: corrected message\n\nHatsu-Agent: tester\n");
       expect(await invoke()).toBe(0);
       expect(git(root, "log", "-1", "--format=%B")).toContain("test: corrected message");
       expect(git(root, "rev-list", "--count", "main..HEAD").trim()).toBe("1");

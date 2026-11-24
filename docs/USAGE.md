@@ -5013,8 +5013,13 @@ on ([#251](https://github.com/zheref/nen/issues/251)); a `--message-file` that f
 [`nen commit format`](#nen-commit-format) enforces (a Conventional Commits
 header ≤ 72 characters, trailers as `Key: value` lines in the final
 paragraph, and any attribution trailer this repository's
-[`nen/workflow.json`](#nenworkflowjson) does not admit). Fewer than two
+[`nen/workflow.json`](#nenworkflowjson) does not admit). No
 commits to fold is **not** a refusal: exit 0, one line (ending `base check: NOT performed.`, since the base is not read), nothing moves.
+
+`wc squash` also rewrites a single unpublished commit's message, under the same
+publication and trailer guards as a multi-commit fold. Both squash recovery
+messages name the exact repository and use `reset --soft ORIG_HEAD`, preserving
+working-tree edits.
 
 When `commits.allowedAttributionTrailers` lists agent keys, the squash message
 must contain at least one of those keys with a nonempty value in its final
@@ -5095,7 +5100,7 @@ same three rules: the message file through `git interpret-trailers --parse
 --unfold --no-divider` before the reset, the folded commit through `git cat-file commit
 <newSha>` and the same parser after. An injected key is named in `injected[]`
 and on stderr with its source and rule, and the verb exits **3** — the squash
-is **left in place, never amended**; `git reset --soft ORIG_HEAD` restores the
+is **left in place, never amended**; `git -C <repo> reset --soft ORIG_HEAD` restores the
 unsquashed commits (the fold changed no file). An added key nothing refuses is
 a `nen: note:` line, exit unchanged. Because the read-back needs the policy,
 `nen/workflow.json` is now loaded **once, before the message is judged and
@@ -5112,8 +5117,8 @@ keys and `NEN_STRIP_RUN` to a fresh run id, and the run's own
 `<git dir>/nen-stripped-trailers.<run id>` is read and deleted after; a key the folded commit really lacks is
 `stripped[]`, named on stderr, exit **4**. Without the opt-in a
 hook-injected refused key is a refusal with no sanctioned way around it (the
-hook refuses, the commit fails at exit `1`, and `git reset --hard ORIG_HEAD`
-restores the branch); the strip never removes a key the message carried,
+hook refuses, the commit fails at exit `1`, and `git -C <repo> reset --soft ORIG_HEAD`
+restores the branch and preserves working-tree edits); the strip never removes a key the message carried,
 never admits a refused key, never amends.
 
 **Example**
@@ -5175,7 +5180,7 @@ git is refused at exit 2 naming its version, never fetched around)
 
 ```text
 nen wc catch-up --repo <path> --base <ref> [--strategy rebase|merge|auto]
-                [--abort] [--dry-run] [--json]
+                [--trailer "Key: alias"] [--abort] [--dry-run] [--json]
 ```
 
 **Arguments**
@@ -5185,9 +5190,16 @@ nen wc catch-up --repo <path> --base <ref> [--strategy rebase|merge|auto]
 | `--repo <path>` | **yes** | the working tree being caught up | unbracketed; omitted is refused at exit 2 — this verb moves the branch ref |
 | `--base <ref>` | **yes** | the base branch | validated **before the first git call** by `git check-ref-format --branch` and refused at exit 2 (with git's answer) when git rejects it, or when it is shaped like an option, a refspec or a force (a leading `-` or `+`, a `:`) — so `--base=--upload-pack=/x` never reaches a fetch, under `--dry-run` either; then fetched as `git fetch --end-of-options origin refs/heads/<base>:refs/remotes/origin/<base>`, the refspec in full so nothing in the name is an option; the rebase/merge target is `origin/<base>`, never a stale local ref |
 | `--strategy` | no | `rebase`, `merge` or `auto` (default) | **auto rebases when no commit of the branch is on its `@{upstream}`** and merges otherwise — the same published-commit detection [`wc squash`](#nen-wc-squash) refuses on, shared rather than copied. A rebase rewrites what somebody else may already hold |
+| `--trailer "Key: alias"` | for merge | explicit agent identity | required for clean merges and continuation; key validated against repository policy; not required for rebase or abort |
 | `--abort` | no | back out an in-progress rebase or merge | runs the matching `git rebase --abort` / `git merge --abort`; refused at exit 2 when nothing is in progress |
 | `--dry-run` | no | print the strategy and the git line | fetches (a read), runs neither |
 | `--json` | no | machine-readable result | `nen.wc.catch-up/v0.2` — see below |
+
+Catch-up attribution never infers an alias or key. With `nen/workflow.json`
+present, `--trailer` must name a key in `commits.allowedAttributionTrailers`;
+an empty list admits no automated merge identity. Without that declaration,
+an explicitly supplied `Key-Agent: alias` trailer is accepted subject to the
+same forbidden-trailer policy. An unrelated footer is never an identity.
 
 **Mechanism.** `--base` is validated first (above), then a dirty tree is
 refused at exit 2 before the fetch. Then `git fetch --end-of-options origin
@@ -5216,7 +5228,7 @@ resolutions are staged — Hatsu's `ao` already says so. The verb asks git
 whether a rebase or merge is in progress (`git rebase --show-current-patch` / `MERGE_HEAD`,
 through the seam, so a worktree's relocated git directory changes nothing)
 and continues it: `git rebase --continue` under `GIT_EDITOR=true`, or
-`git commit --no-edit` for a merge, reporting `resumed: true`. No status
+`git commit --no-edit --trailer "Key: alias"` for a merge, reporting `resumed: true`. No status
 refusal and no fetch on that path — the tree is dirty by definition. Unmerged
 paths, or a staged file `git diff --cached --check` says still carries a
 conflict marker, are reported as `conflicted[]` again at exit 1 with the
@@ -21518,16 +21530,6 @@ Catch-up merges require explicit `--trailer "Hatsu-Agent: <alias>"` (or the
 repository's own attribution key), validated against the same trailer policy
 as `commit write`. Supply it again when continuing a paused merge. Rebase and
 abort never need an identity. Missing merge attribution refuses before writing.
-`wc squash` also rewrites a single unpublished commit's message, under the same
-publication and trailer guards as a multi-commit fold. Both squash recovery
-messages name the exact repository and use `reset --soft ORIG_HEAD`, preserving
-working-tree edits.
-
-Catch-up attribution never infers an alias or key. With `nen/workflow.json`
-present, `--trailer` must name a key in `commits.allowedAttributionTrailers`;
-an empty list admits no automated merge identity. Without that declaration,
-an explicitly supplied `Key-Agent: alias` trailer is accepted subject to the
-same forbidden-trailer policy. An unrelated footer is never an identity.
 
 `nen stop --prompt-shown --repo <checkout> --effort <id> --pr <number>
 --head <full-judged-sha> --gate G2|G4 [--json]` explicitly records that the

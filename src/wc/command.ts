@@ -220,9 +220,10 @@ outright; any commit in the range already on the BASE ('origin/<base>' or
 with the ref it is on (zheref/nen#251); refused rather than excluded, because
 a fold that skipped them would still flatten the merge; a --message-file that
 fails the shape above (every reason named). --dry-run reaches the same
-verdict the real call would. Fewer than two commits to fold is NOT a
-refusal: exit 0, one line (it says the base check was NOT performed),
-nothing moves.
+verdict the real call would. No commits to fold is NOT a refusal: exit 0,
+one line (it says the base check was NOT performed), nothing moves. One
+unpublished commit is rewritten with the supplied message under the same
+publication and agent-trailer guards.
 
 MECHANISM: 'git reset --soft <merge-base>' then 'git commit -F
 <message-file>', both through the seam, in that order, only once every
@@ -236,7 +237,7 @@ commit <sha>' and the same parser after. An added key the policy refuses, or
 one ending in -by or -with that commits.allowedAttributionTrailers does not
 admit (with no ${WORKFLOW_FILE} too), and a refused key the message itself
 carried, are INJECTED -- exit 3, every key named with its source and rule, the
-commit LEFT IN PLACE, never amended ('git reset --soft ORIG_HEAD' restores the
+commit LEFT IN PLACE, never amended ('git -C <repo> reset --soft ORIG_HEAD' restores the
 unsquashed commits). An added key nothing refuses is a 'note:' line, exit
 unchanged. ${WORKFLOW_FILE} is therefore loaded ONCE, before the message is
 judged and before anything moves, on every squash: a malformed one is exit 1
@@ -274,7 +275,7 @@ that would have been committed.
 
 catch-up:
   nen wc catch-up --repo <path> --base <ref> [--strategy rebase|merge|auto]
-                  [--abort] [--dry-run] [--json]
+                  [--trailer "Key: alias"] [--abort] [--dry-run] [--json]
 
   --base <ref>      the base branch: validated by 'git check-ref-format
                     --branch' and refused at exit 2 when git rejects it or it
@@ -285,6 +286,8 @@ catch-up:
                     commit of this branch is on its @{upstream} -- the same
                     detection 'wc squash' uses -- and MERGES otherwise,
                     because a rebase rewrites what somebody else may hold.
+  --trailer         explicit policy-allowed agent identity; required for a
+                    merge and its continuation, not for rebase or abort.
   --abort           back out an in-progress rebase or merge ('git rebase
                     --abort' / 'git merge --abort') and stop; refused when
                     none is in progress.
@@ -298,11 +301,12 @@ side (always the base's), capped, '(binary, N bytes)' for a blob with a
 NUL, and the abort line is printed, at exit 1 (3 when every path is
 mechanical -- see CONFLICT CLASSES below).
 RESUMING is the same command on the same tree: once the resolutions are
-staged, re-run 'nen wc catch-up' with the same --base and --strategy and it
+staged, re-run 'nen wc catch-up' with the same --base, --strategy and merge
+--trailer, and it
 finds the rebase or merge in progress (git rebase --show-current-patch /
 MERGE_HEAD) and
 continues it -- 'git rebase --continue' under GIT_EDITOR=true, or 'git
-commit --no-edit' -- reporting resumed: true; unmerged paths or leftover
+commit --no-edit --trailer <Key: alias>' -- reporting resumed: true; unmerged paths or leftover
 conflict markers still staged are reported as conflicted[] again at exit 1
 and nothing is continued over them. Only a rebase stopped ON A PATCH is
 continued: one paused at a 'break' or a failed 'exec' line is refused at
