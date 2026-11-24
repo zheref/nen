@@ -1014,7 +1014,6 @@ const PUSH_WORK = "git push origin -- refs/heads/feature/work:refs/heads/feature
 const PUSH_WORK_U = "git push -u origin -- refs/heads/feature/work:refs/heads/feature/work";
 const NO_TRACKING = [
   { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "" } },
-  { match: "git config --get branch.feature/work.remote", result: { code: 1 } },
   { match: "git config --get branch.feature/work.merge", result: { code: 1 } },
 ];
 const TRACKING = { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "origin/feature/work\n" } };
@@ -1032,7 +1031,7 @@ describe("nen wc publish -- push the current branch to origin, never a force, ne
   it("fails closed when tracking configuration cannot be read", async () => {
     const result = await capture(["wc", "publish"], [
       ON_WORK, WORK_OK, NO_TRACKING[0]!,
-      { match: "git config --get branch.feature/work.remote", result: { code: 3, stderr: "unreadable config" } },
+      { match: "git config --get branch.feature/work.merge", result: { code: 3, stderr: "unreadable config" } },
     ]);
     expect(result.code).toBe(1);
     expect(gitCalls(result.seams).some((call) => call.startsWith("git push"))).toBe(false);

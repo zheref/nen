@@ -345,13 +345,11 @@ export function publish(seams: Seams, cwd: string, options: PublishOptions): Pub
   if (upstreamBefore === null) {
     // A narrowed fetch refspec can make %(upstream:short) empty even though
     // tracking is configured. Do not silently replace that configuration.
-    for (const key of ["remote", "merge"]) {
-      const configured = runGit(seams, cwd, ["config", "--get", `branch.${branch}.${key}`]);
-      if (configured.code === 0) {
-        return { kind: "refused", reason: `the branch has configured tracking but git cannot map its upstream. Restore the remote's fetch mapping, or explicitly remove tracking with 'git branch --unset-upstream' before publishing. Nothing was fetched or pushed.` };
-      }
-      if (configured.code !== 1) throw new SquashStateError(`could not read branch tracking configuration ('git config --get' failed: ${configured.error}).`);
+    const configured = runGit(seams, cwd, ["config", "--get", `branch.${branch}.merge`]);
+    if (configured.code === 0) {
+      return { kind: "refused", reason: `the branch has configured tracking but git cannot map its upstream. Restore the remote's fetch mapping, or explicitly remove tracking with 'git branch --unset-upstream' before publishing. Nothing was fetched or pushed.` };
     }
+    if (configured.code !== 1) throw new SquashStateError(`could not read branch tracking configuration ('git config --get' failed: ${configured.error}).`);
   }
   let ahead: number | null = null;
   let needsForce = false;

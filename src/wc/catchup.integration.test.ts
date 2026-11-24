@@ -721,6 +721,15 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", () => {
     expect(mustGit(work, ["rev-parse", "--abbrev-ref", "pruned-stack@{upstream}"])).toBe("origin/pruned-stack");
   });
 
+  it("first publication accepts a remote preference without an upstream merge ref", async () => {
+    const work = branchWith("remote-preference", { "preference.txt": "one\n" });
+    mustGit(work, ["config", "branch.remote-preference.remote", "origin"]);
+    expect(git(work, ["config", "--get", "branch.remote-preference.merge"]).code).toBe(1);
+    const result = await wc(["publish", "--repo", work]);
+    expect(result.code).toBe(0);
+    expect(mustGit(work, ["rev-parse", "--abbrev-ref", "remote-preference@{upstream}"])).toBe("origin/remote-preference");
+  });
+
   it("refuses configured tracking whose fetch mapping no longer covers the branch", async () => {
     const work = branchWith("narrowed", { "narrowed.txt": "one\n" });
     mustGit(work, [...PINNED, "push", "--quiet", "-u", "origin", "narrowed"]);
