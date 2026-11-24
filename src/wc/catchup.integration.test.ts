@@ -210,7 +210,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", () => {
     const stopped = await wc(["catch-up", "--repo", work, "--base", "main", "--strategy", "merge"]);
     expect(stopped.code).toBe(1);
     // git's own default would C-quote the first one; the verb asks for the bytes.
-    expect(mustGit(work, ["diff", "--name-only", "--diff-filter=U"])).toContain('"docs/\\303\\274n\\303\\257.md"');
+    expect(mustGit(work, ["-c", "core.quotePath=true", "diff", "--name-only", "--diff-filter=U"])).toContain('"docs/\\303\\274n\\303\\257.md"');
     const byPath = new Map(conflicts(stopped).map((c): [string, Conflict] => [c.path, c]));
     expect([...byPath.keys()].sort()).toEqual(["docs/ünï.md", "sp ace.txt"]);
     expect(byPath.get("docs/ünï.md")).toEqual({ path: "docs/ünï.md", class: "other", ours: "branch ü\n", theirs: "main ü\n" });
@@ -339,7 +339,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
     expect(out).toContain("  other (1): a judgement nen does not make -- mixed/src.ts");
     expect(out).toContain("to back out: git merge --abort");
     // It resolved nothing: every path is still unmerged.
-    expect(mustGit(work, ["diff", "--name-only", "--diff-filter=U"]).split("\n").sort()).toEqual(Object.keys(byPath).sort());
+    expect(mustGit(work, ["-c", "core.quotePath=true", "diff", "--name-only", "--diff-filter=U"]).split("\n").sort()).toEqual(Object.keys(byPath).sort());
     expect(stopped.doc["cwd"]).toBe(work);
     expect(groups(stopped).every((g): boolean => g.cwd === work)).toBe(true);
     // The root is rendered through the verb's own quoting: on win32 a path like
@@ -348,6 +348,9 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
     mustGit(work, ["merge", "--abort"]);
   }, GIT_CASE_MS);
 
+  // An explicit budget (zheref/nen#598): this test spawns real programs synchronously and runs
+  // about 3.4 s on the Windows runners. vitest 4, unlike vitest 2, fails a test that returns after
+  // the 5 s default even if it never yielded.
   it("an ALL-MECHANICAL merge stop exits 3 with the declared regenerate argv; following the steps and re-running continues and pushes nothing", async () => {
     seedCase("allmech");
     const work = branchWith("allmech-merge", releaseEdits("allmech", "0.2.0"));
@@ -375,7 +378,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
     expect(text.out.join("\n")).toContain("    $ nen surface mirror generate --surface codex --out allmech/surfaces/codex");
     expect(text.out.join("\n")).toContain(`    $ ${renderCommand(["git", "-C", work, "add", "-A", "--", ":(top,glob)allmech/surfaces/codex/**"])}`);
     // Nothing was resolved by the verb.
-    expect(mustGit(work, ["diff", "--name-only", "--diff-filter=U"]).split("\n")).toHaveLength(4);
+    expect(mustGit(work, ["-c", "core.quotePath=true", "diff", "--name-only", "--diff-filter=U"]).split("\n")).toHaveLength(4);
 
     // The caller's part: a version, both changelog sections, then the mirror steps.
     for (const manifest of ["allmech/package.json", "allmech/.claude-plugin/plugin.json"]) writeFileSync(join(work, manifest), '{ "version": "0.4.0" }\n');
@@ -490,7 +493,7 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", () => {
     expect(more.code).toBe(0);
     expect(more.doc).toMatchObject({ upstreamBefore: "origin/plain-push", ahead: 1, pushed: true });
     expect(mustGit(work, ["ls-remote", "origin", "refs/heads/plain-push"]).split(/\s+/)[0]).toBe(mustGit(work, ["rev-parse", "HEAD"]));
-  });
+  }, 30_000);
 
   it("refuses a branch git holds as `+main` -- the argv that would have force-pushed main -- and pushes nothing (S1)", async () => {
     const work = branchWith("+main", { "sneaky.txt": "sneaky\n" });

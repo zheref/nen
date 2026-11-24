@@ -61,6 +61,7 @@
 // remote-tracking ref this repository already keeps and never a branch, and
 // this module never pushes.
 
+import { renderCommand } from "./mechanical.js";
 import { plainBlock, plainLine } from "../cli/plain.js";
 import { GIT, outputLines, type Seams } from "../seam/exec.js";
 import { rawLines } from "../seam/lines.js";
@@ -475,7 +476,7 @@ export function catchUp(seams: Seams, cwd: string, options: CatchUpOptions): Cat
     }
     if (pending === "merge" && !options.trailer) return { kind: "refused", reason: "--trailer <Key: alias> is required to attribute the catch-up merge; nothing continued." };
     if (dryRun) {
-      lines.push(pending === "rebase" ? "would run: git rebase --continue  (GIT_EDITOR=true)" : "would run: git commit --no-edit");
+      lines.push(pending === "rebase" ? "would run: git rebase --continue  (GIT_EDITOR=true)" : `would run: ${renderCommand(["git", "commit", "--no-edit", "--trailer", options.trailer!])}`);
       return done(null, []);
     }
     const resumed = pending === "rebase"
@@ -566,7 +567,7 @@ export function catchUp(seams: Seams, cwd: string, options: CatchUpOptions): Cat
   if (strategy === "merge" && !options.trailer) return { kind: "refused", reason: "--trailer <Key: alias> is required to attribute the catch-up merge; nothing merged." };
   const argv = strategy === "rebase" ? ["rebase", remoteBase] : ["merge", "--no-edit", "-m", `Merge ${remoteBase}\n\n${options.trailer}`, remoteBase];
   if (dryRun) {
-    lines.push(`would run: git ${argv.join(" ")}  (${aheadBefore} ahead, ${behindBefore} behind)`);
+    lines.push(`would run: ${renderCommand(["git", ...argv])}  (${aheadBefore} ahead, ${behindBefore} behind)`);
     return done(null, false, []);
   }
   const ran = runGit(seams, cwd, argv);
