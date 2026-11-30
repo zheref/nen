@@ -12103,14 +12103,18 @@ tools:         (none declared)
 The four native packs expose a `native-handoff` plan before any project files
 exist. Android uses Google's Android CLI; WinUI uses Microsoft's installed WinUI
 template pack on Windows. `--run-native` explicitly opts into only that generator,
-after its installed help advertises the required options. WinUI uses
-`--no-restore`; Nen installs no SDK, template pack or dependencies. Xcode New
+after its installed help advertises the required options. WinUI execution
+requires `--no-restore`, which today's official template does not offer, so it
+is refused at exit 5; the printed WinUI handoff omits that flag and says the
+template restores and pins packages itself. Nen installs no SDK, template pack
+or dependencies. Xcode New
 Project and the JetBrains Compose desktop wizard remain named manual handoffs.
 The plan names the actual project and destination, then the separate `init`
 invocation. No marker or native project document is fabricated, and no follow-up
 init, package install or other post-step executes automatically.
 
-`--dry-run --json` includes `path` (`template`, `native-handoff`, or `refused`),
+`--dry-run --json` includes `path` (`template`, `native-handoff`, `refused`, or
+after a real `--run-native`, `native-failed`),
 `postSteps` in order and `notes`. Native generator refusal reports its missing
 tool/capability or unsupported host. A plan nen cannot carry out is still a
 document, never a bare usage error: `--run-native` on a manual Xcode or Compose
@@ -12118,6 +12122,13 @@ seat, `--run-native` on a stack with no native seat, and a stack with no
 fresh-tree form (such as the documentation pack) each report `path: "refused"`
 at exit 2, the reason in `notes`, and two `postSteps` -- the manual step to take
 instead, then the `init` invocation. Nothing is written and no process starts.
+These spawn-free refusals (a manual seat, no seat, a host the seat does not
+declare) answer the same under `--dry-run`; a dry run only stops short of
+probing the tool. A generator that ran and failed is different: `path:
+"native-failed"` at exit 1, because it may have left a partial tree. Its exit
+code or signal is in `generatorExitCode`/`generatorSignal` and the last 20
+lines (at most 2,000 characters) of its stderr are in `notes`. The probe is
+killed after 60 seconds and the generator after 15 minutes.
 CI-gated native smoke fixtures explicitly
 skip with a named reason when tools are missing; set `NEN_NATIVE_SMOKE=1` on a
 prepared host to generate an ephemeral project, scaffold its declarations, and
@@ -12151,10 +12162,10 @@ nen scaffold new --stack <id> --name <project> --dir <path>
 | `--agent-trailer <key>` | no | The git trailer key marking the acting agent. | Must match `[A-Za-z0-9][A-Za-z0-9-]*`. Omitted, defaults to this project family's own CI-plane provenance trailer ([Two provenance trailers](#two-provenance-trailers)) — the same default `init` applies. |
 | `--run-trailer <key>` | no | The git trailer key marking the run — an OPTIONAL second requirement. | Same shape rule. Written to `commits.runTrailer` when given; the automated half then requires it too, alongside `--agent-trailer`'s key. |
 | `--nen-ref vX.Y.Z` | no | The nen release the generated workflow pins. | Same rule and same refusals as [`init`](#nen-scaffold-init)'s. A fresh tree has no declaration to read a pin out of, so the answer is the greater of this binary's version and the declared minimum. |
-| `--run-native` | no | Run the declared native generator, for a seat whose mode is `generator` (Android, WinUI). | Resolved to an absolute path from `PATH` (never the working directory), probed for its declared help options, then run once with the declared argv. Never installs a tool or template and never runs `init` or another post-step. A manual seat or a stack with none is a `refused` plan at exit 2. Ignored under `--dry-run`. |
+| `--run-native` | no | Run the declared native generator, for a seat whose mode is `generator` (Android, WinUI). | Resolved to an absolute path from `PATH` (never the working directory), probed for its declared help options, then run once with the declared argv. Never installs a tool or template and never runs `init` or another post-step. A manual seat, a stack with none, or an undeclared host is a `refused` plan (exit 2, or 3 for the host), under `--dry-run` too; a dry run starts nothing. |
 | `--dry-run` | no | Print the tree it would write, and write nothing. | The declaration is *described* rather than shown: there is no tree yet to read a marker out of, and deriving the block by a second route is how two routes to one document drift. |
 
-**Output and exit codes** — one line per write, then the numbered post-steps. `--json` publishes `{ contract: "nen.scaffold.new/v0.1", path, postSteps, notes, writes, migrated: [], tools: null, exitCode }`. Native plans identify the selected path and every remaining post-step; `tools` stays null because the general toolchain check is separate. Notes and post-steps are also relayed to stderr. Exit **2** for every usage refusal above, all of them decided before the first write, and for a `path: "refused"` plan; exit **1** when a write was `refused` — the filesystem rejecting one of the tree's files, or the written tree carrying no marker `shu detect` recognises (a defect in the template, reported rather than hidden); exit **0** otherwise, including a printed native plan. Under `--run-native` only: exit **3** when this host is not one the seat declares; exit **5** when the tool is not on an absolute `PATH` entry, resolves only to a Windows `.cmd`/`.bat` shim, or its installed help lacks a declared option — nothing ran; exit **1** when the generator ran and failed, its own code in `generatorExitCode` (as `nen shu` reports a tool that ran and failed); exit **0** when it completed, leaving only the `init` post-step. A malformed bundled template is exit 1 too, naming the document and field: nothing the caller typed can produce it, so `--help` would be advice about the wrong file.
+**Output and exit codes** — one line per write, then the numbered post-steps. `--json` publishes `{ contract: "nen.scaffold.new/v0.1", path, postSteps, notes, writes, migrated: [], tools: null, exitCode }`, plus `generatorExitCode` and `generatorSignal` after a real `--run-native` probe. Native plans identify the selected path and every remaining post-step; `tools` stays null because the general toolchain check is separate. Notes and post-steps are also relayed to stderr. Exit **2** for every usage refusal above, all of them decided before the first write, and for a `path: "refused"` plan; exit **1** when a write was `refused` — the filesystem rejecting one of the tree's files, or the written tree carrying no marker `shu detect` recognises (a defect in the template, reported rather than hidden); exit **0** otherwise, including a printed native plan. Under `--run-native` only: exit **3** when this host is not one the seat declares; exit **5** when the tool is not on an absolute `PATH` entry, resolves only to a Windows `.cmd`/`.bat` shim, or its installed help lacks a declared option — nothing ran; exit **1** with `path: "native-failed"` when the generator ran and failed -- a non-zero exit, a signal, the 15-minute limit or an output overflow -- its own code in `generatorExitCode` or its signal in `generatorSignal` (as `nen shu` reports a tool that ran and failed); exit **0** when it completed, leaving only the `init` post-step. A malformed bundled template is exit 1 too, naming the document and field: nothing the caller typed can produce it, so `--help` would be advice about the wrong file.
 
 **Example**
 

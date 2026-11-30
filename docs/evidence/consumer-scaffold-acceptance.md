@@ -25,7 +25,8 @@ human trailer requirement is invented.
   init. Explicit `--run-native` is declared for the Android and WinUI generator
   seats, but runs only when the installed tool advertises every declared option.
   The official WinUI template advertises no `--no-restore`, so WinUI execution is
-  refused at exit 5 today; whether another WinUI path is approved is an open
+  refused at exit 5 today, and the printed handoff omits that flag and says the
+  template restores and pins packages; whether another WinUI path is approved is an open
   question on the PR. No real-host generator run is recorded for either seat.
   Xcode/Compose manual seats name their wizard in a `refused` plan.
 - AC3: Compose and WinUI receive CI templates; the shared workflow explicitly

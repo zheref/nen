@@ -1,4 +1,3 @@
-import { changedLanes } from "./changed.js";
 // src/shu/command.ts -- `nen shu ...`, the stack-aware developer verbs.
 //
 // SIXTEEN VERBS, AND ALL SIXTEEN DO SOMETHING NOW. The family was declared
@@ -38,6 +37,7 @@ import { changedLanes } from "./changed.js";
 // --write` would otherwise parse cleanly and be silently ignored -- and `--write`
 // is the ONE flag in this family that decides whether anything is written.
 
+import { changedLanes } from "./changed.js";
 import { assertRepoRoot, resolveRepoRoot } from "../repo/root.js";
 import { emit, requireRepoFlag, requireSubcommand, requireValue, VerbUsageError, type Command, type CommandContext } from "../cli/command.js";
 import type { FlagSpec } from "../cli/args.js";
@@ -482,9 +482,20 @@ flags:
                    --dry-run and --json show the expanded argv and a
                    'selection' block naming what was appended, the results,
                    'executed' and 'zeroMatch'.
-  --base <ref>     'evidence' only, and REQUIRED. The other end of
+  --base <ref>     On 'evidence', REQUIRED: the other end of
                    'git diff --name-status <base>...HEAD' -- HEAD is always
-                   the checkout's own current commit, never a flag.
+                   the checkout's own current commit, never a flag. On
+                   'test --changed', optional: the other end of
+                   'git diff <base>...HEAD', defaulting to
+                   origin/<branch.base> from nen/workflow.json. On 'coverage
+                   --touched', see the second --base entry below.
+  --changed        'test' only. Select lanes and run NOTHING: map the
+                   committed '<base>...HEAD' diff onto each lane's
+                   project.lanes.<name>.paths globs and report selected
+                   lanes, uncovered paths and lanes with no paths
+                   (nen.shu.changed/v0.1, executed: false). Takes only
+                   --repo, --base, --dry-run and --json; exit 1 when Git
+                   cannot be read faithfully.
   --effort <id>    On every executing verb: the 'nen phase' effort whose OPEN
                    entry this run's steps are appended to, as
                    {verb, argv, exitCode, durationMs, stalled} -- the same
@@ -641,10 +652,10 @@ flags:
                    the declared tool is spawned. STILL NEVER GATES, either
                    way: the exit code is the run's, exactly as bare
                    --threshold is.
-  --base <ref>     'coverage' only, and only WITH --touched -- given without
+  --base <ref>     On 'coverage', only WITH --touched -- given without
                    it, exit 2: it names the ref --touched diffs against and
-                   has nothing to do on its own. No default: nen never
-                   invents a base to compare against. Checked BEFORE anything
+                   has nothing to do on its own. No default there: nen never
+                   invents a base for a coverage comparison. Checked BEFORE anything
                    runs: a base beginning with '-' is exit 2 (git would read
                    it as an option), and so is one 'git rev-parse --verify
                    --quiet --end-of-options <base>^{commit}' cannot resolve.
