@@ -673,6 +673,9 @@ describe("computed readiness uses the real in-process gate (zheref/nen#220)", ()
     const base = "b".repeat(40);
     const snapshot = vi.fn(async (): Promise<PullRequestSnapshot> => ({
       pullRequest: {
+        // main's gate fails closed on a missing state (51de9900): an open PR
+        // must say OPEN, or the computed authority is unevaluated.
+        state: "OPEN",
         number: 217, mergeable, isDraft: false, headRefOid: HEAD_SHA,
         headRefName: "feature/report", baseRefName: "main", baseRefOid: base,
         author: { login: "someone" }, labels: [], reviewRequests: [],
