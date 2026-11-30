@@ -622,6 +622,20 @@ describe("amended #366: a bracketed introducer with no value refuses", () => {
     expect(result.code).toBe(2);
     expect((JSON.parse(result.out.join("\n")) as { corrected: string }).corrected).toBe(corrected);
   });
+  it.each([
+    [grammar, "FI-PR-#42 to to", "FI-PR-#42 to"],
+    ["<repo> [--cap <cap>]", "x --cap --cap", "x --cap"],
+    [grammar, "a to b to", "a to b"],
+  ])("%s + %j: a repeated introducer offers no correction that refuses again or moves a value", async (template, line, first) => {
+    const result = await capture(["parse", "hiraishin", "--grammar", template, `--line=${line}`, "--json"], [], { json: true });
+    expect(result.code).toBe(2);
+    const parsed = JSON.parse(result.out.join("\n")) as { ok: boolean; slots: { value: string }[]; corrected: string | null };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.slots[0]?.value).toBe(first);
+    expect(parsed.corrected).toBeNull();
+    const text = await capture(["parse", "hiraishin", "--grammar", template, `--line=${line}`]);
+    expect(text.err.join("\n")).not.toContain("Corrected line:");
+  });
   it("leaves supplied and omitted bracketed clauses alone", async () => {
     expect((await capture(["parse", "hiraishin", "--grammar", grammar, "--line", "FI-PR-#42 to main --dry-run"])).code).toBe(0);
     expect((await capture(["parse", "hiraishin", "--grammar", grammar, "--line", "FI-PR-#42 --dry-run"])).code).toBe(0);

@@ -563,6 +563,8 @@ interface InvocationParse {
   readonly attempted: ReadonlySet<string>;
   readonly clausePresent: readonly boolean[];
   readonly structuredFailures: readonly { readonly slot: Slot; readonly text: string }[];
+  /** A bracketed word introducer was present with no value (amended #366). */
+  readonly dangling: boolean;
 }
 
 export function parseInvocation(skill: string, grammar: Grammar, line: string): ParseResult {
@@ -575,7 +577,18 @@ export function parseInvocation(skill: string, grammar: Grammar, line: string): 
   if (incomplete) return { ...result, corrected: null };
   // Legacy-only refusals keep their placeholders. Structured recovery must
   // account for every problem before it can offer a concrete whole line.
-  if (structuredFailures.length === 0) return result;
+  if (structuredFailures.length === 0) {
+    // A dangling-introducer correction drops the introducer; with a repeated
+    // one ('src to to', 'a to b to') the dropped form can refuse again or move
+    // a value between slots. Offer it only when it reparses to the same slots
+    // and clauses this parse read -- the rule structured corrections follow.
+    if (!parsed.dangling || result.corrected === null) return result;
+    const reparsed = parseInvocationOnce(skill, grammar, result.corrected.slice(skill.length).trimStart()).result;
+    const same = reparsed.ok && reparsed.slots.length === result.slots.length &&
+      reparsed.slots.every((value, index) => sameSlotValue(value, result.slots[index]!)) &&
+      reparsed.clauses.every((clause, index) => clause.present === result.clauses[index]?.present);
+    return same ? result : { ...result, corrected: null };
+  }
   if (result.problems.length !== structuredFailures.length) return { ...result, corrected: null };
   const correctionValues = new Map(parsed.values);
   const attempted = new Set(parsed.attempted);
@@ -637,6 +650,7 @@ function parseInvocationOnce(skill: string, grammar: Grammar, line: string): Inv
   const missing: string[] = [];
   const problems: string[] = [];
   const clausePresent: boolean[] = grammar.clauses.map((): boolean => false);
+  let dangling = false;
   // Brackets apply only to what they enclose: `at [<gate>]` requires `at` on
   // an EMPTY line, while `[at <gate>]` may be omitted altogether (NN#366). A
   // line that supplies a later clause may still omit an unbracketed leading
@@ -698,6 +712,7 @@ function parseInvocationOnce(skill: string, grammar: Grammar, line: string): Inv
     remaining = split.head;
     if (danglingIntroducer(slot, split.tail)) {
       problems.push(danglingProblem(slot));
+      dangling = true;
       continue;
     }
     found.set(slot.name, { name: slot.name, value: split.tail.trim(), suffix: false });
@@ -716,6 +731,7 @@ function parseInvocationOnce(skill: string, grammar: Grammar, line: string): Inv
         text = stripped.trim();
         if (danglingIntroducer(first, text)) {
           problems.push(danglingProblem(first));
+          dangling = true;
           text = null;
         }
       } else if (first.optional && (first.separatorOptional || (nothingRequired && !lineEmpty && text === ""))) {
@@ -854,6 +870,7 @@ function parseInvocationOnce(skill: string, grammar: Grammar, line: string): Inv
     attempted,
     clausePresent,
     structuredFailures,
+    dangling,
   };
 }
 

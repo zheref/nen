@@ -17693,7 +17693,8 @@ nen parse <skill> --grammar <template> --line <invocation>
 accepts `backlog` or `backlog zheref/nen`, but refuses an empty or whitespace-only
 `--line` at exit 2 with a corrected line. Only the value is bracketed. To make the
 entire clause optional, write `[backlog <repo>]`; that grammar still accepts an
-empty line. Required value slots continue to refuse when their values are missing.
+empty line, but a bare `backlog` then refuses as a bracketed introducer with no
+value (below). Required value slots continue to refuse when their values are missing.
 
 **A line that supplies a later clause may omit an unbracketed leading one** when
 no slot in the grammar is required: `on [<lane>] against [<base>]` parses
@@ -17703,7 +17704,9 @@ is not the leading clause still refuses.
 **A bracketed introducer with no value refuses.** Against
 `<source> [to <target>] [--dry-run]`, `FI-PR-#42 to` and `FI-PR-#42 to --dry-run`
 exit 2 naming `<target>`, and the corrected line drops the dangling `to`
-(`hiraishin FI-PR-#42`, `hiraishin FI-PR-#42 --dry-run`). This applies to word
+(`hiraishin FI-PR-#42`, `hiraishin FI-PR-#42 --dry-run`). Where dropping it would
+refuse again or move a value between slots (`FI-PR-#42 to to`, `a to b to`),
+`corrected` is `null`. This applies to word
 introducers inside the brackets (`[to <target>]`, `[--cap <cap>]`, `[onto <x>]`).
 An introducer outside the brackets is complete alone -- a bare `at` against
 `at [<gate>]` parses with the clause absent -- and a symbol introducer keeps its
