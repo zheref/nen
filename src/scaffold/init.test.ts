@@ -72,6 +72,29 @@ describe("scaffoldInit", () => {
     expect(existsSync(join(root, "must-not-exist"))).toBe(false);
   });
 
+  it.skipIf(process.platform === "win32")("refuses a DANGLING commit-msg symlink under --hook-path, without --force, before any write (Nobunaga R2-1a)", () => {
+    const root = tempRoot();
+    const outside = tempRoot();
+    mkdirSync(join(root, ".githooks"));
+    symlinkSync(join(outside, "planted"), join(root, ".githooks", "commit-msg"));
+    expect(() => scaffoldInit({ root, platform: "linux", directories: ["must-not-exist"], hook: HOOK, stack: STACK, hookPath: ".githooks/commit-msg" })).toThrow(/--hook-path: '\.githooks\/commit-msg' is a symlink/);
+    expect(readdirSync(outside)).toEqual([]);
+    expect(existsSync(join(root, "must-not-exist"))).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a pre-commit symlink beside --hook-path even under --force, and the target is untouched (Nobunaga R2-1b)", () => {
+    const root = tempRoot();
+    const outside = tempRoot();
+    const target = join(outside, "victim");
+    writeFileSync(target, "original\n");
+    mkdirSync(join(root, ".githooks"));
+    symlinkSync(target, join(root, ".githooks", "pre-commit"));
+    expect(() => scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, stack: STACK, hookPath: ".githooks/commit-msg", force: true })).toThrow(/--hook-path: '\.githooks\/pre-commit' is a symlink/);
+    expect(readFileSync(target, "utf8")).toBe("original\n");
+    expect(readdirSync(outside)).toEqual(["victim"]);
+    expect(existsSync(join(root, ".githooks", "commit-msg"))).toBe(false);
+  });
+
   it("preserves an explicit contained hook path in a linked checkout", () => {
     const { root } = gitdirCheckout(true);
     const result = scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, stack: STACK, hookPath: ".husky/commit-msg" });
