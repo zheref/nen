@@ -371,10 +371,23 @@ export interface Aggregate {
   /** The sides of the pairs that decided each alias, first pair first. */
   readonly winnerSides: readonly PairSide[];
   readonly runnerUpSides: readonly PairSide[];
+  /**
+   * The fallback pick. Without `picks.fallbackRule` it is the runner-up itself. With
+   * the rule it is the runner-up when that sits in another pool (provider or surface)
+   * than the winner; otherwise the highest-precedence other-pool alias among the
+   * counted pairs' winners and runner-ups (basis `aggregate`), or null when none is.
+   * The runner-up itself is never rewritten (nen.direct.resolve/v0.1 is additive).
+   */
+  readonly fallback: string | null;
+  readonly fallbackSides: readonly PairSide[];
+  readonly fallbackBasis: FallbackBasis;
   /** Pairs whose winner was a reviewer alias with no stand-in, left out of the tally. */
   readonly skipped: readonly Skipped[];
   readonly tally: Readonly<Record<string, number>>;
 }
+
+/** `runnerUp`: the fallback is the verb's runner-up; `aggregate`: substituted under `picks.fallbackRule`. */
+export type FallbackBasis = "runnerUp" | "aggregate";
 
 export function isReviewer(registry: DirectRegistry, alias: string): boolean {
   return own(registry.aliases, alias)?.reviewer === true;
@@ -416,26 +429,23 @@ export function aggregate(registry: DirectRegistry, pairs: readonly Pair[]): Agg
     ranked.map((alias): [string, number] => [alias, counted.filter((pair): boolean => pair.winner.alias === alias).length]),
   );
 
-  const poolDifferent = (candidate: string): boolean => {
-    const primary = own(registry.aliases, winner);
-    const other = own(registry.aliases, candidate);
-    return other !== undefined && !other.reviewer && (primary?.provider !== other.provider || primary.surface !== other.surface);
-  };
-  const legacyRunner = ranked[1] ?? rank(registry, winning.map((pair): string => pair.runnerUp.alias).filter((alias): boolean => alias !== winner))[0] ?? null;
-  if (registry.picks?.fallbackRule && (legacyRunner === null || !poolDifferent(legacyRunner))) {
-    const candidates = counted.flatMap((pair): PairSide[] => [pair.winner, pair.runnerUp]);
-    const runnerUp = registry.precedence.find((alias): boolean => poolDifferent(alias) && candidates.some((side): boolean => side.alias === alias)) ?? null;
-    return { winner, runnerUp, winnerSides: winning.map((pair): PairSide => pair.winner), runnerUpSides: candidates.filter((side): boolean => side.alias === runnerUp), skipped, tally };
-  }
+  const decided = runnerUpOf(registry, counted, ranked, winner, winning);
+  return { winner, ...decided, ...fallbackOf(registry, counted, winner, decided), winnerSides: winning.map((pair): PairSide => pair.winner), skipped, tally };
+}
+
+/** The verb's runner-up, unchanged by any pick policy. */
+function runnerUpOf(
+  registry: DirectRegistry,
+  counted: readonly Pair[],
+  ranked: readonly string[],
+  winner: string,
+  winning: readonly Pair[],
+): Pick<Aggregate, "runnerUp" | "runnerUpSides"> {
   const nextWinner = ranked[1];
   if (nextWinner !== undefined) {
     return {
-      winner,
       runnerUp: nextWinner,
-      winnerSides: winning.map((pair): PairSide => pair.winner),
       runnerUpSides: counted.filter((pair): boolean => pair.winner.alias === nextWinner).map((pair): PairSide => pair.winner),
-      skipped,
-      tally,
     };
   }
   // The winner won every counted pair: the second opinion is the WINNING pairs' own
@@ -446,13 +456,34 @@ export function aggregate(registry: DirectRegistry, pairs: readonly Pair[]): Agg
   const seconds = rank(registry, winning.map((pair): string => pair.runnerUp.alias).filter((alias): boolean => alias !== winner));
   const runnerUp = seconds[0] ?? null;
   return {
-    winner,
     runnerUp,
-    winnerSides: winning.map((pair): PairSide => pair.winner),
     runnerUpSides: winning.filter((pair): boolean => pair.runnerUp.alias === runnerUp).map((pair): PairSide => pair.runnerUp),
-    skipped,
-    tally,
   };
+}
+
+/**
+ * The fallback pick beside the runner-up (zheref/nen#389, amendment of 2026-10-05):
+ * under `picks.fallbackRule`, a runner-up sharing the winner's provider AND surface
+ * is not a fallback, so the highest-precedence actionable alias in another pool
+ * among the counted pairs' winners and runner-ups is, marked `aggregate`.
+ */
+function fallbackOf(
+  registry: DirectRegistry,
+  counted: readonly Pair[],
+  winner: string,
+  decided: Pick<Aggregate, "runnerUp" | "runnerUpSides">,
+): Pick<Aggregate, "fallback" | "fallbackSides" | "fallbackBasis"> {
+  const primary = own(registry.aliases, winner);
+  const otherPool = (candidate: string): boolean => {
+    const other = own(registry.aliases, candidate);
+    return other !== undefined && !other.reviewer && (primary?.provider !== other.provider || primary.surface !== other.surface);
+  };
+  if (registry.picks?.fallbackRule !== true || (decided.runnerUp !== null && otherPool(decided.runnerUp))) {
+    return { fallback: decided.runnerUp, fallbackSides: decided.runnerUpSides, fallbackBasis: "runnerUp" };
+  }
+  const candidates = counted.flatMap((pair): PairSide[] => [pair.winner, pair.runnerUp]);
+  const fallback = registry.precedence.find((alias): boolean => otherPool(alias) && candidates.some((side): boolean => side.alias === alias)) ?? null;
+  return { fallback, fallbackSides: candidates.filter((side): boolean => side.alias === fallback), fallbackBasis: "aggregate" };
 }
 
 // ── step 4: one side, resolved ──────────────────────────────────────────────
@@ -684,9 +715,22 @@ export interface Resolution {
   readonly winner: ResolvedSide | null;
   /** Null when undirectable, or when no alias distinct from the winner exists. */
   readonly runnerUp: ResolvedSide | null;
+  /**
+   * The fallback pick: the runner-up (basis `runnerUp`), or under `picks.fallbackRule`
+   * the other-pool alias that stands in for a same-pool runner-up (basis `aggregate`,
+   * `substitutes` naming that runner-up). Null when undirectable, when the runner-up is
+   * null and nothing substitutes, or when the rule finds no alias in another pool.
+   */
+  readonly fallback: FallbackSide | null;
   readonly recommended: ResolvedSide | null;
   readonly effort: EffortVerdict | null;
   readonly mismatch: Mismatch | null;
+}
+
+export interface FallbackSide extends ResolvedSide {
+  readonly basis: FallbackBasis;
+  /** The verb's runner-up this pick stands beside under basis `aggregate`; else null. */
+  readonly substitutes: string | null;
 }
 
 export interface ResolveContext {
@@ -707,6 +751,17 @@ export const UNDIRECTABLE_JOB = "job axis empty";
  * pointer instead (exit 1: the files disagree, the caller typed nothing wrong).
  */
 export function checkRegistryAgainstTaxonomy(registry: DirectRegistry, taxonomy: ClassifyTaxonomy): void {
+  // A role for a job the taxonomy does not name, or names without `companion: true`,
+  // would never be reported: refused by pointer, as a misspelt cell key is.
+  for (const job of Object.keys(registry.companionRoles ?? {})) {
+    const key = taxonomy.axes.job.keys.find((entry): boolean => entry.key === job);
+    if (key === undefined) {
+      throw new SchemaError(registry.path, `companions.role.${job}`, `names job ${JSON.stringify(job)}, which is not one of the taxonomy's job keys`);
+    }
+    if (key.companion !== true) {
+      throw new SchemaError(registry.path, `companions.role.${job}`, `gives a role to job ${JSON.stringify(job)}, which the taxonomy does not mark companion: true`);
+    }
+  }
   const domainKeys = requireDomains(taxonomy).keys;
   const langKeys = taxonomy.axes.lang.keys.map((entry): string => entry.key);
   for (const [job, domains] of Object.entries(registry.routing)) {
@@ -727,7 +782,7 @@ export function resolveDirection(context: ResolveContext, inputs: DirectInputs, 
   const { registry, taxonomy } = context;
   checkRegistryAgainstTaxonomy(registry, taxonomy);
   if (inputs.jobs.length === 0) {
-    return { inputs, session, undirectable: UNDIRECTABLE_JOB, domain: null, pairs: [], aggregate: null, winner: null, runnerUp: null, recommended: null, effort: null, mismatch: null };
+    return { inputs, session, undirectable: UNDIRECTABLE_JOB, domain: null, pairs: [], aggregate: null, winner: null, runnerUp: null, fallback: null, recommended: null, effort: null, mismatch: null };
   }
   return resolveInDomain(context, inputs, session, deriveDomain(taxonomy, inputs));
 }
@@ -753,6 +808,14 @@ export function resolveInDomain(
   const winner = resolveSide(registry, models, decided.winner, decided.winnerSides, inputs.langs, scored.level);
   const runnerUp =
     decided.runnerUp === null ? null : resolveSide(registry, models, decided.runnerUp, decided.runnerUpSides, inputs.langs, scored.level);
+  const fallback: FallbackSide | null =
+    decided.fallback === null
+      ? null
+      : {
+          ...(decided.fallback === decided.runnerUp && runnerUp !== null ? runnerUp : resolveSide(registry, models, decided.fallback, decided.fallbackSides, inputs.langs, scored.level)),
+          basis: decided.fallbackBasis,
+          substitutes: decided.fallbackBasis === "aggregate" ? decided.runnerUp : null,
+        };
   const shouldEscalate = registry.picks?.recommended?.some((predicate): boolean => "maxJobWeight" in predicate ? scored.weight === predicate.maxJobWeight : scored.level === predicate.effortLevel) ?? false;
   const escalation = own(registry.aliases, winner.alias)?.escalation;
   const recommended = shouldEscalate && escalation != null ? resolveSide(registry, models, escalation, [], inputs.langs, scored.level) : winner;
@@ -760,7 +823,7 @@ export function resolveInDomain(
   const comparisons = {
     primary: primaryCompare,
     recommended: compareSession(registry, session, recommended, scored.level),
-    fallback: runnerUp === null ? null : compareSession(registry, session, runnerUp, scored.level),
+    fallback: fallback === null ? null : compareSession(registry, session, fallback, scored.level),
   };
   const readable = Object.values(comparisons).some((compare): boolean => compare?.compares.some((entry): boolean => entry.verdict !== "unread") ?? false);
   const within = (registry.mismatch.within ?? WITHIN_PICKS).find((pick): boolean => {
@@ -782,6 +845,7 @@ export function resolveInDomain(
     aggregate: { skipped: decided.skipped, tally: decided.tally },
     winner,
     runnerUp,
+    fallback,
     recommended,
     effort: { ...scored, surfaceEffort: dial(registry, winner.surface, scored.level) },
     mismatch,

@@ -7599,13 +7599,31 @@ alias, the surfaces, the live-lookup sources and a counts line. `--json` prints 
 top-level keys, in this order: `contract` (`nen.direct.registry/v0.1`), `registry` (the resolved
 path), `snapshot` (`asOf` and the per-alias quotes), `aliases`, `surfaces`, `liveLookup` and `counts`
 (`aliases`, `routingJobs`, `routingCells`). Each `aliases.<name>.line` equals the registry
-file's nonempty string for actionable aliases; reviewer aliases may declare `null` or omit it. Exit 0 when the file is valid; exit 1 when it is not (the
-refusal names the pointer) or cannot be read; exit 2 when `--registry` is missing.
+file's nonempty string for actionable aliases; reviewer aliases may declare `null` or omit it. Each
+`aliases.<name>.escalation` is the declared escalation alias, or `null` when the file omits it or
+declares `null` (additive under `nen.direct.registry/v0.1`). Exit 0 when the file is valid; exit 1 when
+it is not or cannot be read; exit 2 when `--registry` is missing. The exit-1 refusal names the pointer:
+
+- an alias or surface a routing cell names that is not declared, or a cell whose surface is not its alias's;
+- bands that do not partition the scores, a precedence that does not rank every alias, or a snapshot
+  date that is not a date;
+- an actionable (non-reviewer) alias with no nonempty `line` (`aliases.<name>.line`);
+- an `escalation` that is not a declared actionable alias (unknown, or a reviewer) (`aliases.<name>.escalation`);
+- a malformed `picks.recommended` rule (`then` other than `aliases.<primary>.escalation`, `else` other
+  than `primary`, an empty `anyOf`, or a predicate other than exactly one `maxJobWeight` or `effortLevel`);
+- a `mismatch.within.set` that does not list `primary`, `recommended` and `fallback` exactly once;
+- when the registry declares `picks.fallbackRule`: a cell whose actionable runner-up (a reviewer
+  resolved through its `also`) shares its winner's provider **and** surface
+  (`routing.<job>.<domain>.cells.<lang>.runnerUp`).
+
+This verb reads no taxonomy, so the `companions.role` check (every key a taxonomy job marked
+`companion: true`) is refused at exit 1 by `nen direct resolve` and `nen direct matrix`.
 
 ### `nen direct resolve`
 
 The resolver also reports `recommended` beside `winner` and `runnerUp`, using the registry's
-`picks.recommended.when.anyOf` predicates (`maxJobWeight` or `effortLevel`). A matching predicate
+`picks.recommended.when.anyOf` predicates: `maxJobWeight` holds when the resolve's highest job weight
+**equals** it, `effortLevel` when the effort level equals it. A matching predicate
 selects `aliases.<primary>.escalation`; a null escalation keeps the primary. Both `then` and `else`
 are validated, and unknown predicate shapes refuse at exit 1. Without this optional policy the
 recommended pick is the primary. Versions and prices are never queried by this command.
@@ -7621,11 +7639,19 @@ Taxonomy jobs marked `companion: true` retain their pair rows, the flag and `com
 (`null` if undeclared). When another job exists, companion jobs do not influence the domain,
 aggregate tally, effort or picks. Companion-only requests still direct themselves.
 
-When `picks.fallbackRule` is declared, every cell's actionable runner-up must differ from its
-primary in provider **or** surface; reviewer stand-ins are checked too. At the aggregate, a
-same-pool runner-up is replaced by the highest-precedence other-pool candidate among counted
-pairs' winners and runner-ups. `nen direct registry` also requires a nonempty `line` on every
-actionable alias and refuses escalation names that are unknown or refer to reviewer-only aliases.
+The resolver reports `fallback` beside `runnerUp`; `runnerUp` itself is computed exactly as before
+and is never rewritten. Without `picks.fallbackRule`, `fallback` is the runner-up (`basis: "runnerUp"`,
+`substitutes: null`). When the rule is declared, every cell's actionable runner-up must differ from
+its primary in provider **or** surface (reviewer stand-ins are checked too), and at the aggregate a
+runner-up that shares the winner's provider and surface is not the fallback: `fallback` is then the
+highest-precedence actionable alias in another pool among the counted pairs' winners and runner-ups,
+marked `basis: "aggregate"` with `substitutes` naming the runner-up it stands beside (`null` when the
+runner-up is null), or `null` when no such alias exists. The text rendering prints a
+`fallback (aggregate)` row and a `fallback: <alias> (aggregate), beside runner-up <alias> in the
+winner's pool` line. `mismatch.within`'s `fallback` compare reads this pick. The registry-side
+refusals (`line`, `escalation`, `picks`, the fallback rule) are listed under
+[`nen direct registry`](#nen-direct-registry); `nen direct resolve` loads the registry through the
+same checks, and refuses a `companions.role` key that is not a taxonomy job marked `companion: true`.
 Older registries must supply their model-line declarations before loading; omitted recommendation
 policy and escalation fields remain supported.
 
@@ -7749,11 +7775,11 @@ job axis. `--json` prints one document; top-level keys, in this order: `contract
 `surface`, `model`, `effort`), `undirectable` (`null`, or the reason), `domain` (`domain`, `rule` — the
 matched row's `order` — `because`, `fallbacks`), `pairs` (an array of `{ job, lang, domain,
 fallbackFrom, phase, phaseName, cell, winner, runnerUp, companion?, role? }`), `aggregate` (`skipped`, `tally`),
-`winner`, `runnerUp` and `recommended` (each `{ alias, provider, family, reviewer, surface, tier, surfaceAlias,
-restart, effortControl, interactive, note, substituted, snapshot, liveLookup }`), `effort` (`score`, `weight`,
+`winner`, `runnerUp`, `fallback` and `recommended` (each `{ alias, provider, family, reviewer, surface, tier, surfaceAlias,
+restart, effortControl, interactive, note, substituted, snapshot, liveLookup }`; `fallback` adds `basis` and `substitutes`), `effort` (`score`, `weight`,
 `level`, `derivation`, `surfaceEffort`), `mismatch` (`null`, or `{ match, within, readable, compares: [{ field, session,
 primary, recommended, verdict }] }` with `verdict` one of `match`, `mismatch`, `unread`), `effortId` and
-`record` (the written path, or `null`); `domain`, `aggregate`, `winner`, `runnerUp`, `recommended` and `effort` are
+`record` (the written path, or `null`); `domain`, `aggregate`, `winner`, `runnerUp`, `fallback`, `recommended` and `effort` are
 `null` when undirectable, and `runnerUp` is also `null` when no alias distinct from the winner exists. Exit 0 for every resolution, **including a mismatch and an
 undirectable one**; exit 1 for an invalid registry or taxonomy (an unknown predicate shape, a cell
 whose surface is not its alias's), an unreadable workflow, a taxonomy with no weight on a carried job,

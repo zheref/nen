@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { loadClassifyTaxonomy } from "../classify/taxonomy.js";
 import { loadDirectRegistry, parseDirectRegistry } from "./registry.js";
-import { resolveDirection } from "./resolve.js";
+import { aggregate, resolveDirection, type Pair, type Resolution } from "./resolve.js";
+import { renderResolution } from "./resolve-verb.js";
 import { capture, consumerRepo, miniFiles, miniRegistryJson, side, type Json } from "./fixtures/harness.js";
 
 // Registry vocabulary and thresholds are fixture data, not built into the resolver.
@@ -21,6 +22,9 @@ function policy(v: Json): void {
       for (const cell of Object.values(entry.cells) as Json[]) cell.runnerUp = side("A_EXEC", "s2");
     }
   }
+}
+
+function roles(v: Json): void {
   v.companions = { role: { heavy: "reviewer", "port-only": "worker" } };
 }
 
@@ -28,6 +32,11 @@ function direct(jobs: string[], edit: (v: Json) => void = (): void => {}, taxEdi
   const files = miniFiles((v): void => { policy(v); edit(v); }, taxEdit);
   const result = resolveDirection({ registry: loadDirectRegistry("/", files.registryPath), taxonomy: loadClassifyTaxonomy("/", files.taxonomyPath), models: { k1: { deep: "top", frontier: "maxx", fast: "fast" }, k2: { deep: "exec" } } }, { jobs, langs: ["alpha"], kind: "product", role: null, labels: [] }, session);
   return JSON.parse(JSON.stringify(result)) as Json;
+}
+
+/** `light` won by the winner's own pool, so the tie-broken aggregate runner-up shares it. */
+function lightOnFast(v: Json): void {
+  v.routing.light.dev.cells["*"].winner = side("A_FAST", "s1");
 }
 
 function companion(v: Json): void {
@@ -87,8 +96,8 @@ describe("NN#389 registry-owned selection", () => {
     expect((): void => registry((v): void => { v.mismatch.within = { set: ["primary", "primary", "fallback"] }; })).toThrow(/mismatch.within.set/);
   });
   it("AC-3 companion rows remain visible but cannot change domain, effort, tally or picks", () => {
-    const mixed = direct(["plain", "heavy", "port-only"], undefined, companion);
-    const main = direct(["plain"], undefined, companion);
+    const mixed = direct(["plain", "heavy", "port-only"], roles, companion);
+    const main = direct(["plain"], roles, companion);
     for (const field of ["domain", "effort", "aggregate", "winner", "runnerUp", "recommended"]) {
       if (field === "domain") expect(mixed.domain.domain).toBe(main.domain.domain);
       else expect(mixed[field]).toEqual(main[field]);
@@ -98,13 +107,55 @@ describe("NN#389 registry-owned selection", () => {
     expect(mixed.pairs.find((p: Json): boolean => p.job === "port-only")).toMatchObject({ companion: true, role: "worker" });
   });
   it("AC-3 companion-only issues still determine their own effort and pick", () => {
-    expect(direct(["heavy"], undefined, companion).effort.weight).toBe(4);
-    expect(direct(["heavy"], undefined, companion).recommended.alias).toBe("A_MAX");
+    expect(direct(["heavy"], roles, companion).effort.weight).toBe(4);
+    expect(direct(["heavy"], roles, companion).recommended.alias).toBe("A_MAX");
   });
-  it("aggregate fallback leaves the primary pool using registry precedence", () => {
-    const result = direct(["plain", "light"], (v): void => { v.routing.light.dev.cells["*"].winner = side("A_FAST", "s1"); });
+  it("aggregate fallback leaves the primary pool by precedence, beside an unchanged runner-up", () => {
+    const result = direct(["plain", "light"], lightOnFast);
     expect(result.winner.alias).toBe("A_TOP");
-    expect(result.runnerUp.alias).toBe("A_EXEC");
+    expect(result.runnerUp.alias).toBe("A_FAST");
+    expect(result.fallback).toMatchObject({ alias: "A_EXEC", surface: "s2", basis: "aggregate", substitutes: "A_FAST", surfaceAlias: "exec" });
+  });
+  it("aggregate fallback with no other-pool candidate keeps the runner-up and reports no fallback", () => {
+    // A loadable registry cannot reach this (every cell's runner-up leaves its winner's
+    // pool under the rule), so the aggregate step is fed same-pool pairs directly.
+    const v = miniRegistryJson(); policy(v);
+    const loaded = parseDirectRegistry("/fixture/registry.json", v);
+    const at = (alias: string): Json => ({ alias, surface: "s1", interactive: null, note: null, substituted: null });
+    const pair = (job: string, winner: string, runnerUp: string): Pair => ({ job, lang: "alpha", domain: "dev", fallbackFrom: null, phase: "D.1", phaseName: "phase D.1", cell: "*", winner: at(winner) as Pair["winner"], runnerUp: at(runnerUp) as Pair["runnerUp"] });
+    const decided = aggregate(loaded, [pair("plain", "A_TOP", "A_FAST"), pair("light", "A_FAST", "A_TOP")]);
+    expect(decided).toMatchObject({ winner: "A_TOP", runnerUp: "A_FAST", fallback: null, fallbackBasis: "aggregate", fallbackSides: [] });
+    const resolved = direct(["plain", "light"], lightOnFast) as Resolution;
+    expect(renderResolution({ ...resolved, fallback: null }, null)).toContain("fallback: none in another pool (aggregate); runner-up A_FAST shares the winner's provider and surface");
+  });
+  it("aggregate without fallbackRule keeps the legacy runner-up as the fallback", () => {
+    const legacy = (v: Json): void => { lightOnFast(v); delete v.picks.fallbackRule; };
+    const result = direct(["plain", "light"], legacy);
+    expect(result.runnerUp.alias).toBe("A_FAST");
+    expect(result.fallback).toMatchObject({ alias: "A_FAST", basis: "runnerUp", substitutes: null });
+    expect(direct(["plain", "light"], legacy, undefined, { surface: "s1", model: "fast", effort: null }).mismatch.within).toBe("fallback");
+  });
+  it("within fallback compares the aggregate fallback pick, not the same-pool runner-up", () => {
+    expect(direct(["plain", "light"], lightOnFast, undefined, { surface: "s2", model: "exec", effort: null }).mismatch.within).toBe("fallback");
+    expect(direct(["plain", "light"], lightOnFast, undefined, { surface: "s1", model: "fast", effort: null }).mismatch.within).toBe("none");
+  });
+  it("a runner-up already in another pool is the fallback itself (basis runnerUp)", () => {
+    expect(direct(["plain"]).fallback).toMatchObject({ alias: "A_EXEC", basis: "runnerUp", substitutes: null });
+    expect(direct(["plain"]).runnerUp.alias).toBe("A_EXEC");
+  });
+  it("prints the aggregate fallback beside the runner-up in JSON and text", async () => {
+    const files = miniFiles((v): void => { policy(v); lightOnFast(v); });
+    const repo = consumerRepo({});
+    const args = ["direct", "resolve", "--registry", files.registryPath, "--taxonomy", files.taxonomyPath, "--repo", repo, "--kind", "product", "--lang", "alpha", "--job", "plain,light"];
+    const json = await capture([...args, "--json"]);
+    const document = JSON.parse(json.out.join("\n")) as Json;
+    expect(Object.keys(document).slice(6, 10)).toEqual(["winner", "runnerUp", "fallback", "recommended"]);
+    expect(document.runnerUp.alias).toBe("A_FAST");
+    expect(document.fallback).toMatchObject({ alias: "A_EXEC", basis: "aggregate", substitutes: "A_FAST" });
+    const text = await capture(args);
+    expect(text.code).toBe(0);
+    expect(text.out.join("\n")).toMatch(/fallback \(aggregate\)\s*\|\s*A_EXEC/);
+    expect(text.out).toContain("fallback: A_EXEC (aggregate), beside runner-up A_FAST in the winner's pool");
   });
   it("AC-4 rejects same-pool fallback, including reviewer substitutes", () => {
     expect((): void => registry((v): void => { v.routing.plain.dev.cells["*"].runnerUp = side("A_FAST", "s1"); })).toThrow(/routing.plain.dev.cells.\*.runnerUp/);
@@ -119,6 +170,24 @@ describe("NN#389 registry-owned selection", () => {
     expect((): void => registry((v): void => { delete v.picks; v.aliases.A_TOP.line = null; })).toThrow(/aliases.A_TOP.line/);
     expect((): void => registry((v): void => { v.aliases.A_TOP.escalation = "missing"; })).toThrow(/aliases.A_TOP.escalation/);
     expect((): void => registry((v): void => { v.aliases.A_TOP.escalation = "R_BOT"; })).toThrow(/aliases.A_TOP.escalation/);
+  });
+  it.each([
+    ["a missing line", (v: Json): void => { delete v.aliases.A_TOP.line; }, "aliases.A_TOP.line"],
+    ["a non-alias escalation", (v: Json): void => { v.aliases.A_TOP.escalation = "missing"; }, "aliases.A_TOP.escalation"],
+    ["a same-pool runner-up under fallbackRule", (v: Json): void => { v.routing.plain.dev.cells["*"].runnerUp = side("A_FAST", "s1"); }, "routing.plain.dev.cells.*.runnerUp"],
+  ] as const)("AC-4 nen direct registry refuses %s at exit 1, by pointer", async (_name, edit, pointer) => {
+    const files = miniFiles((v): void => { policy(v); edit(v); });
+    const result = await capture(["direct", "registry", "--registry", files.registryPath, "--repo", files.dir]);
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain(pointer);
+  });
+  it("refuses a companions.role key the taxonomy does not name, or names without companion: true", async () => {
+    expect((): Json => direct(["plain"], (v): void => { roles(v); v.companions.role.ghost = "worker"; }, companion)).toThrow(/companions\.role\.ghost.*not one of the taxonomy's job keys/);
+    expect((): Json => direct(["plain"], roles)).toThrow(/companions\.role\.heavy.*companion: true/);
+    const files = miniFiles((v): void => { policy(v); roles(v); });
+    const result = await capture(["direct", "resolve", "--registry", files.registryPath, "--taxonomy", files.taxonomyPath, "--repo", consumerRepo({}), "--kind", "product", "--job", "plain"]);
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("companions.role.heavy");
   });
   it.each([{ anyOf: [] }, { anyOf: [{ unknown: true }] }, { anyOf: [{ maxJobWeight: 0 }] }, { anyOf: [{ effortLevel: "unknown" }] }, { anyOf: [{ maxJobWeight: 4, effortLevel: "max" }] }])("refuses malformed recommendation predicates: %j", (when) => {
     expect((): void => registry((v): void => { v.picks.recommended.when = when; })).toThrow(/picks.recommended.when/);

@@ -59,11 +59,18 @@ resolves against --repo's root.
       Validates the registry file and prints: the snapshot date, one line per alias
       (provider, family, surface/tier, the snapshot quote), the surfaces table and the
       live-lookup sources per provider. JSON aliases include the exact declared line
-      (actionable aliases require a nonempty line; reviewer lines may be null).
+      (actionable aliases require a nonempty line; reviewer lines may be null) and
+      escalation (the declared alias, or null when absent).
       Exit 0 valid, 1 invalid (the refusal names the
       pointer: an alias or surface a routing cell names that is not declared, a cell
       whose surface is not its alias's, bands that do not partition the scores, a
-      precedence that does not rank every alias, a snapshot date that is not a date).
+      precedence that does not rank every alias, a snapshot date that is not a date,
+      an actionable alias with no line, an escalation that is not a declared
+      actionable alias, a malformed picks.recommended rule, and -- when the registry
+      declares picks.fallbackRule -- a cell whose actionable runner-up shares its
+      winner's provider AND surface). A companions.role key that is not a taxonomy
+      job, or not one marked companion: true, is refused at exit 1 by resolve and
+      matrix, which read the taxonomy.
 
   nen direct resolve
       Resolves one classification, step by step, each step reported:
@@ -88,9 +95,15 @@ resolves against --repo's root.
         companions taxonomy jobs marked companion: true keep their pair rows and
                    companions.role. Mixed requests exclude them from domain, tally,
                    effort and picks; companion-only requests still direct themselves;
+        fallback   beside runnerUp, which is never rewritten: the runner-up itself
+                   (basis runnerUp). Under picks.fallbackRule, when the runner-up shares
+                   the winner's provider AND surface, the highest-precedence alias in
+                   another pool among the counted pairs' winners and runner-ups (basis
+                   aggregate, substitutes naming that runner-up), or null when none is;
         recommended beside winner/runnerUp, the pick from picks.recommended.when.anyOf
-                   (maxJobWeight or effortLevel), then aliases.<primary>.escalation,
-                   else primary. A null escalation keeps the primary;
+                   (maxJobWeight -- the highest job weight EQUALS it -- or effortLevel),
+                   then aliases.<primary>.escalation, else primary. A null escalation
+                   keeps the primary;
         resolve    the winner's surface (its alias's), the model alias nen/workflow.json
                    spells for that surface and tier ('unspelled' when it does not), the
                    restart line (<alias> from the workflow, <level> from the effort map),
@@ -109,10 +122,8 @@ resolves against --repo's root.
                    recommended or none; match remains the primary compare. compares[].primary
                    names that value; compares[].recommended is its deprecated alias.
                    mismatch.within.set supplies priority (default primary, recommended,
-                   fallback); all-unread has within none, readable false, match unchanged.
-                   picks.fallbackRule requires another provider OR surface (including
-                   aggregate fallback substitution by precedence). Actionable aliases need
-                   line; escalation must name an actionable alias or be null.
+                   fallback); the fallback compare reads the fallback pick. All-unread has
+                   within none, readable false, match unchanged.
       An EMPTY --job (or none) is the answer 'undirectable: job axis empty' (winner,
       runner-up, effort and mismatch null; exit 0); an empty --lang reads the shared
       cell for every job. A mismatch is an ANSWER and exits 0; it never blocks.
