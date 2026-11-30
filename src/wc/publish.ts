@@ -63,7 +63,15 @@
 // `branch.<b>.pushRemote` or `branch.<b>.remote` naming another remote than
 // `origin` is refused at exit 2: pushing to `origin` would ignore it, and the
 // first push's `-u` would rewrite `branch.<b>.remote`. `--remote <name>` says
-// which one the caller means.
+// which one the caller means. Both keys are read, whichever is set first
+// (Nobunaga R2-2); `remote.pushDefault` is not, because the push argv always
+// names its remote and git never consults it then.
+//
+// CONFIGURED TRACKING GIT CANNOT MAP IS REFUSED TOO, at exit 2, before any
+// write: `branch.<b>.merge` is set but `%(upstream:short)` is empty. Two
+// causes, each named in its own words (Nobunaga R2-3): `branch.<b>.remote`
+// is unset, or the remote's fetch mapping no longer covers the branch. A
+// push with `-u` would silently replace that configuration.
 //
 // THE TRUNK IS NEVER A DESTINATION (zheref/nen#234), and that promise is
 // older than #271 and survives it unchanged. On 2026-09-21 a branch tracking
@@ -325,15 +333,20 @@ export function isMissingRemoteRef(fetch: GitCall): boolean {
 }
 
 /**
- * The remote a branch with no upstream is configured to push to, if any:
- * `branch.<b>.pushRemote` first, as git reads it, then `branch.<b>.remote`.
- * Unset is null; an unreadable configuration fails closed.
+ * The first of `branch.<b>.pushRemote` and `branch.<b>.remote` that names a
+ * remote OTHER than `resolved`, or null when neither does. BOTH keys are read
+ * (Nobunaga R2-2 on zheref/nen#620): `pushRemote=origin` beside
+ * `remote=fork` still has the first push's `-u` rewrite `remote`.
+ * `remote.pushDefault` is deliberately not read: the push argv always names
+ * its remote, so git never consults it here, and `-u` never rewrites it.
+ * Unset is skipped; an unreadable configuration fails closed.
  */
-export function configuredRemote(seams: Seams, cwd: string, branch: string): { readonly key: string; readonly remote: string } | null {
+export function conflictingRemote(seams: Seams, cwd: string, branch: string, resolved: string): { readonly key: string; readonly remote: string } | null {
   for (const key of [`branch.${branch}.pushRemote`, `branch.${branch}.remote`]) {
     const read = runGit(seams, cwd, ["config", "--get", key]);
-    if (read.code === 0 && read.stdout.trim() !== "") return { key, remote: read.stdout.trim() };
     if (read.code !== 1 && read.code !== 0) throw new SquashStateError(`could not read branch configuration ('git config --get ${key}' failed: ${read.error}).`);
+    const remote = read.code === 0 ? read.stdout.trim() : "";
+    if (remote !== "" && remote !== resolved) return { key, remote };
   }
   return null;
 }
@@ -380,7 +393,14 @@ export function publish(seams: Seams, cwd: string, options: PublishOptions): Pub
     // tracking is configured. Do not silently replace that configuration.
     const configured = runGit(seams, cwd, ["config", "--get", `branch.${branch}.merge`]);
     if (configured.code === 0) {
-      return { kind: "refused", reason: `the branch has configured tracking but git cannot map its upstream. Restore the remote's fetch mapping, or explicitly remove tracking with 'git branch --unset-upstream' before publishing. Nothing was fetched or pushed.` };
+      const merge = configured.stdout.trim();
+      const remoteKey = runGit(seams, cwd, ["config", "--get", `branch.${branch}.remote`]);
+      if (remoteKey.code !== 0 && remoteKey.code !== 1) throw new SquashStateError(`could not read branch tracking configuration ('git config --get branch.${branch}.remote' failed: ${remoteKey.error}).`);
+      const cause =
+        remoteKey.code === 1 || remoteKey.stdout.trim() === ""
+          ? `branch.${branch}.merge is '${merge}' but branch.${branch}.remote is not set, so it names no remote. Set branch.${branch}.remote,`
+          : `branch.${branch}.merge is '${merge}' on remote '${remoteKey.stdout.trim()}', but that remote's fetch mapping does not cover it, so git cannot map the upstream. Restore the remote's fetch mapping,`;
+      return { kind: "refused", reason: `'${branch}' has configured tracking that git cannot resolve: ${cause} or remove the tracking with 'git branch --unset-upstream' before publishing. Nothing was fetched or pushed.` };
     }
     if (configured.code !== 1) throw new SquashStateError(`could not read branch tracking configuration ('git config --get' failed: ${configured.error}).`);
   }
@@ -515,8 +535,8 @@ export function publish(seams: Seams, cwd: string, options: PublishOptions): Pub
     // RULE 1: no upstream -- --remote when given, else origin.
     remote = asked ?? REMOTE;
     if (asked === null) {
-      const preference = configuredRemote(seams, cwd, branch);
-      if (preference !== null && preference.remote !== REMOTE) {
+      const preference = conflictingRemote(seams, cwd, branch, REMOTE);
+      if (preference !== null) {
         return {
           kind: "refused",
           reason: `'${branch}' has no upstream yet, but ${preference.key} names the remote '${preference.remote}'. A first publish without --remote goes to '${REMOTE}', and its -u would rewrite branch.${branch}.remote. Pass --remote ${preference.remote} to publish it there and track it, or --remote ${REMOTE} to publish it to '${REMOTE}' and track that instead. Nothing was fetched or pushed.`,

@@ -666,7 +666,7 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", REAL_GIT_SUIT
     expect(mustGit(work, ["rev-parse", "--abbrev-ref", "same-name@{upstream}"])).toBe("origin/same-name");
   });
 
-  it("F2: a deleted upstream requires explicit retargeting", async () => {
+  it("F2: a deleted FOREIGN upstream (another branch name) requires explicit retargeting", async () => {
     const base = branchWith("gone-base", { "gone.txt": "base\n" });
     mustGit(base, [...PINNED, "push", "--quiet", "-u", "origin", "gone-base"]);
     const work = join(root, "orphaned-stack");
@@ -800,7 +800,35 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", REAL_GIT_SUIT
     const before = mustGit(work, ["config", "branch.narrowed.merge"]);
     const result = await wc(["publish", "--repo", work], false);
     expect(result.code).toBe(2);
+    expect(result.err.join("\n")).toMatch(/on remote 'origin', but that remote's fetch mapping does not cover it.*Restore the remote's fetch mapping/);
     expect(mustGit(work, ["config", "branch.narrowed.merge"])).toBe(before);
+  });
+
+  it("refuses configured tracking with no branch remote, naming that cause rather than the fetch mapping (Nobunaga R2-3)", async () => {
+    const work = branchWith("no-remote-key", { "no-remote.txt": "one\n" });
+    mustGit(work, ["config", "branch.no-remote-key.merge", "refs/heads/no-remote-key"]);
+    const result = await wc(["publish", "--repo", work], false);
+    expect(result.code).toBe(2);
+    const text = result.err.join("\n");
+    expect(text).toMatch(/branch\.no-remote-key\.remote is not set, so it names no remote\. Set branch\.no-remote-key\.remote/);
+    expect(text).not.toMatch(/fetch mapping/);
+    expect(mustGit(work, ["config", "branch.no-remote-key.merge"])).toBe("refs/heads/no-remote-key");
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/no-remote-key"])).toBe("");
+  });
+
+  it("refuses when pushRemote names origin but remote names another, and rewrites neither (Nobunaga R2-2)", async () => {
+    const work = branchWith("split-pref", { "split.txt": "one\n" });
+    const fork = join(root, "split-pref.git");
+    mustGit(root, [...PINNED, "init", "--quiet", "--bare", "--initial-branch=main", fork]);
+    mustGit(work, ["remote", "add", "fork", fork]);
+    mustGit(work, ["config", "branch.split-pref.pushRemote", "origin"]);
+    mustGit(work, ["config", "branch.split-pref.remote", "fork"]);
+    const bare = await wc(["publish", "--repo", work], false);
+    expect(bare.code).toBe(2);
+    expect(bare.err.join("\n")).toMatch(/branch\.split-pref\.remote names the remote 'fork'/);
+    expect(mustGit(work, ["config", "branch.split-pref.remote"])).toBe("fork");
+    expect(mustGit(work, ["config", "branch.split-pref.pushRemote"])).toBe("origin");
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/split-pref"])).toBe("");
   });
 
   it("the real git accepts `git fetch --end-of-options` (2.24+): a publish with an upstream fetches through it and pushes", async () => {
