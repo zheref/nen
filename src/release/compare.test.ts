@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { defaultSeams, type CommandResult, type Seams } from "../seam/exec.js";
@@ -45,7 +46,29 @@ describe("public immutable whole-tree comparison (#572)", () => {
       const missing = await compare(g.root, g.merged, g.merged); expect(missing.code).toBe(3); expect(missing.report.outcome).toBe("unreadable");
     }
     const g = graph(); for (const ref of ["f".repeat(40), "main"]) expect((await compare(g.root, g.judged, ref)).code).toBe(3);
-  });
+    // Three real repositories and a dozen git spawns: past 5 s on a loaded host.
+  }, 30_000);
+  // A corrupt object that is still PRESENT passes a presence-only closure
+  // check. Two corruptions of the reviewed manifest blob: a valid zlib stream
+  // of different content (git's `hash mismatch`, which rev-list reports on
+  // stderr while still exiting 0) and bytes that do not inflate at all.
+  it("returns unreadable, never equal, when a reachable loose blob is corrupt", async () => {
+    const corruptions: readonly (readonly [string, Buffer])[] = [
+      ["hash mismatch", deflateSync(Buffer.from('blob 22\0{"version":"9.9.9"}\n\n\n'))],
+      ["garbage", Buffer.from("not a zlib stream")],
+    ];
+    for (const [name, bytes] of corruptions) {
+      const g = graph();
+      const blob = git(g.root, ["rev-parse", `${g.judged}:manifest.json`]);
+      const file = join(g.root, ".git/objects", blob.slice(0, 2), blob.slice(2));
+      chmodSync(file, 0o644);
+      writeFileSync(file, bytes);
+      const self = await compare(g.root, g.judged, g.judged);
+      expect(self.code, name).toBe(3);
+      expect(self.report.outcome, name).toBe("unreadable");
+      expect(String(self.report.reason), name).toContain(g.judged);
+    }
+  }, 30_000);
   it("scrubs ambient repository redirects and refuses unrelated release intent", async () => {
     const g = graph(); const empty = makeTempDir("nen-compare-empty-"); git(empty, ["init", "-q"]);
     const saved = process.env.GIT_DIR; process.env.GIT_DIR = join(g.root, ".git");

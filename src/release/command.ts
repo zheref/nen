@@ -159,7 +159,8 @@ nen release resolve-target --repo <path> --token <main|last-commit|checkout|hash
 nen release self-check --repo <path> --pr-merge-sha <sha> --previous-tag <ref> --cut-point <ref>
 nen release compare --repo <path> --left <full-sha> --right <full-sha> [--json]
   Read-only whole-tree comparison: equal exit0, different exit1, unreadable exit3.
-  Resolves both commits/trees and verifies object closure; never chooses a cut point.
+  Resolves both commits/trees and verifies object closure and content
+  (rev-list --verify-objects); never chooses a cut point.
   Needs git ${COMPARE_GIT_FLOOR} or later (every call passes --no-lazy-fetch, so a partial
   clone never fetches a missing object; an older git reports unreadable).
 nen release unit-check --pr <n|owner/name#n|CODE#n> --repo <path> [--json]

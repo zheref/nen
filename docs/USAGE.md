@@ -9572,8 +9572,11 @@ Compares **whole Git trees**, not a guessed release projection. Both inputs
 must be immutable full 40/64-hex object IDs resolving to commits; branch/tag
 names and abbreviated hashes are refused as unreadable. The result names both
 resolved commit and root-tree SHAs. Different commits with identical trees are
-equal. Missing refs, missing nested trees/blobs or failed/incomplete Git reads
-never report equality. Ambient repository/objects/config-injection environment
+equal. Missing refs, missing nested trees/blobs, a reachable object whose
+stored content no longer hashes to its ID, or failed/incomplete Git reads never
+report equality: every reachable object is re-hashed (`git rev-list --objects
+--verify-objects --missing=print --no-walk <sha>`), and any error that call
+prints, even on exit 0, reads `unreadable`. Ambient repository/objects/config-injection environment
 redirects are scrubbed; replacement objects and lazy fetch are disabled.
 Requires **git 2.44 or later**: every Git call passes `--no-lazy-fetch` (added
 in 2.44), so a partial clone never fetches a missing object mid-comparison; an

@@ -1,6 +1,8 @@
 // Whole-tree comparison over immutable local Git objects; no cut-point policy.
 // Needs git 2.44 or later: every call passes --no-lazy-fetch (added in 2.44),
 // so a partial clone can never fetch a missing object mid-comparison.
+// The closure listing also passes --verify-objects (in rev-list since long
+// before 2.44), which re-hashes every reachable object's content.
 import { scrubbedGitEnv } from "../wc/worktree.js";
 import { GIT_ENV } from "../schema/canonmirror.js";
 import { GIT, type Seams } from "../seam/exec.js";
@@ -27,16 +29,20 @@ function closureComplete(objects: readonly string[], sha: string, tree: string):
 export function compareTrees(seams: Seams, root: string, left: string, right: string): CompareReport {
   const read = (input: string): Side => {
     if (!SHA.test(input)) throw new Error(`'${input}' is not an immutable full commit/object SHA`);
-    const git = (args: string[]): string => {
+    const git = (args: string[], silentStderr = false): string => {
       const env = { ...scrubbedGitEnv(seams.env), ...GIT_ENV, GIT_NO_LAZY_FETCH: "1" };
       const result = seams.run(GIT, ["--no-replace-objects", "--no-lazy-fetch", "-C", root, ...args], { env });
       if (result.code !== 0) throw new Error(`${input}: git ${args[0]} failed: ${result.stderr.trim() || `exit ${result.code}`}`);
+      // `rev-list --verify-objects` reports a hash mismatch (an object whose
+      // stored content no longer hashes to its id) as `error: hash mismatch`
+      // on stderr and STILL exits 0, so on that call any stderr is a failure.
+      if (silentStderr && result.stderr.trim() !== "") throw new Error(`${input}: git ${args[0]} reported a corrupt or unreadable object: ${result.stderr.trim()}`);
       return result.stdout.trim();
     };
     const sha = git(["rev-parse", "--verify", `${input}^{commit}`]);
     const tree = git(["rev-parse", "--verify", `${sha}^{tree}`]);
     if (!SHA.test(sha) || !SHA.test(tree)) throw new Error(`${input}: Git returned an incomplete commit/tree identity`);
-    const objects = git(["rev-list", "--objects", "--missing=print", "--no-walk", sha]).split("\n");
+    const objects = git(["rev-list", "--objects", "--verify-objects", "--missing=print", "--no-walk", sha], true).split("\n");
     if (!closureComplete(objects, sha, tree)) throw new Error(`${input}: object closure is missing or incomplete`);
     return { input, sha, tree };
   };
