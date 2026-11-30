@@ -245,7 +245,18 @@ describe("nen report data --objects-from", () => {
       "generatedAtLocal", "generatedDateLocal", "timeZone", "sessions",
     ]);
     const objects = document["objects"] as ReportObject[];
-    expect(objects.map((row): number => row.number)).toEqual([85, 87]);
+    // The rows round-trip WHOLE, field for field -- not merely in order. The
+    // reader adds only `notes` and, on a PR, the offline ledger row naming why
+    // no ledger comment was read; every field the file carried comes back as-is.
+    const offlineLedger = "ledger comments were not read from GitHub (offline objects file)";
+    expect(objects).toEqual([
+      { ...ISSUE_ROW, notes: [] },
+      {
+        ...PR_ROW,
+        notes: [],
+        ledger: { state: "not-read", verdict: "could-not-read", reason: offlineLedger, url: null, line: `could-not-read: ${offlineLedger}` },
+      },
+    ]);
     // And no gh call was made: the offline path is offline.
     expect(captured.seams.calls.every((call): boolean => call.command === "git")).toBe(true);
   });
