@@ -103,8 +103,10 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_
     expect(git(w.remote, "rev-parse", "refs/heads/topic")).toBe(git(w.repo, "rev-parse", "main"));
   });
   it("retains existing stale tracking refs as well as live refs and remote HEAD", async () => {
+    // #632 review R2-2: a remote-ref row cannot act, so a live tracking ref is
+    // refused offline exactly like a stale one, without contacting the remote.
     const w = world(); const live = await run(w, [tracking], ["--run"]);
-    expect(live.code).toBe(2); expect(live.report?.items[0]?.message).toMatch(/still exists/);
+    expect(live.code).toBe(2); expect(live.report?.items[0]?.message).toMatch(/fetch-authority serialization/);
     git(w.remote, "update-ref", "-d", "refs/heads/topic");
     const result = await run(w, [tracking], ["--run"]); expect(result.code).toBe(2);
     expect(result.report?.items[0]?.message).toMatch(/fetch-authority serialization/);
@@ -242,8 +244,10 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_
     git(w.remote, "update-ref", "refs/heads/source", tip);
     git(w.repo, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/source:refs/remotes/origin/topic");
     git(w.repo, "config", "--add", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main");
+    // The nonidentity mapping still reverses offline; an unmappable one would
+    // refuse with "exactly one source" instead (the cases below).
     const live = await run(w, [tracking], ["--run"]);
-    expect(live.code).toBe(2); expect(live.report?.items[0]?.message).toMatch(/still exists/);
+    expect(live.code).toBe(2); expect(live.report?.items[0]?.message).toMatch(/fetch-authority serialization/);
     expect(git(w.repo, "rev-parse", tracking.ref)).toBe(tip);
     git(w.remote, "update-ref", "-d", "refs/heads/source");
     expect((await run(w, [tracking], ["--run"])).report?.items[0]?.message).toMatch(/fetch-authority serialization/);
@@ -358,19 +362,22 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_
     expect(git(other, "show-ref", "refs/heads/topic")).toContain("topic");
     expect(git(w.remote, "for-each-ref", "refs/heads/topic")).toBe("");
   });
-  it.each([false, true])("refuses tracking deletion even after an absence proof whose fetch authority changes, run=%s", async (execute) => {
+  it.each([false, true])("refuses tracking deletion even when its fetch authority changes after validation, run=%s", async (execute) => {
+    // R2-2: the row is validated offline and never contacts its remote; a remap
+    // racing that validation still leaves the tracking ref untouched.
     const w = world(); git(w.repo, "push", w.remote, "topic:live"); git(w.remote, "update-ref", "-d", "refs/heads/topic");
-    const tip = git(w.repo, "rev-parse", tracking.ref); const real = defaultSeams(); let changed = false; const writes: string[][] = [];
+    const tip = git(w.repo, "rev-parse", tracking.ref); const real = defaultSeams(); let changed = false; const writes: string[][] = []; const remote: string[][] = [];
     const seams: Seams = { ...real, run: (command, args, options) => {
       const result = real.run(command, args, options);
-      if (command === "git" && args[0] === "ls-remote" && args.includes("--heads")) {
+      if (!changed && command === "git" && args[0] === "config" && args.includes("--null")) {
         git(w.repo, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/live:refs/remotes/origin/topic"); changed = true;
       }
       if (command === "git" && args[0] === "update-ref") writes.push([...args]);
+      if (command === "git" && (args[0] === "fetch" || (args[0] === "ls-remote" && !args.includes("--get-url")))) remote.push([...args]);
       return result;
     } };
     const result = await run(w, [tracking], execute ? ["--run"] : [], seams);
-    expect(changed).toBe(true); expect(result.code).toBe(2);
+    expect(changed).toBe(true); expect(result.code).toBe(2); expect(remote).toEqual([]);
     expect(result.report?.items[0]?.status).toBe("refused"); expect(result.report?.items[0]?.message).toMatch(/fetch-authority serialization/);
     expect(writes).toEqual([]); expect(git(w.repo, "rev-parse", tracking.ref)).toBe(tip);
   });
@@ -731,6 +738,37 @@ describe("prune base fetch boundaries (#632 review)", REAL_GIT_SUITE_OPTIONS, ()
     expect(result.code).toBe(2); expect(result.report?.items.map((i) => i.status)).toEqual(["refused", "refused", "refused"]);
     expect(calls.some((a) => a[0] === "fetch")).toBe(false);
   });
+  it("R2-2: a remote-ref row whose remote is unreachable still refuses at exit 2 without contacting it", async () => {
+    const w = world(); git(w.repo, "remote", "set-url", "origin", "https://127.0.0.1:9/unreachable.git");
+    const calls: string[][] = []; const real = defaultSeams();
+    const seams: Seams = { ...real, run: (command, args, options) => { if (command === "git") calls.push([...args]); return real.run(command, args, options); } };
+    const result = await run(w, [tracking], [], seams);
+    expect(result.code).toBe(2); expect(result.report?.items[0]?.status).toBe("refused");
+    expect(result.report?.items[0]?.message).toMatch(/fetch-authority serialization/);
+    // Only the offline URL resolution (--get-url) may run; nothing reaches the remote.
+    expect(calls.some((a) => a[0] === "fetch" || a[0] === "push" || (a[0] === "ls-remote" && !a.includes("--get-url")))).toBe(false);
+  });
+  it("R2-1: a base the server advertises as a symbolic ref to the deleted branch cannot prove it merged", async () => {
+    const w = world(); git(w.repo, "switch", "topic"); writeFileSync(join(w.repo, "new.txt"), "unmerged\n"); git(w.repo, "add", "new.txt"); git(w.repo, "commit", "-m", "unmerged");
+    git(w.repo, "push", "origin", "topic"); git(w.repo, "switch", "main");
+    const tip = git(w.remote, "rev-parse", "refs/heads/topic");
+    git(w.remote, "symbolic-ref", "refs/heads/alias", "refs/heads/topic"); git(w.repo, "fetch", "origin");
+    const item = { ...remoteItem, base: "refs/remotes/origin/alias" };
+    const calls: { args: string[]; env: Record<string, string | undefined> }[] = []; const real = defaultSeams();
+    const seams: Seams = { ...real, run: (command, args, options) => { if (command === "git") calls.push({ args: [...args], env: { ...(options?.env ?? {}) } }); return real.run(command, args, options); } };
+    for (const flags of [[], ["--run"]]) {
+      const result = await run(w, [item], flags, seams);
+      expect(result.code).toBe(2); expect(result.report?.items[0]?.status).toBe("refused");
+      expect(result.report?.items[0]?.message).toMatch(/advertises as a symbolic ref/);
+      expect(git(w.remote, "rev-parse", "refs/heads/topic")).toBe(tip);
+    }
+    expect(calls.some((c) => c.args[0] === "push" || c.args[0] === "fetch")).toBe(false);
+    // R2-5: the base read pins out http:// and git:// so a redirect cannot downgrade it.
+    const probe = calls.find((c) => c.args[0] === "ls-remote" && c.args.includes("--symref"));
+    expect(probe).toBeDefined();
+    const pinned = Object.entries(probe!.env).filter(([k]) => k.startsWith("GIT_CONFIG_KEY_")).map(([k, v]) => [v, probe!.env[k.replace("KEY", "VALUE")]]);
+    expect(pinned).toEqual(expect.arrayContaining([["protocol.http.allow", "never"], ["protocol.git.allow", "never"]]));
+  });
   it.each(["git://127.0.0.1:9/remote.git", "http://127.0.0.1:9/remote.git"])("F1: refuses an unencrypted base fetch (%s) before any fetch or push, with a filesystem push URL", async (url) => {
     const w = world(); git(w.repo, "remote", "set-url", "origin", url); git(w.repo, "remote", "set-url", "--push", "origin", w.remote);
     const calls: string[][] = []; const real = defaultSeams();
@@ -760,8 +798,8 @@ describe("prune helper boundaries (#632 review)", () => {
     expect(quoteAlternate("/tmp/ünï")).toBe('"/tmp/ünï"');
   });
   it("F1: accepts only filesystem, HTTPS and SSH base endpoints", () => {
-    for (const ok of ["https://example.invalid/r.git", "ssh://git@example.invalid/r.git", "git+ssh://example.invalid/r", "git@example.invalid:owner/r.git", "example.invalid:r.git"]) expect(securedBaseEndpoint(ok, false)).toBe(true);
-    for (const bad of ["git://example.invalid/r.git", "http://example.invalid/r.git", "ftp://example.invalid/r.git", "relative/path"]) expect(securedBaseEndpoint(bad, false)).toBe(false);
+    for (const ok of ["https://example.invalid/r.git", "ssh://git@example.invalid/r.git", "git@example.invalid:owner/r.git", "example.invalid:r.git"]) expect(securedBaseEndpoint(ok, false)).toBe(true);
+    for (const bad of ["git://example.invalid/r.git", "http://example.invalid/r.git", "git+ssh://example.invalid/r", "ftp://example.invalid/r.git", "relative/path"]) expect(securedBaseEndpoint(bad, false)).toBe(false);
     expect(securedBaseEndpoint("/srv/r.git", true)).toBe(true);
   });
 });

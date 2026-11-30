@@ -72,7 +72,7 @@ export function quoteAlternate(path: string): string {
  */
 export function securedBaseEndpoint(endpoint: string, absolute: boolean): boolean {
   if (absolute) return true;
-  if (/^(?:https|ssh|git\+ssh|ssh\+git):\/\//i.test(endpoint)) return true;
+  if (/^(?:https|ssh):\/\//i.test(endpoint)) return true;
   if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(endpoint)) return false;
   return /^(?:[^@/:]+@)?[^/:]+:/.test(endpoint);
 }
@@ -150,7 +150,7 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
   };
   const transportConfig = (key: string): boolean => /^(?:https?|credential|protocol|ssh)\./i.test(key) || ["core.sshcommand", "core.askpass", "core.gitproxy"].includes(key.toLowerCase());
   const fetchRemote = "nen-prune-base";
-  const transportGit = (args: readonly string[], rewrite: "insteadof" | "pushinsteadof" | null = null, fetchEndpoint: string | null = null): string => {
+  const transportGit = (args: readonly string[], rewrite: "insteadof" | "pushinsteadof" | null = null, fetchEndpoint: string | null = null, secureOnly = false): string => {
     const settings = readSnapshot();
     if (transportRoot === null) {
       transportRoot = mkdtempSync(join(tmpdir(), "nen-prune-transport-"));
@@ -173,6 +173,9 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
       entries.push([`remote.${fetchRemote}.url`, fetchEndpoint], [`remote.${fetchRemote}.promisor`, "true"],
         [`remote.${fetchRemote}.partialclonefilter`, "blob:none"]);
     }
+    // A base read must not be downgraded by an HTTPS redirect to http:// or a
+    // git:// hop. Appended last, so a caller's protocol.* allow cannot win.
+    if (secureOnly) entries.push(["protocol.http.allow", "never"], ["protocol.git.allow", "never"]);
     const configEnv: Record<string, string | undefined> = { ...frozenEnv, GIT_CONFIG_COUNT: String(entries.length) };
     entries.forEach(([key, value], index) => { configEnv[`GIT_CONFIG_KEY_${index}`] = key; configEnv[`GIT_CONFIG_VALUE_${index}`] = value; });
     const result = seams.run(GIT, [...args], { cwd: transportRoot, env: configEnv, bytes: true });
@@ -261,7 +264,6 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
   const readRegistrations = (): Registration[] => registrations(git(["worktree", "list", "--porcelain", "-z"]));
   const initial = readRegistrations();
   const primary = initial[0]?.path;
-  const simulatedRemoteRemoved = new Set<string>();
   const outcome: PruneOutcome[] = [];
   const refSha = (ref: string): string | null => {
     const symbolic = call(["symbolic-ref", "-q", ref]);
@@ -294,11 +296,17 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
     const cached=refreshedBases.get(base);if(cached!==undefined)return cached;
     const { remote, source, endpoint } = baseAuthority(base);
     if (!securedBaseEndpoint(endpoint, endpointAbsolute(endpoint))) throw new Refused(`cleanup base '${base}' would be fetched from remote '${remote}' over an unencrypted transport (git:// or http://); configure an HTTPS, SSH or filesystem URL for that remote`);
+    // A server-side symbolic ref can make the base resolve to the very branch
+    // being deleted, so the branch would prove itself merged. Refuse a base
+    // source the server advertises as symbolic, before any fetch or push.
+    // (Protocol v2 advertises every symref; a v0 server advertises HEAD only.)
+    const advertised = transportGit(["ls-remote", "--symref", "--", endpoint, source], null, null, true);
+    if (advertised.split(/\r?\n/).some((row) => row.startsWith("ref: ") && row.split("\t")[1] === source)) throw new Refused(`cleanup base '${base}' names ${source}, which remote '${remote}' advertises as a symbolic ref; a symbolic base could resolve to a branch this plan deletes, so the plan item is retained`);
     const scratch=`refs/nen/prune-base-${scratchCounter++}`;
     // Keep complete commit ancestry; servers may ignore the blob filter, so
     // this requests reduced transfer without promising zero blob downloads.
     try {
-      transportGit(["fetch","--filter=blob:none","--no-tags","--no-write-fetch-head","--recurse-submodules=no","--",fetchRemote,`${source}:${scratch}`], null, endpoint);
+      transportGit(["fetch","--filter=blob:none","--no-tags","--no-write-fetch-head","--recurse-submodules=no","--",fetchRemote,`${source}:${scratch}`], null, endpoint, true);
     } catch (error) {
       throw new Error(`could not fetch cleanup base '${base}' (${source} from remote '${remote}'); nothing was removed: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -326,7 +334,6 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
     if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error("remote answered an invalid object id");
     return sha;
   };
-  const endpointRef = (url: string, ref: string): string => JSON.stringify([url, ref]);
   const trackingSource = (remote: string, destination: string, forBase = false): string => {
     const declared = forBase ? readSnapshot().filter(([key])=>key === `remote.${remote}.fetch`).map(([,value])=>value) : null;
     const result = declared === null ? call(["config", "--get-all", `remote.${remote}.fetch`]) : {code:declared.length>0?0:1,stdout:declared.join("\n"),stderr:"",spawnFailed:false};
@@ -468,11 +475,12 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
         // local tracking ref. Use its one configured push URL so that only
         // the explicitly named remote branch is touched.
         if (!dryRun) { writeStarted = true; transportGit(["push", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${item.ref}:${sha}`, "--", pushUrl!, `:${item.ref}`]); }
-        simulatedRemoteRemoved.add(endpointRef(pushUrl!, item.ref));
       } else {
-        const fetchUrl = remoteUrl(item.remote, false);
-        const source = trackingSource(item.remote, item.ref);
-        if (remoteSha(item.remote, source, fetchUrl) !== null && !(dryRun && simulatedRemoteRemoved.has(endpointRef(fetchUrl, source)))) throw new Refused("remote branch still exists at the configured fetch URL; tracking ref is not stale");
+        // Validate the row offline (one configured URL, one reversible fetch
+        // mapping), then refuse: a remote-ref row cannot act, so it never
+        // contacts its remote and an unreachable remote cannot fail it.
+        remoteUrl(item.remote, false);
+        trackingSource(item.remote, item.ref);
         // An expected OID does not bind the ref's mutable fetch authority. Git
         // offers no transaction spanning config remaps and local ref deletion.
         throw new Refused("remote-ref removal is unsupported without fetch-authority serialization; tracking ref and configuration retained");

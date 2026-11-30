@@ -122,9 +122,11 @@ nen wc prune --repo <path> --plan <file> [--dry-run | --run] [--json]
   never HEAD). Every base must be refs/remotes/<remote>/<branch>; any other base
   is a usage error (exit 2) before any Git work. Its frozen fetch mapping selects
   one remote source, fetched privately and pinned to an immutable commit. Only
-  remote-branch rows fetch: worktree, local-branch and remote-ref rows cannot act
-  and refuse without contacting the base's remote. A base fetch must use a
-  filesystem, HTTPS or SSH URL; git:// and http:// refuse (exit 2).
+  remote-branch rows contact a remote: worktree, local-branch and remote-ref
+  rows cannot act and refuse offline, without contacting any remote. A base
+  fetch must use a filesystem, HTTPS or SSH URL; git:// and http:// refuse
+  (exit 2), and http:// or git:// redirects are disabled for it. A base source
+  the server advertises as a symbolic ref refuses (exit 2) before any push.
   Local trunk/tracking refs are never refreshed or treated as fresh authority.
   Relative plan/worktree/link paths resolve against --repo. Host links are
   readlink-only, never removed. Current/primary, locked, dirty (ignored too),
@@ -140,8 +142,8 @@ nen wc prune --repo <path> --plan <file> [--dry-run | --run] [--json]
   file, HTTP(S), SSH and Git URLs are supported. No auth secrets are copied
   into scratch files. Other Git settings are not inherited by transport.
   A moved tip fails its exact observed OID lease. A remote-ref names its
-  configured remote and validates fetch mappings, but existing refs refuse:
-  no fetch-authority serialization boundary exists. Duplicate destructive
+  configured remote and validates fetch mappings offline, but existing refs
+  refuse, live or stale: no fetch-authority serialization boundary exists. Duplicate destructive
   targets refuse the whole plan before writes; previews never promise an
   unsupported removal.
   --json: nen.wc.prune/v0.1 with dryRun, items (one status/message per item),
