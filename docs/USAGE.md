@@ -258,7 +258,7 @@ including every refusal reason. The raw NUL-delimited stream
 **What the list below is.** The ruling above is quoted as it was written at
 [#79](https://github.com/zheref/nen/issues/79) and is not reworded here. The list
 below is not the set that ruling would qualify: it is every **versioned id the
-binary carries**, writing or reading — **118 shapes** and **122 ids** (`nen.runner.plan`
+binary carries**, writing or reading — **119 shapes** and **123 ids** (`nen.runner.plan`
 and `nen.wc.worktree.copies` each have two versions, `nen.stop.mark` three, and
 `nen.shu.<verb>/v0.1` is one id standing for the per-verb string
 `nen.shu.${verb}/v0.1` that every executing `shu` verb stamps on its own report).
@@ -325,7 +325,7 @@ file formats).
 - **`surface`** — `nen.surface.marker/v0.1` · `nen.surface.capabilities/v0.1` · `nen.surface.install/v0.1` · `nen.surface.mirror.check-installed/v0.1` · `nen.surface.mirror.check-plugin/v0.1` · `nen.surface.mirror.check/v0.1` · `nen.surface.mirror.generate/v0.1` · `nen.surface.status/v0.1`
 - **`tests`** — `nen.tests.map/v0.1`
 - **`usage`** — `nen.usage.ledger/v0.1`
-- **`wc`** — `nen.wc.catch-up/v0.2` · `nen.wc.prune/v0.1` · `nen.wc.publish/v0.1` · `nen.wc.squash/v0.1` · `nen.wc.swap.state/v0.1` · `nen.wc.swap/v0.1` · `nen.wc.worktree.copies/v0.1` · `nen.wc.worktree.copies/v0.2` · `nen.wc.worktree/v0.1` · `nen.wc.worktrees/v0.1`
+- **`wc`** — `nen.wc.catch-up/v0.2` · `nen.wc.prune/v0.1` · `nen.wc.publish/v0.1` · `nen.wc.squash/v0.1` · `nen.wc.stage/v0.1` · `nen.wc.swap.state/v0.1` · `nen.wc.swap/v0.1` · `nen.wc.worktree.copies/v0.1` · `nen.wc.worktree.copies/v0.2` · `nen.wc.worktree/v0.1` · `nen.wc.worktrees/v0.1`
 - **`workflow`** — `nen.workflow/v0.1`
 - **`tool`** — `nen.tool.install/v0.1`
 <!-- contract-ids:end -->
@@ -1116,7 +1116,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`wc`](#family-wc) | [`nen wc swap`](#nen-wc-swap) | bring a worktree's committed tree into the core checkout (view: HEAD detached; `--take`: the branch), `--return` it with core's parked work restored, `--status`; core's work parked in a pinned commit, never stashed; exit 3 on a dirty tree | git (worktree list, status, read-tree/add/write-tree/commit-tree through a temporary index, update-ref, reset --hard, clean -fd, checkout, diff) | yes |
 | [`wc`](#family-wc) | [`nen wc worktree`](#nen-wc-worktree) | keep ONE detached worktree at `<core>/.nen/worktrees/<name>` at `origin/<base>`'s fetched tip -- created, reused, moved, or (its registration outliving its directory) that one registration dropped and recreated; refused, never discarded, when dirty, and refused for a stray directory, a symlink or a sibling registration; `--copy-from-core` copies gitignored, untracked regular files from core after proving the source in core and the destination at the tip and in the worktree, through a temp file and a rename | git (rev-parse --git-common-dir/--git-dir, check-ref-format, fetch, ls-remote, rev-parse, ls-files, check-ignore, ls-tree, worktree list/add/remove, status -z, diff --name-only, checkout --detach), the files named by --copy-from-core in core, the copy record in the worktree's git dir | yes |
 | [`wc`](#family-wc) | [`nen wc overlap`](#nen-wc-overlap) | file disjointness of parallel efforts, computed: each effort's merge-base diff against `--base` (default `origin/<branch.base>`), plus an always-overlapping list counted as every effort's; verdict `disjoint` / `stack(<order>)` (git's chain when the branches chain, else the `--efforts` order) / `unknown`; `--declared` paths stand in before authoring | git (diff --name-only -z `<base>...<effort>`, merge-base --is-ancestor), nen/workflow.json under --repo (alwaysOverlaps; branch.base without --base), the `--declared` file | yes |
-| [`wc`](#family-wc) | [`nen wc stage`](#nen-wc-stage) | stage literal paths including deletions | git index and named paths | no |
+| [`wc`](#family-wc) | [`nen wc stage`](#nen-wc-stage) | stage literal paths including deletions; absent untracked paths skipped, gitignored paths refused; verdict `staged` (exit 0) / `nothing-to-stage` (exit 3) | git index and named paths, git check-ignore | yes |
 | [`wc`](#family-wc) | [`nen wc ahead`](#nen-wc-ahead) | the commits and diff stat beyond a NAMED reviewed head, read from the clone with no fetch; verdict `ahead <n>` (exit 0) / `even` (exit 3) / `diverged` -- the reviewed head is not an ancestor, never a count (exit 1) / `unreadable` -- a ref the clone does not hold, never zero (exit 2) | git (rev-parse --verify `<ref>^{commit}`, merge-base --is-ancestor, rev-list --count `<of>..<head>`, diff --numstat -z --no-renames `<of> <head>`) | yes |
 | [`stage`](#family-stage) | [`nen stage triage`](#nen-stage-triage) | flag secret-shaped, binary, out-of-scope and unmentioned-deletion files before staging; report git-ignored paths separately, never counted toward the exit code; `--range <base>..<head>` triages a committed range instead of the working copy — names and blob sizes over every change any commit made (`in-history` for a finding not in the net change), deletions and mentions over the net diff from the merge base — an unresolved, malformed or unrelated range exit 2 and never a fall back | git status --porcelain; with --range: git rev-parse, merge-base, rev-list --count, log --raw, diff --raw, cat-file --batch-check | yes |
 | [`stage`](#family-stage) | [`nen stage list`](#nen-stage-list) | the exact add list — every modified, added, renamed, deleted and untracked path triage called clean, minus flagged and git-ignored ones, each exclusion named with its reasons, unmerged paths, embedded repositories and undecodable names held off with the list withheld, a worktree rename's original included; `--repo` must be the top; newline (C-quoted where needed) or `--nul` form to feed `git add --pathspec-from-file=-` verbatim, withheld on a flag (exit 1), exit 3 when empty | git status --porcelain | yes |
@@ -5956,11 +5956,49 @@ copied:          FixtureApp/Config.xcconfig (from core, gitignored)
 
 ### `nen wc stage`
 
-`nen wc stage --repo <path> [--dry-run] [--json] -- <paths...>` stages
-literal repository-relative files or directories with `git add -A`, retaining
-tracked deletions. An absent untracked path is reported as skipped without
-aborting the remaining paths. Paths outside the repository are refused. JSON
-names `paths` selected and `skipped` absent paths; dry-run writes nothing.
+Stages literal repository-relative paths, tracked deletions included
+([#469](https://github.com/zheref/nen/issues/469) AC-2). One vanished path
+does not abort the others, as it does with `git add`. Use it when a step names
+paths that may no longer exist. To stage the whole tree from `git status`, use
+[`nen stage list`](#nen-stage-list) and `git add` instead.
+
+**Usage**
+
+```text
+nen wc stage --repo <path> [--dry-run] [--json] -- <paths...>
+```
+
+**Arguments**
+
+| Flag | Required | Meaning | Notes |
+|---|---|---|---|
+| `--repo <path>` | **yes** | the working-tree root whose index is staged | a subdirectory is refused at exit 2: pathspecs are read from the top |
+| `-- <paths...>` | **yes** | literal paths, files or directories | staged as `:(top,literal)<path>` with `git add -A`; a path outside `--repo` is refused at exit 2 |
+| `--dry-run` | no | report what would be staged | writes nothing |
+| `--json` | no | machine-readable result | `nen.wc.stage/v0.1`; top-level `contract`, `verdict`, `paths` (selected) and `skipped` (absent and untracked), example below |
+
+Any other flag, a `wc` sibling's included, exits 2.
+
+**Mechanism.** Each path is selected when its directory entry exists (`lstat`, so
+a dangling symlink counts) or when the index still tracks it (a deletion).
+Otherwise it is `skipped`, including a path under a regular file. Selected paths
+are passed to `git check-ignore --stdin -z` before anything is written. A
+gitignored path is refused at exit 2 and **nothing** is staged, because `git add`
+would stage the other paths and then fail. A tracked file under an ignore rule
+is not reported, so it stages as usual.
+
+**Output and exit codes**
+
+| Verdict | Exit | When |
+|---|---|---|
+| `staged` (`dry-run` under `--dry-run`) | `0` | at least one path was selected and staged |
+| `nothing-to-stage` | `3` | every named path was absent and untracked; nothing was run |
+| — | `2` | usage: a subdirectory `--repo`, a path outside it, a gitignored path, no paths, or a foreign flag |
+| — | `1` | git could not read the index or the ignore rules, or `git add` failed |
+
+```json
+{ "contract": "nen.wc.stage/v0.1", "verdict": "staged", "paths": ["deleted", "other"], "skipped": ["vanished"] }
+```
 
 ### `nen wc ahead`
 
@@ -6331,6 +6369,9 @@ ignored: 2 file(s), not listed
 
 
 ### `nen stage list`
+
+To stage a few named paths instead, deletions included, use
+[`nen wc stage`](#nen-wc-stage).
 
 The exact add list — the paths a checkpoint stages — computed from the **same
 triage** [`stage triage`](#nen-stage-triage) runs, never re-derived in shell

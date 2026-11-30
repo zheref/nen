@@ -67,7 +67,11 @@ const SQUASH_CONTRACT = "nen.wc.squash/v0.1";
 
 const USAGE = `nen wc stage --repo <path> [--dry-run] [--json] -- <paths...>
   Stage literal repository-relative paths, including tracked deletions. Absent
-  untracked paths are reported as skipped and do not abort other staging.
+  untracked paths are reported as skipped and do not abort other staging; a
+  gitignored path is refused at exit 2 before anything is staged. Exit 0
+  staged, 3 nothing-to-stage (every path absent and untracked), 2 usage, 1 a
+  git failure. --json: nen.wc.stage/v0.1 {verdict, paths, skipped}. To stage
+  the whole triaged tree instead, see 'nen stage list'.
 
 nen wc ahead --repo <path> --of <reviewed-head> [--head <ref>] [--json]
   How far a branch has moved beyond a NAMED reviewed head, read from the
@@ -1164,10 +1168,11 @@ export const wcCommand: Command = {
     { verb: "wc catch-up", code: 3, meaning: "stopped on a conflict whose every path is declared mechanical; nothing resolved" },
     { verb: "wc ahead", code: 2, meaning: "also: unreadable -- the clone does not hold --of or --head as a commit, or git could not answer; never zero" },
     { verb: "wc ahead", code: 3, meaning: "even: the head is the reviewed head; nothing new to review" },
+    { verb: "wc stage", code: 3, meaning: "nothing-to-stage: every named path is absent and untracked; nothing was run" },
   ],
   name: "wc",
   subcommands: ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead", "stage"],
-  summary: "Classify the working copy, squash it, catch it up, publish it, list the worktrees, swap one into core, keep one at a fixed path, compute whether efforts overlap, or count the commits beyond a reviewed head.",
+  summary: "Classify the working copy, squash it, catch it up, publish it, list the worktrees, swap one into core, keep one at a fixed path, compute whether efforts overlap, count the commits beyond a reviewed head, or stage named paths (deletions included; see also nen stage).",
   usage: USAGE,
   flags: {
     values: ["base", "onto", "message-file", "strategy", "remote", "name", "plan", "efforts", "always-overlaps", "declared", "of", "head", "pr", "trailer"],
