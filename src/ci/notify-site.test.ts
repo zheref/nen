@@ -111,6 +111,12 @@ describe("notify-site.yml (zheref/nen#660)", () => {
     expect(String(DISPATCH.run)).toContain("repos/zheref/bankai-site/dispatches");
   });
 
+  it("runs every script under bash, as the hatsu and handbooks senders do", () => {
+    const runs = steps.filter((row) => typeof row.run === "string");
+    expect(runs).toHaveLength(3);
+    for (const candidate of runs) expect(candidate.shell, String(candidate.name)).toBe("bash");
+  });
+
   it("keeps every expression, secret and event text out of the run scripts", () => {
     for (const candidate of steps.filter((row) => typeof row.run === "string")) {
       expect(String(candidate.run), String(candidate.name)).not.toContain("${{");
@@ -137,12 +143,17 @@ describe("notify-site.yml (zheref/nen#660)", () => {
     expect(bash(String(CREDENTIAL.run), { HAS_APP_ID: "true", HAS_APP_PRIVATE_KEY: "true" }).status).toBe(0);
   });
 
-  it.skipIf(!HAVE_JQ)("AC-1: sends exactly one source-released dispatch to the site, the tag passed as inert data", () => {
+  // Two hostile tags: one with unbalanced quotes (an eval of it is a parse error),
+  // and one that PARSES, so an eval-type regression would really run its commands
+  // and leave a file behind (Nobunaga R2-1).
+  it.skipIf(!HAVE_JQ).each([
+    ["unbalanced", 'v1.2.3$(touch pwned)`touch pwned`"\''],
+    ["balanced", "v1.2.3$(touch pwned)`touch pwned2`"],
+  ])("AC-1: sends exactly one source-released dispatch to the site, a %s hostile tag passed as inert data", (_kind, tag) => {
     const dir = fakeGh(0);
     // The script runs in an empty directory of its own: an injected command
     // would leave a file there, and nothing may.
     const work = makeTempDir("nen-notify-site-work-");
-    const tag = 'v1.2.3$(touch pwned)`touch pwned`"\'';
     const run = bash(String(DISPATCH.run), { GH_TOKEN: "t", SOURCE_REPOSITORY: "zheref/nen", RELEASE_TAG: tag }, dir, work);
     expect(run.status).toBe(0);
     expect(calls(dir)).toBe(1);

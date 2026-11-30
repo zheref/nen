@@ -63,6 +63,7 @@ jobs:
         env:
           HAS_APP_ID: ${{ secrets.JIRAIYA_APP_ID != '' }}
           HAS_APP_PRIVATE_KEY: ${{ secrets.JIRAIYA_APP_PRIVATE_KEY != '' }}
+        shell: bash
         run: |
           missing=""
           [ "$HAS_APP_ID" = true ] || missing="JIRAIYA_APP_ID"
@@ -92,6 +93,7 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           SOURCE_REPOSITORY: ${{ github.repository }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: bash
         run: |
           set -euo pipefail
           payload="$(jq -n --arg repository "$SOURCE_REPOSITORY" --arg tag "$RELEASE_TAG" \
@@ -105,4 +107,5 @@ jobs:
 
       - name: Say the site was not notified when the token was refused
         if: failure() && steps.token.outcome == 'failure'
+        shell: bash
         run: echo "::error title=Bankai site not notified::The Jiraiya App token was refused (is the App installed on zheref/bankai-site?), so the Bankai site was NOT notified of this release. The release itself stays published."

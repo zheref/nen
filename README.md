@@ -501,15 +501,13 @@ release itself is never touched:
 5. Re-run the last red `notify-site` run, or publish the next release, and
    confirm one `repository_dispatch` run of the site's sources refresh.
 
-**Risk while the key is a repository secret.** A repository secret is
-readable by any workflow run in this repository, including one added on any
-pushed branch, not only by this release workflow. The App key mints
-`contents: write` tokens on `zheref/bankai-site` for as long as it is valid,
-and the site's default branch is unprotected and deploys on push, so a leaked
-key is a direct deploy of the site that skips the maintainer's merge. Keeping
-the two secrets in a GitHub Environment restricted to release tags, and a
-ruleset on the site's default branch with no bypass for the App, would close
-that; both are open questions on NN-PR-#714.
+**What this credential allows.** This workflow gives the repository a
+credential that can write to the site repository's contents. Anyone who can
+run a workflow with that secret can write there, and a repository secret is
+readable by any workflow run in this repository, not only by this release
+workflow. Hardening options are put to the maintainer on NN-PR-#714: keep the
+two secrets in a GitHub Environment restricted to release tags, and protect
+the receiving repository's default branch against direct writes by the App.
 
 ## The verb surface
 
