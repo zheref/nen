@@ -17798,17 +17798,41 @@ nen parse <skill> --grammar <template> --line <invocation>
 |---|---|---|---|
 | `<skill>` (positional) | yes | The skill name; used only to build the corrected line. | Any name other than `futon`/`izanagi`/`izanami`; `kage-bunshin` also has a default template. |
 | `--grammar <template>` | except for `kage-bunshin` | The template, exactly as the skill documents it. | A template the engine cannot split unambiguously is a usage error (exit 2), same as an unparseable `--line`. |
-| `--line <text>` | yes | The invocation to parse. | **May be empty** when every clause of the grammar is optional -- see below. |
+| `--line <text>` | yes | The invocation to parse. | **May be empty** only when every clause of the grammar, its introducing literal included, is bracketed (`[at <gate>]`, not `at [<gate>]`) -- see below. |
 
-**An empty `--line` is a complete invocation when nothing is required.** For a
-grammar whose every slot is bracketed (`at [<gate:…>]`), `--line ""` and
-`--line "at"` parse **identically**, both reporting `gate: (clause absent)` at
-exit 0: the invocation with nothing in it is the ordinary one for a skill whose
-only clause is optional, and a caller should not have to know to spell a bare
-`at`. This holds however the template writes the separator -- inside the
-brackets (`[onto <slot>]`) or outside them (`at [<gate>]`). A grammar carrying a
-**required** clause is unaffected: an empty line still refuses at exit 2, naming
-the slot, with the corrected line to paste.
+**An unbracketed leading literal is required on an empty line.** `backlog [<repo>]`
+accepts `backlog` or `backlog zheref/nen`, but refuses an empty or whitespace-only
+`--line` at exit 2 with a corrected line. Only the value is bracketed. To make the
+entire clause optional, write `[backlog <repo>]`; that grammar still accepts an
+empty line, but a bare `backlog` then refuses as a bracketed introducer with no
+value (below). Required value slots continue to refuse when their values are missing.
+
+**A line that supplies a later clause may omit an unbracketed leading one** when
+no slot in the grammar is required: `on [<lane>] against [<base>]` parses
+`against origin/main` with `lane: (clause absent)` at exit 0. Text left over that
+is not the leading clause still refuses.
+
+**A bracketed introducer with no value refuses.** Against
+`<source> [to <target>] [--dry-run]`, `FI-PR-#42 to` and `FI-PR-#42 to --dry-run`
+exit 2 naming `<target>`, and the corrected line drops the dangling `to`
+(`hiraishin FI-PR-#42`, `hiraishin FI-PR-#42 --dry-run`). Where dropping it would
+refuse again or move a value between slots (`FI-PR-#42 to to`, `a to b to`),
+`corrected` is `null`. This applies to word
+introducers inside the brackets (`[to <target>]`, `[--cap <cap>]`, `[onto <x>]`).
+An introducer outside the brackets is complete alone -- a bare `at` against
+`at [<gate>]` parses with the clause absent -- and a symbol introducer keeps its
+accepted empty segment (`hatsu@` against `<repo>[@<gate>]`).
+
+**Word literals match whole whitespace-delimited tokens.** A literal `backlog`
+does not match `backlog-loop`, `backlog_repo`, `backlog/repo` or `backlogé`.
+Matching remains case-insensitive, internal phrase whitespace stays flexible,
+and ordinary later separators use the last complete occurrence. Marked
+first-occurrence anchors keep their existing case-sensitive rule. Symbol separators
+such as `@` keep their own adjacency rules. A free slot still accepts a multiword tail;
+repository-name validation remains the repository resolver's job. Unicode letters and numbers
+classify a literal as a word too. Unsupported mixed word/symbol introducers such as
+`backlog [@<repo>]` refuse at template parsing, naming a one-introducer rewrite; the
+parser never discards a required word in favor of a symbol.
 
 **Concrete correction follow-up.** The merged list/alternation grammar remains the baseline. For example, `hatsu@g4+model/gpt` against `<repo>[@<gate:G4|G5>{+}|<severity:high|low>[+]|<label>][#<labels>{&}]` refuses but offers `hatsu@G4#model/gpt`. `hatsu@high++` offers `hatsu@high+`; malformed lists with empty items retain their concrete, normalized items. Mixed alternatives such as `hatsu@high+g4` offer no invented rewrite. Recovery uses the caller's vocabulary and joiners, and a free tail can move only into an immediately following declared free list. Every offered structured correction must reparse with the intended normalized slot names, values, alternatives, suffixes, list items and literal-clause presence unchanged. If relocating a symbol or whole-word separator changes those boundaries, no correction is offered. Missing or empty required structured positions also yield `corrected: null`. Malformed free-list alternatives normalize empty items only when the same free alternative remains selected. Accepted optional empty segments and successful parse shapes remain unchanged.
 
@@ -17825,10 +17849,10 @@ env: prod
 ```
 (run for real)
 
-**Example — the two spellings of "no clause"** (both run for real)
+**Example — an optional clause, bracketed and not** (the CLI fixtures cover both forms)
 
 ```bash
-nen parse jutaisho --grammar "at [<gate:G2|G4>]" --line ""
+nen parse jutaisho --grammar "[at <gate:G2|G4>]" --line ""
 ```
 ```text
 gate: (clause absent)
