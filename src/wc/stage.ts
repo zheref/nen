@@ -44,6 +44,9 @@ export function stage(context: CommandContext): number {
   if (!paths.length) throw new VerbUsageError("wc stage requires repository-relative paths after --.");
   for (const path of paths) {
     const rel = relative(root, resolve(root, path));
+    // AN EMPTY PATH IS REFUSED (Nobunaga r2 on #617): ':(top,literal)' with no
+    // name is the repository top, so `git add -A` would stage the whole tree.
+    if (path === "") throw new VerbUsageError("wc stage refuses an empty path: ':(top,literal)' with no name is the whole repository.");
     if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(path) || path.includes("\0")) throw new VerbUsageError(`wc stage refuses a path outside --repo: ${plainLine(path)}`);
   }
   const selected: string[] = [];

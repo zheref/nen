@@ -60,6 +60,16 @@ describe("wc squash: single-commit reword and safe recovery (NN#469, NN#609)", R
     expect(git(root, "diff")).toContain("later uncommitted edit");
   }));
 
+  it("keeps the reworded commit's author and author date; only the committer is the runner (Nobunaga r2 on #617)", () => withDirs(["nen-wc-author-", "nen-wc-author-message-"], async (root, messages) => {
+    initRepo(root);
+    writeFileSync(join(root, "file"), "base"); git(root, "add", "-A"); git(root, "commit", "-m", "test: base");
+    git(root, "switch", "-c", "effort"); writeFileSync(join(root, "file"), "change"); git(root, "add", "-A");
+    git(root, "-c", "user.name=Original Author", "-c", "user.email=original@example.test", "commit", "--date=1500000000 +0200", "-m", "test: old");
+    const file = join(messages, "message"); writeFileSync(file, "test: reworded\n\nHatsu-Agent: tester\n");
+    expect(await runFamily(wcCommand, ["wc", "squash", "--onto", "main", "--message-file", file], root, false, quiet, defaultSeams())).toBe(0);
+    expect(git(root, "log", "-1", "--format=%s%n%an%n%ae%n%ad%n%cn", "--date=raw").trim().split("\n")).toEqual(["test: reworded", "Original Author", "original@example.test", "1500000000 +0200", "Tester"]);
+  }));
+
   it("rewords an empty unpublished commit without dropping it", () => withDirs(["nen-wc-empty-", "nen-wc-empty-message-"], async (root, messages) => {
     initRepo(root);
     git(root, "commit", "--allow-empty", "-m", "test: base"); git(root, "switch", "-c", "effort");

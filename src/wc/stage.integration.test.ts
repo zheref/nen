@@ -53,6 +53,14 @@ describe("nen wc stage, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
     expect(git(root, "diff", "--cached", "--name-only")).toBe("");
   }));
 
+  it("refuses an EMPTY path at exit 2 -- ':(top,literal)' with no name would stage the whole tree (Nobunaga r2 on #617)", () => inRepo("nen-wc-stage-emptypath-", async root => {
+    writeFileSync(join(root, "a"), "a"); writeFileSync(join(root, "b"), "b");
+    const result = await stage(root, ["--", "a", ""]);
+    expect(result.code).toBe(2);
+    expect(result.err.join("\n")).toContain("empty path");
+    expect(git(root, "diff", "--cached", "--name-only")).toBe("");
+  }));
+
   it("dry-run names only selected paths and leaves the index unchanged", () => inRepo("nen-wc-stage-dry-", async root => {
     writeFileSync(join(root, "file"), "new");
     const result = await stage(root, ["--dry-run", "--", "file", "missing"]);

@@ -376,19 +376,37 @@ export function performSquash(
   messageFile: string,
   commitOptions: {
     readonly allowEmpty?: boolean;
+    /**
+     * A one-commit REWORD keeps that commit's author and author date (Nobunaga
+     * r2 on #617): read here, BEFORE the reset, and handed to `git commit` as
+     * GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL / GIT_AUTHOR_DATE. A fold of several
+     * commits is a new commit and is authored by whoever runs it, as before.
+     */
+    readonly preserveAuthorOf?: string;
     /** Extra environment for the child `git commit` only -- ../commit/strip.ts's NEN_COMPOSED_TRAILER_KEYS (zheref/nen#594). */
     readonly env?: Readonly<Record<string, string>>;
     /** Appended to the failed-commit error, given git's stderr -- ../commit/strip.ts's stripFailureHint. */
     readonly failureHint?: (gitStderr: string) => string;
   } = {},
 ): string {
+  let authorEnv: Record<string, string> = {};
+  if (commitOptions.preserveAuthorOf !== undefined) {
+    const sha = commitOptions.preserveAuthorOf;
+    const author = runGit(seams, cwd, ["log", "-1", "--format=%an%x00%ae%x00%ad", "--date=raw", sha]);
+    const [name, email, date] = author.stdout.replace(/\r?\n$/, "").split("\0");
+    if (author.code !== 0 || name === undefined || email === undefined || date === undefined || date === "") {
+      throw new SquashStateError(`could not read the author of '${sha}' to keep it on the reword ('git log -1 --format=%an%x00%ae%x00%ad --date=raw ${sha}' failed: ${author.error}). Nothing was reset or committed.`);
+    }
+    authorEnv = { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date };
+  }
+  const commitEnv = commitOptions.env === undefined && commitOptions.preserveAuthorOf === undefined ? undefined : { ...commitOptions.env, ...authorEnv };
   const reset = runGit(seams, cwd, ["reset", "--soft", mergeBaseSha]);
   if (reset.code !== 0) {
     throw new SquashStateError(
       `could not reset to '${mergeBaseSha}' ('git reset --soft ${mergeBaseSha}' failed: ${reset.error}). Nothing was committed; the branch is unchanged.`,
     );
   }
-  const commit = runGit(seams, cwd, ["commit", "-F", messageFile, ...(commitOptions.allowEmpty ? ["--allow-empty"] : [])], commitOptions.env);
+  const commit = runGit(seams, cwd, ["commit", "-F", messageFile, ...(commitOptions.allowEmpty ? ["--allow-empty"] : [])], commitEnv);
   if (commit.code !== 0) {
     throw new SquashStateError(
       `reset to '${mergeBaseSha}' but 'git commit -F ${messageFile}' failed: ${commit.error}. The original commits are not lost -- recover them with '${renderCommand(["git", "-C", cwd, "reset", "--soft", "ORIG_HEAD"])}'.${commitOptions.failureHint?.(commit.error) ?? ""}`,

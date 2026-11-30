@@ -231,7 +231,8 @@ publication and agent-trailer guards.
 
 MECHANISM: 'git reset --soft <merge-base>' then 'git commit -F
 <message-file>' (with --allow-empty when exactly one commit is reworded, so
-an empty commit is reworded rather than dropped), both through the seam, in
+an empty commit is reworded rather than dropped, and with that commit's
+author and author date kept through GIT_AUTHOR_NAME/EMAIL/DATE), both through the seam, in
 that order, only once every refusal above has passed. Never touches a remote except the read-only fetch
 the upstream check above makes, never pushes, never force-anything.
 
@@ -316,8 +317,11 @@ staged, re-run 'nen wc catch-up' with the same --base, --strategy and merge
 --trailer, and it
 finds the rebase or merge in progress (git rebase --show-current-patch /
 MERGE_HEAD) and
-continues it -- 'git rebase --continue' under GIT_EDITOR=true, or 'git
-commit --no-edit --trailer <Key: alias>' -- reporting resumed: true; unmerged paths or leftover
+continues it -- 'git rebase --continue' under GIT_EDITOR=true, or 'git -c
+trailer.ifexists=replace commit --cleanup=strip --no-edit --trailer <Key:
+alias>' (git's '# Conflicts:' comment lines dropped, and a same-key trailer
+the paused merge carried replaced, so exactly one identity remains) --
+reporting resumed: true; unmerged paths or leftover
 conflict markers still staged are reported as conflicted[] again at exit 1
 and nothing is continued over them. Only a rebase stopped ON A PATCH is
 continued: one paused at a 'break' or a failed 'exec' line is refused at
@@ -811,6 +815,7 @@ function squash(context: CommandContext): number {
   try {
     newSha = performSquash(context.seams, root, plan.mergeBase, messageFilePath, {
       allowEmpty: plan.folded.length === 1,
+      ...(plan.folded.length === 1 && plan.folded[0] !== undefined ? { preserveAuthorOf: plan.folded[0].sha } : {}),
       env: composedKeysEnv(sent, sidecar),
       failureHint: (gitStderr): string => stripFailureHint(policy, gitStderr),
     });
@@ -1175,7 +1180,7 @@ export const wcCommand: Command = {
     { verb: "wc catch-up", code: 3, meaning: "stopped on a conflict whose every path is declared mechanical; nothing resolved" },
     { verb: "wc ahead", code: 2, meaning: "also: unreadable -- the clone does not hold --of or --head as a commit, or git could not answer; never zero" },
     { verb: "wc ahead", code: 3, meaning: "even: the head is the reviewed head; nothing new to review" },
-    { verb: "wc stage", code: 3, meaning: "nothing-to-stage: every named path is absent and untracked; nothing was run" },
+    { verb: "wc stage", code: 3, meaning: "nothing-to-stage: every named path is absent and untracked; nothing staged" },
   ],
   name: "wc",
   subcommands: ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead", "stage"],
