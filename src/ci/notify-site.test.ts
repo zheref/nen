@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { makeTempDir } from "../testing/tempdir.js";
 
 // zheref/nen#660: a published release notifies the Bankai site. The workflow
 // cannot run here, so these pin its shape (AC-2, AC-4, the injection hygiene)
@@ -26,11 +26,6 @@ const REFUSED = step("Say the site was not notified when the token was refused")
 const RELEASE_GUARD = "github.event.release.draft == false && github.event.release.prerelease == false";
 
 const HAVE_JQ = process.platform !== "win32" && spawnSync("jq", ["--version"]).status === 0;
-const temps: string[] = [];
-afterEach(() => {
-  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
 function bash(script: string, env: Record<string, string>, path?: string): { status: number | null; out: string } {
   const result = spawnSync("bash", ["-c", script], {
     encoding: "utf8",
@@ -41,8 +36,7 @@ function bash(script: string, env: Record<string, string>, path?: string): { sta
 
 /** A fake `gh` that records its argv and stdin, then exits with `code`. */
 function fakeGh(code: number): string {
-  const dir = mkdtempSync(join(tmpdir(), "nen-notify-site-"));
-  temps.push(dir);
+  const dir = makeTempDir("nen-notify-site-");
   writeFileSync(
     join(dir, "gh"),
     `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${dir}/argv"\ncat > "${dir}/stdin"\n[ ${code} -eq 0 ] || echo 'gh: Resource not accessible by integration (HTTP 403)' >&2\nexit ${code}\n`,
