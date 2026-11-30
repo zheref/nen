@@ -30,6 +30,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BOOTSTRAP_USAGE } from "../index.js";
+import { makeTempDir } from "../testing/tempdir.js";
 import {
   bootstrapArgv,
   BootstrapExit,
@@ -80,7 +81,7 @@ function posixPath(path: string): string {
 // untouched. `curl` is stubbed too, so a `gh` miss can never fall through to a
 // real network call.
 function unreachableTransportEnv(): Record<string, string> {
-  const binDir = mkdtempSync(join(tmpdir(), "nen-bs-offline-"));
+  const binDir = makeTempDir("nen-bs-offline-");
   for (const tool of ["gh", "curl"]) {
     const stub = join(binDir, tool);
     writeFileSync(stub, "#!/usr/bin/env bash\nexit 22\n");
