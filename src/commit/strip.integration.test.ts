@@ -194,7 +194,14 @@ const sidecar = (repo: string): string => join(repo, ".git", `nen-stripped-trail
 /** Every strip sidecar under the repository's git dir, whatever run wrote it. */
 const sidecars = (repo: string): string[] => readdirSync(join(repo, ".git")).filter((name): boolean => name.startsWith("nen-stripped-trailers"));
 
-describe.skipIf(!HAVE_GIT)("commits.stripInjected through the real hooks (zheref/nen#594)", () => {
+// Windows CI: on the shared self-hosted Windows pool these real-git cases
+// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
+// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
+// wc worktree; other platforms inherit the runner timeout, as before, and
+// explicit per-test limits still win.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+
+describe.skipIf(!HAVE_GIT)("commits.stripInjected through the real hooks (zheref/nen#594)", REAL_GIT_SUITE_OPTIONS, () => {
   it("(a) opt-in + nen commit write: the commit lands WITHOUT the injected key, the composed trailers intact, exit 4 (AC-1)", async () => {
     const repo = repository(OPT_IN);
     installHarness(repo);
