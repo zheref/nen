@@ -72,7 +72,7 @@ describe("isolated prune Git initialization portability", () => {
       }
       return real.run(command, args, options);
     } };
-    const plan = [{ kind: "remote-branch" as const, remote: "origin", ref: "refs/heads/topic", base: "refs/heads/main" }];
+    const plan = [{ kind: "remote-branch" as const, remote: "origin", ref: "refs/heads/topic", base: "refs/remotes/origin/main" }];
     const reports = [prune(seams, repo, plan, true, "main"), prune(seams, repo, plan, false, "main")];
     for (const report of reports) { expect(report.items[0]?.status).toBe("refused"); expect(report.items[0]?.message).toMatch(/path normalization/); }
     expect(remoteCalls).toEqual([]); expect(git(peer, "for-each-ref", "--format=%(refname)", "refs/heads/topic")).toBe("refs/heads/topic");
@@ -101,7 +101,7 @@ describe("isolated prune Git initialization portability", () => {
       }
       return real.run(command, args, options);
     } };
-    const plan = [{ kind: "remote-branch" as const, remote: "origin", ref: "refs/heads/topic", base: "refs/heads/main" }];
+    const plan = [{ kind: "remote-branch" as const, remote: "origin", ref: "refs/heads/topic", base: "refs/remotes/origin/main" }];
     const reports = [prune(seams, repo, plan, true, "main"), prune(seams, repo, plan, false, "main")];
     for (const report of reports) { expect(report.items[0]?.status).toBe("refused"); expect(report.items[0]?.message).toMatch(/drive-relative/); }
     expect(remoteCalls).toEqual([]);

@@ -43,6 +43,40 @@ export interface PruneReport {
 }
 class Refused extends Error {}
 
+/** A cleanup base is one remote-tracking ref; a local branch is never fresh remote authority. */
+const REMOTE_BASE = /^refs\/remotes\/[A-Za-z0-9][A-Za-z0-9._-]*\/.+$/;
+const baseUsage = (index: number | null, base: string): string =>
+  `${index === null ? "" : `--plan [${index}] `}base '${base}' must be refs/remotes/<remote>/<branch>: the remote-tracking ref whose fetch mapping names the remote branch to fetch. A local branch is never used as fresh remote authority.`;
+
+/**
+ * Git's C-style quoting for one GIT_ALTERNATE_OBJECT_DIRECTORIES entry. An
+ * unquoted entry is split on ':' (';' on Windows), so a separator inside the
+ * caller's path would otherwise name a different, trusted object store.
+ */
+export function quoteAlternate(path: string): string {
+  let out = '"';
+  for (const ch of path) {
+    const code = ch.codePointAt(0)!;
+    if (ch === "\\" || ch === '"') out += `\\${ch}`;
+    else if (code < 0x20 || code === 0x7f) out += `\\${code.toString(8).padStart(3, "0")}`;
+    else out += ch;
+  }
+  return `${out}"`;
+}
+
+/**
+ * Base fetches decide whether a branch may be deleted, so they must not travel
+ * over an unauthenticated, unencrypted transport (git://, http://) where a
+ * man in the middle could serve a forged base. Filesystem paths (file URLs
+ * are already converted), HTTPS, SSH URLs and scp-like SSH are accepted.
+ */
+export function securedBaseEndpoint(endpoint: string, absolute: boolean): boolean {
+  if (absolute) return true;
+  if (/^(?:https|ssh|git\+ssh|ssh\+git):\/\//i.test(endpoint)) return true;
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(endpoint)) return false;
+  return /^(?:[^@/:]+@)?[^/:]+:/.test(endpoint);
+}
+
 /** Reject malformed/unknown rows whole, before any operation can remove anything. */
 export function parsePrunePlan(value: unknown): readonly PruneItem[] {
   if (!Array.isArray(value)) throw new VerbUsageError("--plan must be a JSON array of explicit cleanup items.");
@@ -52,6 +86,7 @@ export function parsePrunePlan(value: unknown): readonly PruneItem[] {
     const kind = row["kind"];
     const fields = kind === "worktree" ? ["path", "base"] : kind === "host-link" ? ["path"] : (kind === "remote-branch" || kind === "remote-ref") ? ["ref", "base", "remote"] : kind === "local-branch" ? ["ref", "base"] : null;
     if (fields === null || Object.keys(row).some((key) => key !== "kind" && !fields.includes(key)) || fields.some((key) => typeof row[key] !== "string" || row[key] === "" || /[\r\n\0]/.test(row[key]))) return fail();
+    if (kind !== "host-link" && !REMOTE_BASE.test(row["base"] as string)) throw new VerbUsageError(baseUsage(index, row["base"] as string));
     return row as unknown as PruneItem;
   });
 }
@@ -200,7 +235,7 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
   // Refname/namespace validation is whole-plan, and never calls a write command.
   for (const item of plan) {
     if (item.kind === "host-link") continue;
-    if (!fullRef(item.base) || (!item.base.startsWith("refs/heads/") && !item.base.startsWith("refs/remotes/"))) throw new VerbUsageError(`invalid base ref '${item.base}': use a full local branch or remote-tracking ref.`);
+    if (!fullRef(item.base) || !REMOTE_BASE.test(item.base)) throw new VerbUsageError(baseUsage(null, item.base));
     if (item.kind === "worktree") continue;
     const prefix = item.kind === "remote-ref" ? "refs/remotes/" : "refs/heads/";
     if (!item.ref.startsWith(prefix) || !fullRef(item.ref)) throw new VerbUsageError(`invalid ${item.kind} ref '${item.ref}': expected ${prefix}<name>.`);
@@ -253,14 +288,20 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
     baseAuthorities.set(base, authority); return authority;
   };
   let objectStore:string|null=null;
+  let scratchCounter = 0; // Always increments, so no two fetches share a scratch ref.
   const refreshedBase = (base:string):PruneBaseProof => {
     if (plan.some(item=>item.kind !== "worktree" && item.kind !== "host-link" && item.ref === base))throw new Refused(`base '${base}' is itself listed for removal`);
     const cached=refreshedBases.get(base);if(cached!==undefined)return cached;
     const { remote, source, endpoint } = baseAuthority(base);
-    const scratch=`refs/nen/prune-base-${refreshedBases.size}`;
+    if (!securedBaseEndpoint(endpoint, endpointAbsolute(endpoint))) throw new Refused(`cleanup base '${base}' would be fetched from remote '${remote}' over an unencrypted transport (git:// or http://); configure an HTTPS, SSH or filesystem URL for that remote`);
+    const scratch=`refs/nen/prune-base-${scratchCounter++}`;
     // Keep complete commit ancestry; servers may ignore the blob filter, so
     // this requests reduced transfer without promising zero blob downloads.
-    transportGit(["fetch","--filter=blob:none","--no-tags","--no-write-fetch-head","--recurse-submodules=no","--",fetchRemote,`${source}:${scratch}`], null, endpoint);
+    try {
+      transportGit(["fetch","--filter=blob:none","--no-tags","--no-write-fetch-head","--recurse-submodules=no","--",fetchRemote,`${source}:${scratch}`], null, endpoint);
+    } catch (error) {
+      throw new Error(`could not fetch cleanup base '${base}' (${source} from remote '${remote}'); nothing was removed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     const commit=transportGit(["rev-parse","--verify","--end-of-options",`${scratch}^{commit}`]).trim();
     if(!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit))throw new Refused("fetched cleanup base did not resolve to a full commit OID");
     const proof={ref:base,remote,source,commit};refreshedBases.set(base,proof);return proof;
@@ -271,7 +312,7 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
     // The base lives in the private fetch store. Caller objects are read-only
     // alternates so unmerged local commits can be distinguished from missing data.
     objectStore ??= git(["rev-parse","--path-format=absolute","--git-path","objects"]);
-    const result=seams.run(GIT,["merge-base","--is-ancestor",sha,proof.commit],{cwd:transportRoot!,env:{...frozenEnv,GIT_CONFIG_COUNT:"0",GIT_ALTERNATE_OBJECT_DIRECTORIES:objectStore}});
+    const result=seams.run(GIT,["merge-base","--is-ancestor",sha,proof.commit],{cwd:transportRoot!,env:{...frozenEnv,GIT_CONFIG_COUNT:"0",GIT_ALTERNATE_OBJECT_DIRECTORIES:quoteAlternate(objectStore)}});
     if (result.code === 1) throw new Refused(`commit ${sha} is not merged into freshly fetched '${base}' at ${proof.commit}; unpublished or unmerged work is retained`);
     if (result.spawnFailed || result.code !== 0) throw new Refused(`cannot prove ${sha} merged into freshly fetched '${base}' at ${proof.commit}; unreadable objects are retained`);
     return proof;
@@ -379,6 +420,7 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
         else record("read-link", "host link read only", 0, readlinkSync(path));
         continue;
       }
+      if (plan.some((other) => other.kind !== "worktree" && other.kind !== "host-link" && other.ref === item.base)) throw new Refused(`base '${item.base}' is itself listed for removal`);
       if (item.kind === "worktree") {
         const path = resolveAgainstRepo(root, item.path);
         if (samePath(path, root, seams.platform) || (primary !== undefined && samePath(path, primary, seams.platform))) throw new Refused("current or primary worktree is protected");
@@ -392,8 +434,8 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
         if (git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching"], canonical) !== "") throw new Refused("worktree has tracked, untracked or ignored dirt; nothing is discarded");
         if (row.head === null) throw new Refused("worktree has no readable HEAD");
         if (row.branch !== null && isTrunk(row.branch.slice("refs/heads/".length), trunk)) throw new Refused("worktree holds a protected base branch");
-        baseProof=refreshedBase(item.base);
-        merged(row.head, item.base);
+        // No base fetch here: this row cannot act, so it never contacts a
+        // remote and an unreachable base cannot turn its refusal into a failure.
         // Neither a status/size snapshot nor moving the directory prevents an
         // already-open writer from adding ignored bytes before recursive removal.
         // Refuse in both preview and execution; no discarded bytes are guessed.
@@ -411,8 +453,9 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
       if (item.kind === "remote-branch") sha = remoteSha(item.remote, item.ref, pushUrl);
       else sha = refSha(item.ref);
       if (sha === null) { record("missing", "named ref is absent"); continue; }
-      baseProof=refreshedBase(item.base);
-      merged(sha, item.base);
+      // Only a row that can act fetches its base. Local-branch and remote-ref
+      // rows always refuse below, so they never contact the base's remote.
+      if (item.kind === "remote-branch") { baseProof=refreshedBase(item.base); merged(sha, item.base); }
       if (item.kind === "local-branch") {
         const held = readRegistrations().find((row) => row.branch === item.ref);
         if (held !== undefined) throw new Refused(`branch is checked out at '${held.path}'`);

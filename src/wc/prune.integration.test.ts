@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { runFamily, type Io } from "../index.js";
 import { defaultSeams, type Seams } from "../seam/exec.js";
 import { wcCommand } from "./command.js";
-import { parsePrunePlan, type PruneReport } from "./prune.js";
+import { parsePrunePlan, quoteAlternate, securedBaseEndpoint, type PruneReport } from "./prune.js";
 import { scrubbedGitEnv } from "./worktree.js";
 
 // NN#712 (#713) for this suite: every case drives several real Git processes,
@@ -25,8 +25,8 @@ function git(root: string, ...args: string[]): string {
   if (result.status !== 0) throw new Error(`fixture git ${args.join(" ")}: ${result.stderr}`);
   return result.stdout.trim();
 }
-function world(): { root: string; repo: string; remote: string; tree: string } {
-  const root = mkdtempSync(join(tmpdir(), "nen-prune-")); roots.push(root);
+function world(prefix = "nen-prune-"): { root: string; repo: string; remote: string; tree: string } {
+  const root = mkdtempSync(join(tmpdir(), prefix)); roots.push(root);
   const repo = join(root, "repo"); const remote = join(root, "remote.git"); const tree = join(root, "topic-tree");
   git(root, "init", "--bare", remote);
   git(root, "init", "--initial-branch=main", repo);
@@ -58,8 +58,7 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_
     expect(result.code).toBe(2); expect(result.report?.dryRun).toBe(true);
     expect(result.report?.items.map((i) => i.status)).toEqual(["refused", "refused"]);
     expect(result.report?.freedBytes).toBe(0); expect(existsSync(w.tree)).toBe(true); expect(git(w.repo, "show-ref")).toBe(before);
-    expect(calls.some((a) => ["push", "update-ref", "branch"].includes(a[0] ?? "") || a[0] === "worktree" && a[1] !== "list")).toBe(false);
-    expect(calls.filter(a=>a[0] === "fetch").every(a=>a.includes("--no-write-fetch-head"))).toBe(true);
+    expect(calls.some((a) => ["push", "fetch", "update-ref", "branch"].includes(a[0] ?? "") || a[0] === "worktree" && a[1] !== "list")).toBe(false);
   });
   it("retains clean worktrees, branches and configuration with zero bytes reclaimed", async () => {
     const w = world(); git(w.repo, "worktree", "add", w.tree, "topic"); git(w.repo, "branch", "keep");
@@ -119,7 +118,9 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_
     writeFileSync(join(w.repo, ".git", "info", "exclude"), "ignored\n"); writeFileSync(join(w.tree, "ignored"), "retain");
     expect((await run(w, [{ kind: "worktree", path: w.tree, base }], ["--run"])).report?.items[0]?.message).toMatch(/dirt/); rmSync(join(w.tree, "ignored"));
     writeFileSync(join(w.tree, "seed.txt"), "new\n"); git(w.tree, "add", "seed.txt"); git(w.tree, "commit", "-m", "unpublished");
-    const result = await run(w, [{ kind: "worktree", path: w.tree, base }], ["--run"]); expect(result.code).toBe(2); expect(result.report?.items[0]?.message).toMatch(/not merged/); expect(existsSync(w.tree)).toBe(true);
+    // #632 review N1: a worktree row cannot act, so it refuses before any base
+    // fetch or ancestry proof; an unmerged worktree is retained the same way.
+    const result = await run(w, [{ kind: "worktree", path: w.tree, base }], ["--run"]); expect(result.code).toBe(2); expect(result.report?.items[0]?.message).toMatch(/writer-quiescence/); expect(result.report?.items[0]?.baseProof).toBeUndefined(); expect(existsSync(w.tree)).toBe(true);
   });
   it("refuses unmerged local/remote refs, protected bases and symbolic refs without deleting peers", async () => {
     const w = world(); git(w.repo, "switch", "topic"); writeFileSync(join(w.repo, "new.txt"), "new"); git(w.repo, "add", "new.txt"); git(w.repo, "commit", "-m", "unmerged"); git(w.repo, "push", "origin", "topic"); git(w.repo, "switch", "main");
@@ -142,7 +143,7 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_
     const missing = await run(w, [{ ...local, ref: "refs/heads/absent" }, { ...tracking, ref: "refs/remotes/origin/absent" }, { ...remoteItem, ref: "refs/heads/absent" }], ["--run"]);
     expect(missing.code).toBe(0); expect(missing.report?.items.map((item) => item.status)).toEqual(["missing", "missing", "missing"]);
     expect(missing.report?.freedBytes).toBe(0);
-    const conflict = await run(w, [{ ...local, base: "refs/heads/keep" }, { ...local, ref: "refs/heads/keep" }], ["--run"]);
+    const conflict = await run(w, [{ ...local, base: "refs/remotes/origin/keep" }, { ...tracking, ref: "refs/remotes/origin/keep" }], ["--run"]);
     expect(conflict.code).toBe(2); expect(conflict.report?.items[0]?.message).toMatch(/itself listed/);
     expect(git(w.repo, "branch", "--list", "topic")).toContain("topic");
   });
@@ -162,21 +163,23 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_
     git(w.repo, "push", "origin", "other");
     const result = await run(w, [remoteItem], ["--run"], seams); expect(result.code).toBe(1); expect(result.report?.items[0]?.status).toBe("failed"); expect(git(w.remote, "rev-parse", "refs/heads/topic")).toBe(newer);
   });
-  it("retains a local tip moved after ancestry proof even when HEAD contains its replacement", async () => {
+  it("retains a local tip moved after it was observed; no ancestry proof or fetch runs for a row that cannot act", async () => {
     const w = world(); git(w.repo, "switch", "-c", "other");
     writeFileSync(join(w.repo, "replacement"), "unmerged into plan base"); git(w.repo, "add", "replacement"); git(w.repo, "commit", "-m", "replacement");
     const replacement = git(w.repo, "rev-parse", "HEAD");
     expect(spawnSync("git", ["merge-base", "--is-ancestor", replacement, base], { cwd: w.repo, env }).status).toBe(1);
-    const real = defaultSeams(); let moved = false;
+    const real = defaultSeams(); let moved = false; const calls: string[][] = [];
     const seams: Seams = { ...real, run: (command, args, options) => {
+      if (command === "git") calls.push([...args]);
       const result = real.run(command, args, options);
-      if (!moved && command === "git" && args[0] === "merge-base" && args[1] === "--is-ancestor") {
+      if (!moved && command === "git" && args[0] === "show-ref" && args.includes("--hash") && args.includes(local.ref)) {
         moved = true; git(w.repo, "update-ref", local.ref, replacement);
       }
       return result;
     } };
     const result = await run(w, [local], ["--run"], seams);
     expect(moved).toBe(true); expect(result.code).toBe(2); expect(result.report?.items[0]?.status).toBe("refused");
+    expect(calls.some((a) => a[0] === "fetch" || a[0] === "merge-base")).toBe(false);
     expect(git(w.repo, "rev-parse", local.ref)).toBe(replacement);
   });
   it("preserves a two-remote branch's exact routing and prevents unforced recreation after refusal", async () => {
@@ -530,7 +533,14 @@ describe("prune immutable freshly fetched base proof (#409)",REAL_GIT_SUITE_OPTI
     const w=world();const old=git(w.repo,"rev-parse","HEAD");git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"unmerged now\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","new topic");const tip=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");git(w.repo,"update-ref",base,tip);git(w.remote,"update-ref","refs/heads/main",old);
     const result=await run(w,[remoteItem],["--run"]);expect(result.code).toBe(2);expect(result.report?.items[0]).toMatchObject({status:"refused",message:expect.stringContaining("not merged into freshly fetched")});expect(git(w.remote,"rev-parse","refs/heads/topic")).toBe(tip);
   });
-  it("refuses a local-only base instead of treating it as fresh remote authority",async()=>{const w=world();const result=await run(w,[{...remoteItem,base:"refs/heads/main"}],["--run"]);expect(result.code).toBe(2);expect(result.report?.items[0]?.message).toContain("possibly stale local trunk");expect(git(w.remote,"show-ref","refs/heads/topic")).toContain("topic");});
+  it("rejects a local-only base at plan parse, before any Git work (#632 review N3)",async()=>{
+    const w=world();const calls:string[][]=[];const real=defaultSeams();const seams:Seams={...real,run:(command,args,options)=>{if(command==="git")calls.push([...args]);return real.run(command,args,options);}};
+    for(const item of [{...remoteItem,base:"refs/heads/main"},{...local,base:"main"},{kind:"worktree",path:w.repo,base:"refs/tags/v1"}]){
+      const result=await run(w,[item],["--run"],seams);expect(result.code).toBe(2);expect(result.report).toBeNull();expect(result.err).toContain("must be refs/remotes/<remote>/<branch>");
+    }
+    expect(calls).toEqual([]);expect(git(w.remote,"show-ref","refs/heads/topic")).toContain("topic");
+    expect(()=>parsePrunePlan([{...remoteItem,base:"refs/heads/main"}])).toThrow(/\[0\] base 'refs\/heads\/main' must be refs\/remotes/);
+  });
 });
 
 it("the fetched base proof follows its frozen nonidentity fetch mapping",REAL_GIT_SUITE_OPTIONS,async()=>{
@@ -688,4 +698,69 @@ it("private promisor name never inherits caller routing and rebinds successive b
   expect(readFileSync(join(w.repo, ".git", "config"), "utf8")).toBe(beforeConfig);
   if (beforeFetchHead === null) expect(existsSync(fetchHead)).toBe(false);
   else expect(readFileSync(fetchHead)).toEqual(beforeFetchHead);
+});
+
+describe("prune base fetch boundaries (#632 review)", REAL_GIT_SUITE_OPTIONS, () => {
+  it("N2: a failed base fetch is a named per-item failure, with no push and caller refs unchanged", async () => {
+    const w = world(); const before = git(w.repo, "show-ref"); const config = readFileSync(join(w.repo, ".git", "config"), "utf8");
+    const calls: string[][] = []; const real = defaultSeams();
+    const seams: Seams = { ...real, run: (command, args, options) => {
+      if (command === "git") calls.push([...args]);
+      // Model an unreachable base remote at the one fetch the verb makes.
+      if (command === "git" && args[0] === "fetch") return { code: 128, stdout: "", stderr: "fatal: unable to access remote", spawnFailed: false };
+      return real.run(command, args, options);
+    } };
+    const result = await run(w, [remoteItem], ["--run"], seams);
+    expect(result.code).toBe(1); expect(result.report?.items[0]?.status).toBe("failed");
+    expect(result.report?.items[0]?.message).toContain(`could not fetch cleanup base '${base}' (refs/heads/main from remote 'origin')`);
+    expect(result.report?.items[0]?.baseProof).toBeUndefined();
+    expect(calls.some((a) => a[0] === "push")).toBe(false);
+    expect(git(w.remote, "show-ref", "refs/heads/topic")).toContain("topic");
+    expect(git(w.repo, "show-ref")).toBe(before); expect(readFileSync(join(w.repo, ".git", "config"), "utf8")).toBe(config);
+  });
+  it("N1: rows that cannot act never fetch, so an unreachable base still refuses them at exit 2", async () => {
+    const w = world(); git(w.repo, "worktree", "add", w.tree, "topic"); git(w.repo, "branch", "spare");
+    const calls: string[][] = []; const real = defaultSeams();
+    const seams: Seams = { ...real, run: (command, args, options) => {
+      if (command === "git") calls.push([...args]);
+      if (command === "git" && args[0] === "fetch") return { code: 128, stdout: "", stderr: "fatal: unreachable", spawnFailed: false };
+      return real.run(command, args, options);
+    } };
+    const result = await run(w, [{ kind: "worktree", path: w.tree, base }, { ...local, ref: "refs/heads/spare" }, tracking], ["--run"], seams);
+    expect(result.code).toBe(2); expect(result.report?.items.map((i) => i.status)).toEqual(["refused", "refused", "refused"]);
+    expect(calls.some((a) => a[0] === "fetch")).toBe(false);
+  });
+  it.each(["git://127.0.0.1:9/remote.git", "http://127.0.0.1:9/remote.git"])("F1: refuses an unencrypted base fetch (%s) before any fetch or push, with a filesystem push URL", async (url) => {
+    const w = world(); git(w.repo, "remote", "set-url", "origin", url); git(w.repo, "remote", "set-url", "--push", "origin", w.remote);
+    const calls: string[][] = []; const real = defaultSeams();
+    const seams: Seams = { ...real, run: (command, args, options) => { if (command === "git") calls.push([...args]); return real.run(command, args, options); } };
+    const result = await run(w, [remoteItem], ["--run"], seams);
+    expect(result.code).toBe(2); expect(result.report?.items[0]?.status).toBe("refused");
+    expect(result.report?.items[0]?.message).toMatch(/unencrypted transport/);
+    expect(calls.some((a) => a[0] === "fetch" || a[0] === "push")).toBe(false);
+    expect(git(w.remote, "show-ref", "refs/heads/topic")).toContain("topic");
+  });
+  it.skipIf(process.platform === "win32")("F2: a ':' in the repository path cannot split the caller object store into another alternate", async () => {
+    const w = world("nen-prune:alt-"); git(w.repo, "switch", "topic"); writeFileSync(join(w.repo, "new.txt"), "unmerged\n"); git(w.repo, "add", "new.txt"); git(w.repo, "commit", "-m", "unmerged");
+    git(w.repo, "push", "origin", "topic"); git(w.repo, "switch", "main");
+    const result = await run(w, [remoteItem], ["--run"]);
+    // Unquoted, the split alternate hides the tip and the verb can only say
+    // "cannot prove"; quoted, it reads the caller's objects and proves "not merged".
+    expect(result.code).toBe(2); expect(result.report?.items[0]?.message).toMatch(/is not merged into freshly fetched/);
+    expect(git(w.remote, "show-ref", "refs/heads/topic")).toContain("topic");
+  });
+});
+
+describe("prune helper boundaries (#632 review)", () => {
+  it("F2: quotes an alternate in Git's C style, so neither separator splits it", () => {
+    expect(quoteAlternate("/tmp/a:b/.git/objects")).toBe('"/tmp/a:b/.git/objects"');
+    expect(quoteAlternate("C:\\work;x\\.git\\objects")).toBe('"C:\\\\work;x\\\\.git\\\\objects"');
+    expect(quoteAlternate('a"b\nc')).toBe('"a\\"b\\012c"');
+    expect(quoteAlternate("/tmp/ünï")).toBe('"/tmp/ünï"');
+  });
+  it("F1: accepts only filesystem, HTTPS and SSH base endpoints", () => {
+    for (const ok of ["https://example.invalid/r.git", "ssh://git@example.invalid/r.git", "git+ssh://example.invalid/r", "git@example.invalid:owner/r.git", "example.invalid:r.git"]) expect(securedBaseEndpoint(ok, false)).toBe(true);
+    for (const bad of ["git://example.invalid/r.git", "http://example.invalid/r.git", "ftp://example.invalid/r.git", "relative/path"]) expect(securedBaseEndpoint(bad, false)).toBe(false);
+    expect(securedBaseEndpoint("/srv/r.git", true)).toBe(true);
+  });
 });
