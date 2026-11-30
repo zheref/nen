@@ -562,7 +562,7 @@ function runNew(context: CommandContext): number {
     ...result.postSteps.map((step, index): string => `  ${index + 1}. ${step}`),
   ]);
   if (result.exitCode !== 0) {
-    context.io.err("nen: a write was refused -- see the report above");
+    context.io.err(result.path === "refused" ? "nen: scaffold new refused this plan -- see the report above" : "nen: a write was refused -- see the report above");
   }
   return result.exitCode;
 }

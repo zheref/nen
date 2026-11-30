@@ -12061,7 +12061,13 @@ init, package install or other post-step executes automatically.
 
 `--dry-run --json` includes `path` (`template`, `native-handoff`, or `refused`),
 `postSteps` in order and `notes`. Native generator refusal reports its missing
-tool/capability or unsupported host. CI-gated native smoke fixtures explicitly
+tool/capability or unsupported host. A plan nen cannot carry out is still a
+document, never a bare usage error: `--run-native` on a manual Xcode or Compose
+seat, `--run-native` on a stack with no native seat, and a stack with no
+fresh-tree form (such as the documentation pack) each report `path: "refused"`
+at exit 2, the reason in `notes`, and two `postSteps` -- the manual step to take
+instead, then the `init` invocation. Nothing is written and no process starts.
+CI-gated native smoke fixtures explicitly
 skip with a named reason when tools are missing; set `NEN_NATIVE_SMOKE=1` on a
 prepared host to generate an ephemeral project, scaffold its declarations, and
 check schema plus `shu build --dry-run`. These tests never install prerequisites.

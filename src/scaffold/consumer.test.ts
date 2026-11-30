@@ -122,7 +122,25 @@ describe("declared native handoffs", () => {
     const seams: Seams = { ...noSpawn(), run: () => ({ code: 127, stdout: "", stderr: "", spawnFailed: true }) };
     expect(executeNative(scaffoldNew({ stack: "gradle-android", name: "Fixture", dir, platform: "linux", runNative: true }).nativeExecution!, seams).exitCode).toBe(5);
     expect(scaffoldNew({ stack: "dotnet-winui", name: "Fixture", dir, platform: "linux", runNative: true }).exitCode).toBe(3);
-    expect(() => scaffoldNew({ stack: "xcode-ios", name: "Fixture", dir, platform: "darwin", runNative: true })).toThrow(/manual/);
+    const manual = scaffoldNew({ stack: "xcode-ios", name: "Fixture", dir, platform: "darwin", runNative: true });
+    expect(manual).toMatchObject({ path: "refused", exitCode: 2, writes: [] }); expect(manual.nativeExecution).toBeUndefined();
+    expect(manual.notes.join("\n")).toMatch(/manual IDE wizard/); expect(manual.postSteps[0]).toContain("Xcode");
+  });
+  it.each([
+    ["xcode-ios", ["--run-native"], /manual IDE wizard/, /Xcode/],
+    ["compose-desktop", ["--run-native"], /manual IDE wizard/, /IntelliJ/],
+    ["prose", [], /no fresh-tree form for 'prose'/, /Create the tree yourself/],
+    ["expo", ["--run-native"], /declares none/, /without --run-native/],
+  ])("reports %s %j as a structured refused plan with its manual step and init", async (stack, extra, reason, manual) => {
+    const out: string[] = []; const err: string[] = []; const dir = join(temp(), "project");
+    const code = await runFamily(scaffoldCommand, ["scaffold", "new", "--stack", stack, "--name", "Fixture", "--dir", dir, ...extra, "--json"], null, true, { out: line => out.push(line), err: line => err.push(line) }, noSpawn());
+    expect(code).toBe(2);
+    const report = JSON.parse(out.join("\n")) as { path: string; postSteps: string[]; notes: string[]; writes: unknown[]; exitCode: number };
+    expect(report).toMatchObject({ path: "refused", writes: [], exitCode: 2 });
+    expect(report.notes.join("\n")).toMatch(reason);
+    expect(report.postSteps).toHaveLength(2); expect(report.postSteps[0]).toMatch(manual);
+    expect(report.postSteps[1]).toContain(`scaffold init --repo '${dir}' --stack '${stack}'`);
+    expect(existsSync(dir)).toBe(false);
   });
   it("exposes native path and ordered steps through the public JSON command", async () => {
     const out: string[] = []; const err: string[] = []; const dir = join(temp(), "project");
