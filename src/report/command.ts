@@ -65,10 +65,12 @@ desk      Print a valid starting desk as JSON to stdout, with optional top-level
           fields present. No repository or network reads; the global --repo is
           accepted and ignored. Save it and pass it to data --register; rows
           and spendNotes start empty to avoid inventing object identities or
-          ledger efforts. --row <object-ref> includes all seven optional
-          row-note strings for that caller-named object, and is refused at exit
-          2 when it is not an object reference. Field refusals list all errors
-          (the first 50, then a count of the rest).
+          ledger efforts. generatedAtLocal and efforts start null: null keeps
+          nen's own clock and every recorded effort; a string or a list of
+          effort names overrides them. --row <object-ref> includes all seven
+          optional row-note strings for that caller-named object, and is
+          refused at exit 2 when it is not an object reference. Field
+          refusals list all errors (the first 50, then a count of the rest).
 
 data      One document describing this branch against --base: the commits, the
           changed files (with a tier from --tiers, or null), the evidence rows

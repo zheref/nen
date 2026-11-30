@@ -5,6 +5,7 @@ import { runFamily } from "../index.js";
 import { ScriptedSeams } from "../seam/scripted.js";
 import { makeTempDir } from "../testing/tempdir.js";
 import { reportCommand } from "./command.js";
+import type { ReportPhase } from "./data.js";
 import { assembleRegister, DESK_ERRORS_SHOWN, DESK_KEYS_SHOWN, parseDesk } from "./register.js";
 
 async function capture(args: string[], repo: string | null = null): Promise<{code: number; out: string; err: string}> {
@@ -45,6 +46,37 @@ describe("report desk starter (#638)", () => {
     const rendered = await capture(["render", "--variant", "register", "--template", join(process.cwd(), "src/report/fixtures/rikugan.html"), "--data", "data.json", "--out", "page.html"], root);
     expect(rendered.code, rendered.err).toBe(0);
     expect(readFileSync(join(root, "page.html"), "utf8")).toContain(document.title);
+  });
+  it("keeps nen's clock and every recorded effort under the unmodified starter (null, not an override)", async () => {
+    const result = await capture(["desk"]);
+    expect(result.code, result.err).toBe(0);
+    const starter = JSON.parse(result.out);
+    // Present (AC-1) and null: null keeps nen's fact; only a value overrides it.
+    expect(starter).toMatchObject({ generatedAtLocal: null, efforts: null });
+    const phase: ReportPhase = { effort: "e-ledger", phase: "build", startedAt: "", endedAt: "", durationMs: 60_000, exitCode: 0, surface: null, model: null, note: null, steps: [], dial: null, countedMs: 60_000, idleWaitMs: 0 };
+    const document = assembleRegister(parseDesk(starter, "starter"), {
+      generatedAt: "2026-11-24T00:00:00Z", objects: [], phases: [phase], usage: [], target: null, verdictFile: null,
+      codes: { codeFor: () => null, slugFor: () => null, unavailable: null },
+    });
+    expect(document.generatedAtLocal).toBe("2026-11-24T00:00:00Z");
+    expect(document.spendEfforts.map((effort) => effort.name)).toEqual(["e-ledger"]);
+    const root = makeTempDir("nen-desk-starter-facts-");
+    mkdirSync(join(root, "nen"));
+    writeFileSync(join(root, "nen/workflow.json"), readFileSync(join(process.cwd(), "nen/workflow.json")));
+    writeFileSync(join(root, "data.json"), JSON.stringify({ generatedAt: "2026-11-24T00:00:00Z", ...document }));
+    const rendered = await capture(["render", "--variant", "register", "--template", join(process.cwd(), "src/report/fixtures/rikugan.html"), "--data", "data.json", "--out", "page.html"], root);
+    expect(rendered.code, rendered.err).toBe(0);
+    const page = readFileSync(join(root, "page.html"), "utf8");
+    expect(page).toContain(">2026-11-24T00:00:00Z</time>");
+    expect(page).not.toMatch(/<time[^>]*><\/time>/);
+    expect(page).toContain("<h3>e-ledger</h3>");
+    // A value still overrides, and a wrong type is still refused.
+    const chosen = parseDesk({ ...starter, generatedAtLocal: "Mon 24 Nov", efforts: ["e-other"] }, "starter");
+    expect(chosen).toMatchObject({ generatedAtLocal: "Mon 24 Nov", efforts: ["e-other"] });
+    let message = "";
+    try { parseDesk({ ...starter, generatedAtLocal: 3, efforts: 3 }, "starter"); } catch (error) { message = String(error); }
+    expect(message).toContain("'generatedAtLocal' of a number");
+    expect(message).toContain("'efforts' is not a list");
   });
   it("includes every row-note field for an explicitly named object (AC-1)", async () => {
     const result = await capture(["desk", "--row", "pr#1"]);
@@ -161,5 +193,7 @@ describe("desk refusal flood guard", () => {
     const message = refusal({ ...desk(), efforts: Array.from({ length: DESK_ERRORS_SHOWN }, () => false) });
     expect(message).toContain(`efforts[${DESK_ERRORS_SHOWN - 1}]`);
     expect(message).not.toContain("more.");
+    // The closing paragraph starts on its own line, not on the last error's.
+    expect(message).toContain(`efforts[${DESK_ERRORS_SHOWN - 1}] is not a non-empty effort name string.\nThe desk is the judgement half`);
   });
 });

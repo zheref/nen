@@ -18419,8 +18419,11 @@ nen report desk > desk.json
 Print a schema-valid judgement document as JSON (also with `--json`). No repository,
 network or filesystem reads; the global `--repo` is accepted and ignored. Optional top-level fields are present; the example
 ask includes `pr: null`, an object with `label` and `url`, and a boolean `star`.
-`rows` and `spendNotes` start as empty objects; `efforts` is an empty list, so the
-starter does not name an object or ledger effort that might not exist. Row notes,
+`rows` and `spendNotes` start as empty objects, so the starter does not name an
+object or ledger effort that might not exist. `generatedAtLocal` and `efforts` start
+as `null`: `null` (or the key left out) keeps nen's own clock and every recorded
+effort, while a string or a list of effort names overrides them, so an unmodified
+starter renders the report's timestamp and full spend block. Row notes,
 when added under an actual object reference, accept the optional string fields
 `marks`, `gate`, `gateClass`, `needs`, `session`, `lane` and `thought`.
 Use `nen report desk --row NN-IS-#638` to include all seven fields as strings

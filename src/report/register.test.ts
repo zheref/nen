@@ -989,7 +989,7 @@ it("C437-3 appends sessions after the complete register and context prefix", asy
   ]);
 });
 
- it("round-trips the unchanged desk starter through data and render (#638 AC-2)", async () => {
+it("round-trips the unchanged desk starter through data and render (#638 AC-2)", async () => {
   const starter = await capture(["report", "desk"], null, []);
   expect(starter.code, starter.err.join("\n")).toBe(0);
   const root = repo({desk: JSON.parse(starter.out.join("\n")), objects: [], workflow: true});

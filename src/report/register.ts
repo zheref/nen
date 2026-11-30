@@ -124,7 +124,7 @@ export interface Desk {
 // ── the desk file, validated at the read seam ───────────────────────────────
 
 const DESK_SHAPE =
-  '{ variant, title, scope, gate, generatedAtLocal?, footerNote?, architectureCaption?, gates: [{ gate, label, cleared?, asks: [{ kind: DECIDE|DO|MERGE, rank, title, why, pr?, options: [{ letter, label, command, consequence, star? }], objects?: [{ label, url }] }] }], rows?: { "<CODE>-<IS|PR>-#<n>"|"<owner>/<name>#<n>"|"pr#<n>"|"issue#<n>": { marks?, gate?, gateClass?, needs?, session?, lane?, thought? } }, legendRows?: [{ mark, meaning }], efforts?: [<effort>], spendNotes?: { "<effort>": "<line>" } }';
+  '{ variant, title, scope, gate, generatedAtLocal?: <string>|null, footerNote?, architectureCaption?, gates: [{ gate, label, cleared?, asks: [{ kind: DECIDE|DO|MERGE, rank, title, why, pr?, options: [{ letter, label, command, consequence, star? }], objects?: [{ label, url }] }] }], rows?: { "<CODE>-<IS|PR>-#<n>"|"<owner>/<name>#<n>"|"pr#<n>"|"issue#<n>": { marks?, gate?, gateClass?, needs?, session?, lane?, thought? } }, legendRows?: [{ mark, meaning }], efforts?: [<effort>]|null, spendNotes?: { "<effort>": "<line>" } }';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -156,7 +156,7 @@ export function parseDesk(document: unknown, display: string): Desk {
     const shown = errors.slice(0, DESK_ERRORS_SHOWN).map((error): string => plainLine(error));
     if (errors.length > DESK_ERRORS_SHOWN) shown.push(`…and ${errors.length - DESK_ERRORS_SHOWN} more.`);
     throw new VerbUsageError(
-      `'${plainLine(display)}': ${shown.join("\n")} The desk is the judgement half of the register -- ${DESK_SHAPE}. Every fact (readiness, counts, notation, tallies, spend) is nen's to fill, so a desk that cannot be read is refused whole rather than rendered with a hole in it. Start with 'nen report desk'.`,
+      `'${plainLine(display)}': ${shown.join("\n")}\nThe desk is the judgement half of the register -- ${DESK_SHAPE}. Every fact (readiness, counts, notation, tallies, spend) is nen's to fill, so a desk that cannot be read is refused whole rather than rendered with a hole in it. Start with 'nen report desk'.`,
     );
   }
   function str(record: Record<string, unknown>, key: string, where: string, required: boolean): string {
@@ -360,8 +360,9 @@ export function parseDesk(document: unknown, display: string): Desk {
   const variant = str(document, "variant", "the document", true);
   if (typeof document["variant"] === "string" && variant.trim() === "") refuseDesk("the document", "has an empty 'variant'; it names the reports.sections variant this register renders as");
   const generatedAtLocal = document["generatedAtLocal"];
-  if (generatedAtLocal !== undefined && typeof generatedAtLocal !== "string") {
-    refuseDesk("the document", `has 'generatedAtLocal' of ${kindOf(generatedAtLocal)}, not a string`);
+  // NULL KEEPS NEN'S FACT: null (or absent) renders nen's own clock; a string overrides it.
+  if (generatedAtLocal !== undefined && generatedAtLocal !== null && typeof generatedAtLocal !== "string") {
+    refuseDesk("the document", `has 'generatedAtLocal' of ${kindOf(generatedAtLocal)}, not a string or null`);
   }
   const legendRows = list(document, "legendRows", "the document", false).map((entry, index) => {
     const where = `legendRows[${index}]`;
@@ -374,9 +375,10 @@ export function parseDesk(document: unknown, display: string): Desk {
   });
   const effortsRaw = document["efforts"];
   let efforts: string[] | null = null;
-  if (effortsRaw !== undefined) {
+  // NULL KEEPS NEN'S FACT: null (or absent) shows every recorded effort; a list picks and orders them.
+  if (effortsRaw !== undefined && effortsRaw !== null) {
     if (!Array.isArray(effortsRaw)) {
-      refuseDesk("'efforts'", "is not a list of effort names");
+      refuseDesk("'efforts'", "is not a list of effort names or null");
       efforts = [];
     } else {
       for (const [index, effort] of effortsRaw.entries()) {
