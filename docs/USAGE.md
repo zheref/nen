@@ -17687,13 +17687,27 @@ nen parse <skill> --grammar <template> --line <invocation>
 |---|---|---|---|
 | `<skill>` (positional) | yes | The skill name; used only to build the corrected line. | Any name other than `futon`/`izanagi`/`izanami`; `kage-bunshin` also has a default template. |
 | `--grammar <template>` | except for `kage-bunshin` | The template, exactly as the skill documents it. | A template the engine cannot split unambiguously is a usage error (exit 2), same as an unparseable `--line`. |
-| `--line <text>` | yes | The invocation to parse. | **May be empty** when every clause of the grammar is optional -- see below. |
+| `--line <text>` | yes | The invocation to parse. | **May be empty** only when every clause of the grammar, its introducing literal included, is bracketed (`[at <gate>]`, not `at [<gate>]`) -- see below. |
 
-**An unbracketed leading literal is required.** `backlog [<repo>]` accepts
-`backlog` or `backlog zheref/nen`, but refuses an empty or whitespace-only `--line`
-at exit 2 with a corrected line. Only the value is bracketed. To make the entire
-clause optional, write `[backlog <repo>]`; that grammar still accepts an empty line.
-Required value slots continue to refuse when their values are missing.
+**An unbracketed leading literal is required on an empty line.** `backlog [<repo>]`
+accepts `backlog` or `backlog zheref/nen`, but refuses an empty or whitespace-only
+`--line` at exit 2 with a corrected line. Only the value is bracketed. To make the
+entire clause optional, write `[backlog <repo>]`; that grammar still accepts an
+empty line. Required value slots continue to refuse when their values are missing.
+
+**A line that supplies a later clause may omit an unbracketed leading one** when
+no slot in the grammar is required: `on [<lane>] against [<base>]` parses
+`against origin/main` with `lane: (clause absent)` at exit 0. Text left over that
+is not the leading clause still refuses.
+
+**A bracketed introducer with no value refuses.** Against
+`<source> [to <target>] [--dry-run]`, `FI-PR-#42 to` and `FI-PR-#42 to --dry-run`
+exit 2 naming `<target>`, and the corrected line drops the dangling `to`
+(`hiraishin FI-PR-#42`, `hiraishin FI-PR-#42 --dry-run`). This applies to word
+introducers inside the brackets (`[to <target>]`, `[--cap <cap>]`, `[onto <x>]`).
+An introducer outside the brackets is complete alone -- a bare `at` against
+`at [<gate>]` parses with the clause absent -- and a symbol introducer keeps its
+accepted empty segment (`hatsu@` against `<repo>[@<gate>]`).
 
 **Word literals match whole whitespace-delimited tokens.** A literal `backlog`
 does not match `backlog-loop`, `backlog_repo`, `backlog/repo` or `backlogé`.
@@ -17721,7 +17735,7 @@ env: prod
 ```
 (run for real)
 
-**Example — a fully optional clause** (the CLI fixtures cover both forms)
+**Example — an optional clause, bracketed and not** (the CLI fixtures cover both forms)
 
 ```bash
 nen parse jutaisho --grammar "[at <gate:G2|G4>]" --line ""
@@ -17730,7 +17744,7 @@ nen parse jutaisho --grammar "[at <gate:G2|G4>]" --line ""
 gate: (clause absent)
 ```
 ```bash
-nen parse jutaisho --grammar "[at <gate:G2|G4>]" --line "at"
+nen parse jutaisho --grammar "at [<gate:G2|G4>]" --line "at"
 ```
 ```text
 gate: (clause absent)

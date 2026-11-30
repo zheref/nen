@@ -332,6 +332,35 @@ describe("parseInvocation -- single-slot templates with a bracketed clause (zher
       expect(result.ok).toBe(false);
       expect(result.problems[0]).toMatch(/omit that clause entirely/);
     });
+
+    it("the introducer alone refuses, naming the slot, and the corrected line drops it (amended #366)", () => {
+      const result = parseInvocation("tensho", grammar, "onto");
+      expect(result.ok).toBe(false);
+      expect(result.problems).toEqual([expect.stringContaining("<target-branch> is introduced by 'onto'")]);
+      expect(result.corrected).toBe("tensho");
+      expect(parseInvocation("tensho", grammar, "").ok).toBe(true);
+    });
+  });
+
+  describe("an unbracketed leading clause beside later optional clauses (#170, #366)", () => {
+    const grammar = parseTemplate("on [<lane>] against [<base>]");
+
+    it("may be omitted when a later clause supplies the line", () => {
+      const result = parseInvocation("hatsu", grammar, "against origin/main");
+      expect(result.ok).toBe(true);
+      expect(result.slots).toEqual([{ name: "base", value: "origin/main", suffix: false }]);
+      expect(result.echo).toEqual(["lane: (clause absent)", "base: origin/main"]);
+    });
+
+    it("still refuses an empty line, offering the leading literal", () => {
+      const result = parseInvocation("hatsu", grammar, " ");
+      expect(result.ok).toBe(false);
+      expect(result.problems[0]).toMatch(/must open with the literal 'on'/);
+    });
+
+    it("refuses leftover text that is not the leading clause", () => {
+      expect(parseInvocation("hatsu", grammar, "main against origin/main").ok).toBe(false);
+    });
   });
 
   it("the fix does not regress the two-slot template the issue shows working", () => {

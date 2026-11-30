@@ -83,10 +83,11 @@ export interface Slot {
   readonly separatorKind: "word" | "symbol" | null;
   /**
    * True when the separator itself sits inside `[ ... ]` (`[@<gate>]`), so a
-   * line may omit separator and slot together. False for a separator written
-   * OUTSIDE the brackets (`onto [<target-branch>]`): a leading literal
-   * remains required even when its following value is optional. Later
-   * optional slots retain their existing clause-omission behavior.
+   * line may omit separator and slot together -- but a WORD separator present
+   * with no value after it refuses (amended #366). False for a separator
+   * written OUTSIDE the brackets (`onto [<target-branch>]`): the leading
+   * literal refuses an empty line, and may be omitted only when nothing in the
+   * grammar is required and a later clause supplies the line (#170, #366).
    */
   readonly separatorOptional: boolean;
   readonly optional: boolean;
@@ -138,6 +139,8 @@ export class GrammarError extends Error {
 //                       or literal words alone (`[then sweep]`). An empty
 //                       invocation requires the leading literal itself to
 //                       be bracketed; optional values do not make it optional.
+//                       A bracketed word introducer present with no value
+//                       (`[to <target>]` + 'x to') refuses.
 //   [+]                 an optional literal suffix on the slot just declared,
 //                       recognised by its bracket group holding NOTHING ELSE
 //   <slot>{+}           a LIST slot (zheref/nen#410): one or more values joined
@@ -613,14 +616,34 @@ function sameSlotValue(actual: SlotValue, expected: SlotValue): boolean {
     actual.alternative === expected.alternative && items;
 }
 
+/**
+ * A bracketed word introducer present with nothing after it (`[to <target>]`
+ * + 'src to'): the caller started the clause and left it empty, so it refuses
+ * rather than reading as absent (amended #366). An introducer written OUTSIDE
+ * the brackets (`at [<gate>]`) is complete on its own, and symbol introducers
+ * (`<repo>[@<gate>]` + 'hatsu@') keep their accepted empty segment.
+ */
+function danglingIntroducer(slot: Slot, value: string): boolean {
+  return slot.separatorOptional && slot.separatorKind === "word" && value.trim() === "";
+}
+
+function danglingProblem(slot: Slot): string {
+  return `<${slot.name}> is introduced by '${slot.separator ?? ""}' but the line gives it no value. Supply <${slot.name}> after '${slot.separator ?? ""}', or drop '${slot.separator ?? ""}' to omit the clause.`;
+}
+
 /** Parse only: no correction generation beyond legacy placeholders, no recovery. */
 function parseInvocationOnce(skill: string, grammar: Grammar, line: string): InvocationParse {
   const found = new Map<string, SlotValue>();
   const missing: string[] = [];
   const problems: string[] = [];
   const clausePresent: boolean[] = grammar.clauses.map((): boolean => false);
-  // Brackets apply only to what they enclose: `at [<gate>]` requires `at`,
-  // while `[at <gate>]` may be omitted altogether (NN#366).
+  // Brackets apply only to what they enclose: `at [<gate>]` requires `at` on
+  // an EMPTY line, while `[at <gate>]` may be omitted altogether (NN#366). A
+  // line that supplies a later clause may still omit an unbracketed leading
+  // clause when nothing in the grammar is required (zheref/nen#170):
+  // `on [<lane>] against [<base>]` + 'against main' parses with <lane> absent.
+  const nothingRequired = grammar.slots.every((slot): boolean => slot.optional);
+  const lineEmpty = line.trim() === "";
 
   // RIGHT TO LEFT (see the header). Each separator -- and each literal-only
   // clause, which is resolved exactly like a separator that captures nothing --
@@ -673,6 +696,10 @@ function parseInvocationOnce(skill: string, grammar: Grammar, line: string): Inv
       continue;
     }
     remaining = split.head;
+    if (danglingIntroducer(slot, split.tail)) {
+      problems.push(danglingProblem(slot));
+      continue;
+    }
     found.set(slot.name, { name: slot.name, value: split.tail.trim(), suffix: false });
   }
 
@@ -687,8 +714,16 @@ function parseInvocationOnce(skill: string, grammar: Grammar, line: string): Inv
       const stripped = stripLeading(text, first.separator, first.separatorKind, first.firstAnchored === true);
       if (stripped !== null) {
         text = stripped.trim();
-      } else if (first.separatorOptional && first.optional) {
-        // Only a bracketed separator makes the whole clause omissible.
+        if (danglingIntroducer(first, text)) {
+          problems.push(danglingProblem(first));
+          text = null;
+        }
+      } else if (first.optional && (first.separatorOptional || (nothingRequired && !lineEmpty && text === ""))) {
+        // The whole clause is omissible: the template bracketed the separator
+        // too (`[onto <slot>]`), or the separator sits outside the brackets
+        // (`on [<lane>]`), nothing is required, and the later clauses consumed
+        // a non-empty line. An empty line against an unbracketed leading
+        // literal falls through to the refusal below (NN#366 AC-2).
         // Text that is neither the clause nor nothing belongs to no slot.
         if (text !== "") {
           problems.push(

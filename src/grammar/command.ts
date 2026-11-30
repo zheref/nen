@@ -93,7 +93,13 @@ parse, and refuse an unparseable line with the corrected line ready to paste.
                      clause, including its introducing literal, is optional:
                      '[at <gate>]' accepts an empty line, but the leading 'at' in
                      'at [<gate>]' is required (only its value is optional). Missing required
-                     literals refuse at exit 2 with a corrected line. Word literals
+                     literals refuse at exit 2 with a corrected line. A line that
+                     supplies a later clause may omit an unbracketed leading one
+                     when nothing is required: 'on [<lane>] against [<base>]'
+                     parses 'against main' with <lane> absent. A bracketed word
+                     introducer with no value refuses, naming the slot:
+                     '<src> [to <target>]' + 'x to' is corrected to 'x'; a bare
+                     'at' against 'at [<gate>]' still parses. Word literals
                      match whole whitespace-delimited tokens: 'backlog-loop' does
                      not supply the literal 'backlog'. Symbol separators retain
                      their declared adjacency rules.
