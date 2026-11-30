@@ -227,6 +227,24 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", REAL_GIT_SUI
     mustGit(work, ["merge", "--abort"]);
   });
 
+  it("a CONFLICTED catch-up merge resumed under a different alias: exact message, no '# Conflicts:' lines, exactly one trailer (Nobunaga r2 on #617)", async () => {
+    const work = branchWith("resumed-attributed-merge", { "README.md": "resumed side\n" });
+    advanceMain({ "README.md": "main for resume\n" }, "docs: main for resume");
+    mustGit(work, [...PINNED, "push", "--quiet", "-u", "origin", "resumed-attributed-merge"]);
+    const stopped = await wc(["catch-up", "--repo", work, "--base", "main"]); // started as Hatsu-Agent: tester
+    expect(stopped.code).toBe(1);
+    expect(stopped.doc["strategy"]).toBe("merge");
+    writeFileSync(join(work, "README.md"), "resolved\n");
+    mustGit(work, ["add", "README.md"]);
+    const out: string[] = [], err: string[] = [];
+    const io: Io = { out: (line): void => void out.push(line), err: (line): void => void err.push(line) };
+    const code = await runFamily(wcCommand, ["wc", "catch-up", "--repo", work, "--base", "main", "--trailer", "Hatsu-Agent: closer"], null, true, io, defaultSeams());
+    expect(code, err.join("\n")).toBe(0);
+    expect(JSON.parse(out.join("\n"))).toMatchObject({ strategy: "merge", resumed: true });
+    expect(mustGit(work, ["log", "-1", "--format=%B"])).toBe("Merge origin/main\n\nHatsu-Agent: closer");
+    expect(mustGit(work, ["log", "-1", "--format=%(trailers:key=Hatsu-Agent,valueonly)"]).trim()).toBe("closer");
+  });
+
   it("NN#445/AC-2 clean catch-up merge passes attribution without an amend", async () => {
     const work = branchWith("clean-attributed-merge", { "own-attributed.txt": "branch\n", "nen/workflow.json": JSON.stringify({ commits: { allowedAttributionTrailers: ["Hatsu-Agent"] } }) });
     advanceMain({ "other-attributed.txt": "main\n" }, "chore: attributed merge base");

@@ -919,7 +919,7 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
       AHEAD(2),
       { match: UNMERGED, result: { stdout: "" } },
       { match: CHECK, result: { code: 0 } },
-      { match: "git commit --no-edit --trailer Hatsu-Agent: tester", result: { code: 0 } },
+      { match: "git -c trailer.ifexists=replace commit --cleanup=strip --no-edit --trailer Hatsu-Agent: tester", result: { code: 0 } },
     ]);
     expect(result.code).toBe(0);
     expect(result.doc).toMatchObject({ strategy: "merge", resumed: true, after: "after000" });
