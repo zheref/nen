@@ -155,7 +155,14 @@ function messageFile(content: string): string {
   return path;
 }
 
-describe.skipIf(!HAVE_GIT)("nen wc squash, against the real git", () => {
+// Windows CI: on the shared self-hosted Windows pool these real-git cases
+// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
+// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
+// wc worktree; other platforms inherit the runner timeout, as before, and
+// explicit per-test limits still win.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+
+describe.skipIf(!HAVE_GIT)("nen wc squash, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
   it("refuses a missing agent trailer before changing branch, index or worktree, then accepts it", async () => {
     const work = freshBranch("agent-trailer", ["feat: first", "feat: second"]);
     mkdirSync(join(work, "nen"));
