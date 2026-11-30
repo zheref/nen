@@ -1,1 +1,2 @@
 - Verify report readiness through the real in-process gate when no readiness check exists, and prove a check verdict never opens the computed authority (#220).
+- Prove the rest of #220's acceptance end to end: `pr threads resolve --dry-run` prints the mutation and sends nothing, `schema check` reports the `reports.sections` and `review.scopes` rows and refuses a repeated block at exit 1 by pointer, and `report render --variant --graph --dry-run` lists `sections.desk`, `graphJson` and `graphMermaid` (#220).
