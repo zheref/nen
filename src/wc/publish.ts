@@ -48,12 +48,22 @@
 // there for a push to rewrite) -- never against the upstream's branch, which
 // this push does not move.
 //
-// AN UPSTREAM BEING REPLACED MAY ALREADY BE GONE (Nobunaga F2). A stacked
-// branch whose base was merged and deleted still names it; its fetch answers
-// "couldn't find remote ref". That fetch only feeds `ahead`, so on this route
-// -- and only this one -- the answer is `ahead: null` and a sentence saying
-// the upstream is gone, never an exit 1 that blocks the one route the refusal
-// above names. Any other fetch failure is still exit 1.
+// AN UPSTREAM MAY ALREADY BE GONE (Nobunaga F2). A stacked branch whose base
+// was merged and deleted still names it; its fetch answers "couldn't find
+// remote ref". That fetch only feeds `ahead`, so when `--set-upstream`
+// replaces the upstream the answer is `ahead: null` and a sentence saying the
+// upstream is gone, never an exit 1 that blocks the one route the refusal
+// above names. The same holds for a SAME-NAME upstream whose branch was
+// deleted on the remote, pruned or not (Nobunaga N1 on zheref/nen#620): the
+// tracking is kept and the push recreates the branch where it points. Any
+// other fetch failure is still exit 1.
+//
+// A FIRST PUBLISH NEVER OVERRIDES A REMOTE THE BRANCH IS CONFIGURED FOR
+// (Feitan F1 on zheref/nen#620). With no upstream and no `--remote`, a
+// `branch.<b>.pushRemote` or `branch.<b>.remote` naming another remote than
+// `origin` is refused at exit 2: pushing to `origin` would ignore it, and the
+// first push's `-u` would rewrite `branch.<b>.remote`. `--remote <name>` says
+// which one the caller means.
 //
 // THE TRUNK IS NEVER A DESTINATION (zheref/nen#234), and that promise is
 // older than #271 and survives it unchanged. On 2026-09-21 a branch tracking
@@ -107,6 +117,7 @@
 
 import { GIT, outputLines, type Seams } from "../seam/exec.js";
 import { SquashStateError } from "./squash.js";
+import { scrubbedGitEnv } from "./worktree.js";
 
 export const PUBLISH_CONTRACT = "nen.wc.publish/v0.1";
 /** The remote a branch with no upstream goes to when the caller names none; catch-up's base always lives here. */
@@ -166,8 +177,15 @@ interface GitCall {
   readonly error: string;
 }
 
+/**
+ * Every git call here runs with the redirecting variables scrubbed (Feitan F4
+ * on zheref/nen#620): an inherited GIT_DIR, GIT_WORK_TREE or GIT_CONFIG_*
+ * would otherwise point the fetch, the tracking read and the push -- whose
+ * first run now writes tracking with `-u` -- at a repository other than
+ * `--repo`. The same environment ./worktree.ts gives its own git calls.
+ */
 function runGit(seams: Seams, cwd: string, args: readonly string[]): GitCall {
-  const result = seams.run(GIT, [...args], { cwd });
+  const result = seams.run(GIT, [...args], { cwd, env: scrubbedGitEnv(process.env) });
   return {
     code: result.code,
     stdout: result.stdout,
@@ -297,12 +315,27 @@ export function endOfOptionsRefusal(seams: Seams, cwd: string, fetchArgs: readon
 /**
  * True when a failed fetch said the remote has no such ref -- git's own
  * "couldn't find remote ref" -- and nothing else. Only an upstream this call
- * is REPLACING may be read that way (Nobunaga F2): its fetch feeds `ahead`
- * and nothing more. Every other failure, and this one on any other route,
- * stays the exit-1 git failure it is.
+ * is REPLACING (Nobunaga F2), or a same-name upstream whose remote branch was
+ * deleted (Nobunaga N1 on zheref/nen#620), may be read that way: the fetch
+ * feeds `ahead` and the fast-forward, and a ref that is not there has neither.
+ * Every other failure stays the exit-1 git failure it is.
  */
 export function isMissingRemoteRef(fetch: GitCall): boolean {
   return !fetch.spawnFailed && /couldn't find remote ref/i.test(fetch.error);
+}
+
+/**
+ * The remote a branch with no upstream is configured to push to, if any:
+ * `branch.<b>.pushRemote` first, as git reads it, then `branch.<b>.remote`.
+ * Unset is null; an unreadable configuration fails closed.
+ */
+export function configuredRemote(seams: Seams, cwd: string, branch: string): { readonly key: string; readonly remote: string } | null {
+  for (const key of [`branch.${branch}.pushRemote`, `branch.${branch}.remote`]) {
+    const read = runGit(seams, cwd, ["config", "--get", key]);
+    if (read.code === 0 && read.stdout.trim() !== "") return { key, remote: read.stdout.trim() };
+    if (read.code !== 1 && read.code !== 0) throw new SquashStateError(`could not read branch configuration ('git config --get ${key}' failed: ${read.error}).`);
+  }
+  return null;
 }
 
 /** The `<remote>/<branch>` an upstream names, split at the first '/', the way ../pr/open.ts splits it. */
@@ -437,7 +470,12 @@ export function publish(seams: Seams, cwd: string, options: PublishOptions): Pub
     if (fetch.code !== 0) {
       const tooOld = endOfOptionsRefusal(seams, cwd, fetchArgs, fetch);
       if (tooOld !== null) return { kind: "refused", reason: tooOld };
-      if (replacing && isMissingRemoteRef(fetch)) upstreamGone = true;
+      // GONE FROM ITS REMOTE IS AN ANSWER on two routes, never on a third:
+      // an upstream this call REPLACES (F2), and a SAME-NAME upstream whose
+      // branch was deleted on the remote (Nobunaga N1 on zheref/nen#620) --
+      // there the push recreates the branch where the kept tracking already
+      // points. A foreign upstream kept by a bare publish was refused above.
+      if ((replacing || !foreignUpstream) && isMissingRemoteRef(fetch)) upstreamGone = true;
       else throw new SquashStateError(`could not fetch the upstream '${upstreamBefore}' ('git ${fetchArgs.join(" ")}' failed: ${fetch.error}).`);
     }
     // THE FAST-FORWARD IS JUDGED AGAINST THE REF THE PUSH MOVES. That is the
@@ -446,7 +484,8 @@ export function publish(seams: Seams, cwd: string, options: PublishOptions): Pub
     // compared when the remote has it, and when the remote does not (asked
     // with `ls-remote --exit-code`, exit 2 = no such ref) there is nothing a
     // push could rewrite, so no force is possible.
-    let moved: string | null = replacing ? null : upstreamBefore;
+    // An upstream gone from its remote has nothing there a push could rewrite.
+    let moved: string | null = replacing || upstreamGone ? null : upstreamBefore;
     if (replacing) {
       const probe = runGit(seams, cwd, ["ls-remote", "--exit-code", remote, `refs/heads/${branch}`]);
       if (probe.code === 0) {
@@ -475,7 +514,15 @@ export function publish(seams: Seams, cwd: string, options: PublishOptions): Pub
   } else {
     // RULE 1: no upstream -- --remote when given, else origin.
     remote = asked ?? REMOTE;
-    if (asked !== null) {
+    if (asked === null) {
+      const preference = configuredRemote(seams, cwd, branch);
+      if (preference !== null && preference.remote !== REMOTE) {
+        return {
+          kind: "refused",
+          reason: `'${branch}' has no upstream yet, but ${preference.key} names the remote '${preference.remote}'. A first publish without --remote goes to '${REMOTE}', and its -u would rewrite branch.${branch}.remote. Pass --remote ${preference.remote} to publish it there and track it, or --remote ${REMOTE} to publish it to '${REMOTE}' and track that instead. Nothing was fetched or pushed.`,
+        };
+      }
+    } else {
       const unknown = unknownRemote(asked);
       if (unknown !== null) return { kind: "refused", reason: unknown };
     }

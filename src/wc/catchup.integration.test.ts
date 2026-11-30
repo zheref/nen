@@ -735,6 +735,63 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", REAL_GIT_SUIT
     expect(mustGit(work, ["rev-parse", "--abbrev-ref", "remote-preference@{upstream}"])).toBe("origin/remote-preference");
   });
 
+  it.each([true, false])("a same-name upstream deleted on the remote is pushed back there with its tracking kept (pruned=%s; Nobunaga N1)", async (pruned) => {
+    const name = `gone-own-${String(pruned)}`;
+    const work = branchWith(name, { "own.txt": "own\n" });
+    mustGit(work, [...PINNED, "push", "--quiet", "-u", "origin", name]);
+    mustGit(seed, [...PINNED, "push", "--quiet", "origin", "--delete", name]);
+    if (pruned) mustGit(work, [...PINNED, "fetch", "--quiet", "--prune", "origin"]);
+    const bare = await wc(["publish", "--repo", work]);
+    expect(bare.code).toBe(0);
+    expect(bare.doc).toMatchObject({ remote: "origin", upstreamBefore: `origin/${name}`, ahead: null, needsForce: false, pushed: true, retargetedUpstream: false });
+    expect(mustGit(work, ["ls-remote", "origin", `refs/heads/${name}`]).split(/\s+/)[0]).toBe(mustGit(work, ["rev-parse", "HEAD"]));
+    expect(mustGit(work, ["rev-parse", "--abbrev-ref", `${name}@{upstream}`])).toBe(`origin/${name}`);
+    // --set-upstream on the same route publishes too, retargeting nothing.
+    mustGit(seed, [...PINNED, "push", "--quiet", "origin", "--delete", name]);
+    if (pruned) mustGit(work, [...PINNED, "fetch", "--quiet", "--prune", "origin"]);
+    const explicit = await wc(["publish", "--repo", work, "--set-upstream"]);
+    expect(explicit.code).toBe(0);
+    expect(explicit.doc).toMatchObject({ upstreamBefore: `origin/${name}`, ahead: null, pushed: true, retargetedUpstream: false });
+    expect(mustGit(work, ["ls-remote", "origin", `refs/heads/${name}`]).split(/\s+/)[0]).toBe(mustGit(work, ["rev-parse", "HEAD"]));
+  });
+
+  it("a first publish refuses a branch configured for another remote, rewrites nothing, and --remote says which (Feitan F1)", async () => {
+    const work = branchWith("prefers-fork", { "fork-pref.txt": "one\n" });
+    const fork = join(root, "prefers-fork.git");
+    mustGit(root, [...PINNED, "init", "--quiet", "--bare", "--initial-branch=main", fork]);
+    mustGit(work, ["remote", "add", "fork", fork]);
+    mustGit(work, ["config", "branch.prefers-fork.remote", "fork"]);
+    const bare = await wc(["publish", "--repo", work], false);
+    expect(bare.code).toBe(2);
+    expect(bare.err.join("\n")).toMatch(/branch\.prefers-fork\.remote names the remote 'fork'.*--remote fork/);
+    expect(mustGit(work, ["config", "branch.prefers-fork.remote"])).toBe("fork");
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/prefers-fork"])).toBe("");
+    expect(mustGit(work, ["ls-remote", "fork", "refs/heads/prefers-fork"])).toBe("");
+    const named = await wc(["publish", "--repo", work, "--remote", "fork"]);
+    expect(named.code).toBe(0);
+    expect(named.doc).toMatchObject({ remote: "fork", upstreamBefore: null, pushed: true });
+    expect(mustGit(work, ["rev-parse", "--abbrev-ref", "prefers-fork@{upstream}"])).toBe("fork/prefers-fork");
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/prefers-fork"])).toBe("");
+  });
+
+  it("an inherited GIT_DIR naming another repository does not redirect the publish (Feitan F4)", async () => {
+    const work = branchWith("ambient-dir", { "ambient.txt": "one\n" });
+    const decoy = branchWith("decoy-branch", { "decoy.txt": "decoy\n" });
+    const saved = process.env["GIT_DIR"];
+    process.env["GIT_DIR"] = join(decoy, ".git");
+    try {
+      const result = await wc(["publish", "--repo", work]);
+      expect(result.code).toBe(0);
+      expect(result.doc).toMatchObject({ branch: "ambient-dir", pushed: true });
+    } finally {
+      if (saved === undefined) delete process.env["GIT_DIR"];
+      else process.env["GIT_DIR"] = saved;
+    }
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/ambient-dir"]).split(/\s+/)[0]).toBe(mustGit(work, ["rev-parse", "HEAD"]));
+    expect(mustGit(work, ["ls-remote", "origin", "refs/heads/decoy-branch"])).toBe("");
+    expect(git(decoy, ["config", "--get", "branch.decoy-branch.merge"]).code).toBe(1);
+  });
+
   it("refuses configured tracking whose fetch mapping no longer covers the branch", async () => {
     const work = branchWith("narrowed", { "narrowed.txt": "one\n" });
     mustGit(work, [...PINNED, "push", "--quiet", "-u", "origin", "narrowed"]);

@@ -385,8 +385,12 @@ the upstream and the route; with --set-upstream the push goes to
 has it, and -u replaces the upstream (retargetedUpstream: true).
 
 When no upstream is configured, the first push sets tracking automatically.
-A configured upstream still counts after its remote-tracking ref is pruned;
-replacing it requires explicit --set-upstream.
+Without --remote, a branch.<b>.pushRemote or branch.<b>.remote naming another
+remote than origin is refused at exit 2: pass --remote <name> to choose.
+A configured upstream still counts after its remote-tracking ref is pruned.
+A same-name upstream whose branch the remote no longer has is pushed back
+there with its tracking kept (ahead: null); an upstream of another name is
+replaced only by explicit --set-upstream.
 
 The remote, in this order: no upstream -- --remote, else origin; a
 same-name upstream kept -- the upstream's remote; --set-upstream replacing

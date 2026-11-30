@@ -1015,6 +1015,8 @@ const PUSH_WORK_U = "git push -u origin -- refs/heads/feature/work:refs/heads/fe
 const NO_TRACKING = [
   { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "" } },
   { match: "git config --get branch.feature/work.merge", result: { code: 1 } },
+  { match: "git config --get branch.feature/work.pushRemote", result: { code: 1 } },
+  { match: "git config --get branch.feature/work.remote", result: { code: 1 } },
 ];
 const TRACKING = { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "origin/feature/work\n" } };
 const FETCH_WORK = { match: "git fetch --end-of-options origin refs/heads/feature/work:refs/remotes/origin/feature/work", result: { code: 0 } };
@@ -1591,10 +1593,19 @@ describe("nen wc publish / catch-up -- a git without --end-of-options is refused
   });
 
   it("any other fetch failure is still reported as the fetch failure it is, at exit 1", async () => {
-    const result = await capture(["wc", "publish"], [ON_WORK, WORK_OK, TRACKING, WORK_OK, { match: FETCH_WORK.match, result: { code: 128, stderr: "fatal: couldn't find remote ref refs/heads/feature/work" } }]);
+    const result = await capture(["wc", "publish"], [ON_WORK, WORK_OK, TRACKING, WORK_OK, { match: FETCH_WORK.match, result: { code: 128, stderr: "fatal: unable to access 'https://example.invalid/repo.git/': Could not resolve host: example.invalid" } }]);
     expect(result.code).toBe(1);
-    expect(result.err.join("\n")).toMatch(/could not fetch the upstream 'origin\/feature\/work'.*couldn't find remote ref/);
+    expect(result.err.join("\n")).toMatch(/could not fetch the upstream 'origin\/feature\/work'.*Could not resolve host/);
     expect(gitCalls(result.seams)).not.toContain("git --version");
+    expect(gitCalls(result.seams).some((call) => call.startsWith("git push"))).toBe(false);
+  });
+
+  it("a same-name upstream whose branch is gone from the remote is pushed back there, tracking kept, nothing counted (Nobunaga N1)", async () => {
+    const result = await captureJson(["wc", "publish"], [ON_WORK, WORK_OK, TRACKING, WORK_OK, { match: FETCH_WORK.match, result: { code: 128, stderr: "fatal: couldn't find remote ref refs/heads/feature/work" } }, { match: PUSH_WORK, result: { code: 0 } }]);
+    expect(result.code).toBe(0);
+    expect(result.doc).toMatchObject({ remote: "origin", upstreamBefore: "origin/feature/work", ahead: null, needsForce: false, pushed: true, retargetedUpstream: false });
+    expect(gitCalls(result.seams)).toContain(PUSH_WORK);
+    expect(gitCalls(result.seams).some((call) => call.startsWith("git merge-base"))).toBe(false);
   });
 });
 
