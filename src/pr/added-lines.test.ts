@@ -8,15 +8,19 @@ import { runFamily } from "../index.js";
 const target = { owner: "o", repo: "n", slug: "o/n" }; const path = "handbooks/ports/a--b.md";
 const A = "a".repeat(40), M = "b".repeat(40), H = "c".repeat(40), D = "d".repeat(40);
 const BASE = "| PT-1 | one |\n| PT-2 | two |\n| PT-3 | three |\n";
-function fixture(options: { collision?: boolean; advanced?: boolean; fail?: boolean; truncated?: boolean; oversized?: boolean; malformed?: boolean; moved?: boolean; base?: string; head?: string; noPulls?: boolean } = {}): { seams: Seams; calls: string[] } {
+function fixture(options: { collision?: boolean; advanced?: boolean; fail?: boolean; truncated?: boolean; oversized?: boolean; malformed?: boolean; moved?: boolean; movedBase?: boolean; closed?: boolean; nul?: boolean; base?: string; head?: string; noPulls?: boolean } = {}): { seams: Seams; calls: string[] } {
   const calls: string[] = []; const records: Record<string, unknown> = {};
-  const contents = { [A]: options.base ?? (options.advanced ? BASE.replace("one", "upstream edit") : BASE), [M]: BASE, [H]: options.head ?? BASE + "| PT-4 | added |\n", [D]: options.collision ? BASE + "| PT-4 | competing |\n" : BASE };
+  const contents = { [A]: options.base ?? (options.advanced ? BASE.replace("one", "upstream edit") : BASE), [M]: BASE, [H]: options.head ?? BASE + (options.nul ? "| PT-4 | a\0b |\n" : "| PT-4 | added |\n"), [D]: options.collision ? BASE + "| PT-4 | competing |\n" : BASE };
   const pulls = [H, D].map((sha, index) => ({ number: index + 1, state: "open", head: { ref: `effort-${index + 1}`, sha }, base: { sha: A } }));
   records["repos/o/n"] = { default_branch: "main" }; records["repos/o/n/commits/main"] = { sha: A };
   records["repos/o/n/pulls?state=open&per_page=100&page=1"] = options.noPulls ? [] : pulls;
   for (const pull of pulls) {
     records[`repos/o/n/compare/${A}...${pull.head.sha}`] = { merge_base_commit: { sha: M } };
-    records[`repos/o/n/pulls/${pull.number}`] = options.moved && pull.number === 1 ? { ...pull, head: { ...pull.head, sha: D } } : pull;
+    let reread: Record<string, unknown> = pull;
+    if (pull.number === 1 && options.moved) reread = { ...pull, head: { ...pull.head, sha: D } };
+    if (pull.number === 1 && options.movedBase) reread = { ...pull, base: { sha: D } };
+    if (pull.number === 1 && options.closed) reread = { ...pull, state: "closed" };
+    records[`repos/o/n/pulls/${pull.number}`] = reread;
   }
   let treeNumber = 1;
   for (const [sha, text] of Object.entries(contents)) {
@@ -64,6 +68,15 @@ describe("complete open-PR added lines and next stable id (#456)", () => {
     expect(editedAndAdded.nextId).toBe(5);
     expect(editedAndAdded.ids.map((row) => `${row.id}@${row.source.split(" ")[0]}`)).toEqual(["1@base", "2@base", "3@base", "4@PR"]);
   });
+  // A second row reusing an id the merge base already holds is not an edit:
+  // the head carries that id more often than the merge base, so it collides.
+  it("reports a PR that adds a duplicate row for a merge-base id as a collision", () => {
+    const duplicate = nextId(fixture({ head: BASE + "| PT-3 | duplicate new row |\n" }).seams, target, path, "PT", null);
+    expect(duplicate.complete).toBe(false);
+    expect(duplicate.nextId).toBe(null);
+    expect(duplicate.collisions).toEqual([3]);
+    expect(duplicate.ids.filter((row) => row.id === 3).map((row) => row.source)).toEqual([`base ${A}`, `PR #1 (effort-1@${H})`]);
+  });
   it("refuses an id beyond the safe integer range by name at exit 1, never throwing", async () => {
     const huge = nextId(fixture({ head: BASE + "| PT-99999999999999999999 | huge |\n" }).seams, target, path, "PT", null);
     expect(huge.complete).toBe(false);
@@ -80,7 +93,9 @@ describe("complete open-PR added lines and next stable id (#456)", () => {
     expect(out.join("\n")).toContain("unsafe-id: PT-99999999999999999999");
   });
   it("names failed PR reads, truncated trees and budget failures, never allocating from partial reads", () => {
-    for (const options of [{ fail: true }, { truncated: true }, { oversized: true }, { malformed: true }, { moved: true }]) {
+    // movedBase and closed each pin one limb of the reread guard; nul pins the
+    // NUL-byte refusal (valid UTF-8, so only that check catches it).
+    for (const options of [{ fail: true }, { truncated: true }, { oversized: true }, { malformed: true }, { moved: true }, { movedBase: true }, { closed: true }, { nul: true }]) {
       const report = nextId(fixture(options).seams, target, path, "PT", null);
       expect(report.complete).toBe(false); expect(report.nextId).toBe(null); expect(report.errors.join(" ")).toContain("PR #1");
     }

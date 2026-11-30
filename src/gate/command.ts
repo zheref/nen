@@ -7,10 +7,9 @@ import {
   type Command,
   type CommandContext,
 } from "../cli/command.js";
-import { changedFiles, changedFilesUsage, CHANGED_FILE_FLAGS, splitList } from "../cli/inputs.js";
+import { changedFiles, changedFilesUsage, CHANGED_FILE_FLAGS, resolveAgainstRepo, splitList } from "../cli/inputs.js";
 import { resolveRepoRoot } from "../repo/root.js";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
-import { resolveAgainstRepo } from "../cli/inputs.js";
 import { plainLine } from "../cli/plain.js";
 import { derive } from "./derive.js";
 

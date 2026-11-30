@@ -3290,9 +3290,11 @@ nen pr next-id --target owner/repo --path handbooks/ports/from--to.md \
 Resolves `--base <ref>` (default: repository default branch) to one immutable
 commit, reads `^\| <PREFIX>-([0-9]+)` IDs there and in every open PR's added
 lines, and reports every number/source. The prefix is uppercase letters and
-digits, starting with a letter. A PR counts only the IDs it introduces: a row
-it edits already carries an ID its own merge base holds, so an edited row is
-neither a new ID nor a collision. Every open PR is read, whoever opened it.
+digits, starting with a letter. A PR counts only the rows it introduces: for
+each ID, the added rows beyond how many its own merge base already carries.
+Editing a row keeps that count, so an edited row is neither a new ID nor a
+collision; adding a second row with an ID the merge base already holds raises
+it and is reported as a collision. Every open PR is read, whoever opened it.
 A clean read yields maximum+1; any collision
 names all observed sources and refuses allocation (`nextId:null`). Missing
 base file, incomplete reads or unsafe integer IDs never invent an empty ID

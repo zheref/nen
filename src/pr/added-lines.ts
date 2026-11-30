@@ -192,13 +192,29 @@ function idDigits(text: string, prefix: string): string | null {
 function idKey(digits: string): string {
   return BigInt(digits).toString();
 }
-function idKeysIn(text: string, prefix: string): Set<string> {
-  const keys = new Set<string>();
+/** How many rows carry each id in one text. */
+function idCounts(text: string, prefix: string): Map<string, number> {
+  const counts = new Map<string, number>();
   for (const line of text.split("\n")) {
     const digits = idDigits(line, prefix);
-    if (digits !== null) keys.add(idKey(digits));
+    if (digits !== null) counts.set(idKey(digits), (counts.get(idKey(digits)) ?? 0) + 1);
   }
-  return keys;
+  return counts;
+}
+/**
+ * Per id, how many rows a PR's head carries beyond its own merge base: the
+ * rows the PR INTRODUCES. An edit (the diff's removed-plus-added pair) leaves
+ * the count unchanged and introduces nothing; a second row with an id the
+ * merge base already holds raises it and is a new row like any other.
+ */
+function introducedIds(mergeBase: string, head: string, prefix: string): Map<string, number> {
+  const before = idCounts(mergeBase, prefix);
+  const introduced = new Map<string, number>();
+  for (const [key, count] of idCounts(head, prefix)) {
+    const extra = count - (before.get(key) ?? 0);
+    if (extra > 0) introduced.set(key, extra);
+  }
+  return introduced;
 }
 export function nextId(seams: Seams, target: Target, path: string, prefix: string, baseRef: string | null): NextIdReport {
   validateReadPath(path);
@@ -225,19 +241,24 @@ export function nextId(seams: Seams, target: Target, path: string, prefix: strin
     const digits = idDigits(line, prefix);
     if (digits !== null) record(digits, `base ${commit}`, index + 1);
   });
-  // A PR reserves only the ids it INTRODUCES. A row it edits (the diff's
-  // removed-plus-added pair) already carries an id its own merge base holds,
-  // and counting that again would report a collision with the base itself.
-  const mergeBaseIds = new Map<string, Set<string>>();
+  // A PR reserves only the rows it INTRODUCES: for each id, the added rows
+  // beyond the count its own merge base already carries. A row it edits keeps
+  // that count, so it is neither a new id nor a collision with the base; a
+  // second row reusing a merge-base id raises the count and is recorded, so
+  // it collides with the base's row. Both texts come out of the read cache.
+  const remaining = new Map<number, Map<string, number>>();
   for (const line of added.lines) {
     const digits = idDigits(line.text, prefix);
     if (digits === null) continue;
-    let existing = mergeBaseIds.get(line.baseSha);
-    if (existing === undefined) {
-      existing = idKeysIn(files.read(path, line.baseSha) ?? "", prefix);
-      mergeBaseIds.set(line.baseSha, existing);
+    let left = remaining.get(line.pr);
+    if (left === undefined) {
+      left = introducedIds(files.read(path, line.baseSha) ?? "", files.read(path, line.headSha) ?? "", prefix);
+      remaining.set(line.pr, left);
     }
-    if (existing.has(idKey(digits))) continue;
+    const key = idKey(digits);
+    const count = left.get(key) ?? 0;
+    if (count <= 0) continue;
+    left.set(key, count - 1);
     record(digits, `PR #${line.pr} (${line.headRef}@${line.headSha})`, line.line);
   }
   const counts = new Map<number, number>();

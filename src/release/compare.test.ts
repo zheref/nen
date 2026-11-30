@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { defaultSeams } from "../seam/exec.js";
+import { defaultSeams, type CommandResult, type Seams } from "../seam/exec.js";
 import { scrubbedGitEnv } from "../wc/worktree.js";
 import { runFamily } from "../index.js";
 import { releaseCommand } from "./command.js";
+import { compareTrees } from "./compare.js";
 import { makeTempDir } from "../testing/tempdir.js";
 const env = { ...process.env, ...scrubbedGitEnv(process.env), GIT_AUTHOR_NAME: "fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid", GIT_CONFIG_NOSYSTEM: "1" };
 function git(root: string, args: string[], input?: string): string {
@@ -58,5 +59,19 @@ describe("public immutable whole-tree comparison (#572)", () => {
   it("names the git 2.44 floor its --no-lazy-fetch calls need, in the help", () => {
     expect(releaseCommand.usage).toContain("Needs git 2.44 or later");
     expect(releaseCommand.usage).toContain("--no-lazy-fetch");
+  });
+  // rev-list naming the commit but not its root tree is an incomplete closure.
+  it("reports unreadable when the object listing omits the root tree", () => {
+    const commit = "1".repeat(40);
+    const tree = "2".repeat(40);
+    const seams: Seams = { ...defaultSeams(), run: (_command, args): CommandResult => {
+      const verb = args.slice(4);
+      if (verb[0] === "rev-parse") return { spawnFailed: false, code: 0, stdout: `${String(verb[2]).endsWith("^{tree}") ? tree : commit}\n`, stderr: "" };
+      if (verb[0] === "rev-list") return { spawnFailed: false, code: 0, stdout: `${commit}\n`, stderr: "" };
+      return { spawnFailed: false, code: 1, stdout: "", stderr: "unscripted" };
+    } };
+    const report = compareTrees(seams, "/checkout", commit, commit);
+    expect(report.outcome).toBe("unreadable");
+    expect(report.reason).toContain("object closure is missing or incomplete");
   });
 });
