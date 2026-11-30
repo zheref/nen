@@ -1,11 +1,11 @@
-import { afterAll, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runFamily } from "../index.js";
 import { ScriptedSeams } from "../seam/scripted.js";
 import { gateCommand } from "./command.js";
-const root = mkdtempSync(join(tmpdir(), "nen-gate-declaration-")); afterAll(() => rmSync(root, { recursive: true, force: true }));
+import { makeTempDir } from "../testing/tempdir.js";
+const root = makeTempDir("nen-gate-declaration-");
 async function run(extra: string[], files = ["--files", "src/a.ts"]): Promise<{ code: number; out: string; err: string }> {
   const out: string[] = []; const err: string[] = [];
   const code = await runFamily(gateCommand, ["gate", "derive", ...files, ...extra], root, true, { out: (line) => { out.push(line); }, err: (line) => { err.push(line); } }, new ScriptedSeams([]));

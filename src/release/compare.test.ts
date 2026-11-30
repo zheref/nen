@@ -1,21 +1,19 @@
-import { afterAll, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { defaultSeams } from "../seam/exec.js";
 import { scrubbedGitEnv } from "../wc/worktree.js";
 import { runFamily } from "../index.js";
 import { releaseCommand } from "./command.js";
-const roots: string[] = [];
-afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
+import { makeTempDir } from "../testing/tempdir.js";
 const env = { ...process.env, ...scrubbedGitEnv(process.env), GIT_AUTHOR_NAME: "fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid", GIT_CONFIG_NOSYSTEM: "1" };
 function git(root: string, args: string[], input?: string): string {
   const result = spawnSync("git", ["-C", root, "-c", "commit.gpgSign=false", ...args], { env, encoding: "utf8", input });
   if (result.status !== 0) throw new Error(result.stderr); return result.stdout.trim();
 }
 function graph(): { root: string; initial: string; judged: string; delivery: string; merged: string; same: string } {
-  const root = mkdtempSync(join(tmpdir(), "nen-compare-race-")); roots.push(root); git(root, ["init", "-q"]);
+  const root = makeTempDir("nen-compare-race-"); git(root, ["init", "-q"]);
   writeFileSync(join(root, "manifest.json"), '{"version":"0.123.0"}\n'); git(root, ["add", "."]); git(root, ["commit", "-qm", "initial"]); const initial = git(root, ["rev-parse", "HEAD"]);
   writeFileSync(join(root, "manifest.json"), '{"version":"0.124.0"}\n'); git(root, ["commit", "-qam", "reviewed proposal363"]); const judged = git(root, ["rev-parse", "HEAD"]);
   const same = git(root, ["commit-tree", git(root, ["rev-parse", `${judged}^{tree}`]), "-p", judged, "-m", "different commit, same reviewed tree"]);
@@ -48,7 +46,7 @@ describe("public immutable whole-tree comparison (#572)", () => {
     const g = graph(); for (const ref of ["f".repeat(40), "main"]) expect((await compare(g.root, g.judged, ref)).code).toBe(3);
   });
   it("scrubs ambient repository redirects and refuses unrelated release intent", async () => {
-    const g = graph(); const empty = mkdtempSync(join(tmpdir(), "nen-compare-empty-")); roots.push(empty); git(empty, ["init", "-q"]);
+    const g = graph(); const empty = makeTempDir("nen-compare-empty-"); git(empty, ["init", "-q"]);
     const saved = process.env.GIT_DIR; process.env.GIT_DIR = join(g.root, ".git");
     try { const result = await compare(empty, g.judged, g.judged); expect(result.code).toBe(3); expect(result.report.outcome).toBe("unreadable"); }
     finally { if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved; }
