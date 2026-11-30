@@ -105,3 +105,11 @@ it("reads the exact expected object locally without lazy fetching", async () => 
   const before = await read("", false);
   expect(before.seams.calls.some(call => call.args.includes("cat-file"))).toBe(false);
 });
+
+it.each(["preflight", "resolve-target", "self-check", "unit-check"])("refuses --kind on release %s before any call", async verb => {
+  const seams = new ScriptedSeams([]), err: string[] = [];
+  const code = await runFamily(releaseCommand, ["release", verb, "--kind", "github"], null, false, {out: () => {}, err: s => void err.push(s)}, seams);
+  expect(code).toBe(2);
+  expect(err.join("\n")).toContain("--kind is read only by release state");
+  expect(seams.calls).toHaveLength(0);
+});
