@@ -43,7 +43,13 @@ const local = { kind: "local-branch", ref: "refs/heads/topic", base };
 const remoteItem = { kind: "remote-branch", remote: "origin", ref: "refs/heads/topic", base };
 const tracking = { kind: "remote-ref", remote: "origin", ref: "refs/remotes/origin/topic", base };
 
-describe("wc prune -- explicit targets, real disposable repositories", () => {
+// Windows CI: on the shared self-hosted Windows pool these real-git cases
+// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
+// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
+// wc worktree; other platforms keep 5s, and explicit per-test limits still win.
+const REAL_GIT_TEST_MS = process.platform === "win32" ? 15_000 : 5_000;
+
+describe("wc prune -- explicit targets, real disposable repositories", { timeout: REAL_GIT_TEST_MS }, () => {
   it("honestly refuses unsupported local removals in the default dry run without writes", async () => {
     const w = world(); git(w.repo, "worktree", "add", w.tree, "topic");
     const before = git(w.repo, "show-ref"); const calls: string[][] = [];

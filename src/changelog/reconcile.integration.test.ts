@@ -151,7 +151,13 @@ function preflightRow(root: string, range: string): { ok: boolean; detail: strin
   return { ok: row.ok, detail: row.detail, report };
 }
 
-describe.skipIf(!HAVE_GIT)("the release-PR allowance against a real merge graph (zheref/nen#229)", () => {
+// Windows CI: on the shared self-hosted Windows pool these real-git cases
+// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
+// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
+// wc worktree; other platforms keep 5s, and explicit per-test limits still win.
+const REAL_GIT_TEST_MS = process.platform === "win32" ? 15_000 : 5_000;
+
+describe.skipIf(!HAVE_GIT)("the release-PR allowance against a real merge graph (zheref/nen#229)", { timeout: REAL_GIT_TEST_MS }, () => {
   it("the v0.12.0 shape: #221 cited, #222 the terminal release PR -> reconciled, exit 0, #222 named", async () => {
     const root = atV011();
     deliver(root, "reports", 221);
