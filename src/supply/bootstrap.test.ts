@@ -432,7 +432,13 @@ describe("nen bootstrap -- the TypeScript wrapper", () => {
 // shell FILES IN THIS REPOSITORY -- of which there is exactly one, bootstrap/
 // nen.sh. This stub is a string written into a temporary directory at test time
 // by the TypeScript harness, and it exists for exactly as long as the case does.
-describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", () => {
+// Windows CI: these transport-stubbed cases run the real bootstrap script
+// through bash and timed out at the 5s default on the shared Windows pool
+// (2026-11-30). A finite Windows budget; other platforms inherit the runner
+// timeout, as before.
+const SHELL_E2E_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+
+describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", SHELL_E2E_SUITE_OPTIONS, () => {
   interface Release {
     readonly dir: string;
     readonly binDir: string;
