@@ -6,7 +6,7 @@
 // ../release/preflight.ts's pure table, which reports every one, never
 // stopping at the first failure.
 
-import { compareTrees } from "./compare.js";
+import { COMPARE_GIT_FLOOR, compareTrees, type CompareReport } from "./compare.js";
 import { plainLine } from "../cli/plain.js";
 import { readdirSync } from "node:fs";
 import {
@@ -160,6 +160,8 @@ nen release self-check --repo <path> --pr-merge-sha <sha> --previous-tag <ref> -
 nen release compare --repo <path> --left <full-sha> --right <full-sha> [--json]
   Read-only whole-tree comparison: equal exit0, different exit1, unreadable exit3.
   Resolves both commits/trees and verifies object closure; never chooses a cut point.
+  Needs git ${COMPARE_GIT_FLOOR} or later (every call passes --no-lazy-fetch, so a partial
+  clone never fetches a missing object; an older git reports unreadable).
 nen release unit-check --pr <n|owner/name#n|CODE#n> --repo <path> [--json]
 
 preflight:
@@ -289,6 +291,32 @@ const DEFAULT_HOLD_VAR = "RELEASE_HOLD";
 // `nen changelog completeness` -- the two verbs reconcile the same range
 // against the same evidence and must not disagree about where fragments live.
 
+/** Plain-text lines for `release compare`: the outcome, both resolved sides, then the reason. */
+function compareText(report: CompareReport, left: string, right: string): string[] {
+  const side = (name: string, read: CompareReport["left"], input: string): string => `${name}: ${read?.sha ?? input} tree ${read?.tree ?? "(unreadable)"}`;
+  const reason = report.reason === null ? [] : [report.reason];
+  return [`${report.outcome}: whole Git tree`, side("left", report.left, left), side("right", report.right, right), ...reason].map(plainLine);
+}
+
+/** `release compare`: equal exit 0, different exit 1, unreadable exit 3. */
+function compare(context: CommandContext): number {
+  refuseExtraPositionals(context.args, 2);
+  for (const key of Object.keys(context.args.values)) {
+    if (!["left", "right", "repo"].includes(key)) throw new VerbUsageError(`--${key} is not read by release compare`);
+  }
+  for (const key of context.args.booleans) {
+    if (key !== "json") throw new VerbUsageError(`--${key} is not read by release compare`);
+  }
+  if (context.args.passthrough.length > 0) throw new VerbUsageError("release compare takes nothing after '--'");
+  const root = assertRepoRoot({ repoFlag: requireRepoFlag(context, "The repository holding both immutable Git objects") });
+  const left = requireValue(context.args, "left", "full immutable commit SHA");
+  const right = requireValue(context.args, "right", "full immutable commit SHA");
+  const report = compareTrees(context.seams, root, left, right);
+  emit(context.io, context.json, report, compareText(report, left, right));
+  if (report.outcome === "equal") return 0;
+  return report.outcome === "different" ? 1 : 3;
+}
+
 export const releaseCommand: Command = {
   name: "release",
   subcommands: ["compare", "preflight", "resolve-target", "self-check", "unit-check"],
@@ -318,22 +346,12 @@ export const releaseCommand: Command = {
   },
   run(context: CommandContext): number {
     const subcommand = requireSubcommand("release", context.args, ["compare", "preflight", "resolve-target", "self-check", "unit-check"]);
-    if (subcommand !== "compare" && (context.args.values["left"] !== undefined || context.args.values["right"] !== undefined)) throw new VerbUsageError("--left and --right are only read by release compare");
+    const comparesSides = context.args.values["left"] !== undefined || context.args.values["right"] !== undefined;
+    if (subcommand !== "compare" && comparesSides) throw new VerbUsageError("--left and --right are only read by release compare");
     if (subcommand !== "preflight" && context.args.values["expect-tag-at"] !== undefined) {
       throw new VerbUsageError("--expect-tag-at is read only by release preflight");
     }
-    if (subcommand === "compare") {
-      refuseExtraPositionals(context.args, 2);
-      for (const key of Object.keys(context.args.values)) if (!["left", "right", "repo"].includes(key)) throw new VerbUsageError(`--${key} is not read by release compare`);
-      for (const key of context.args.booleans) if (key !== "json") throw new VerbUsageError(`--${key} is not read by release compare`);
-      if (context.args.passthrough.length > 0) throw new VerbUsageError("release compare takes nothing after '--'");
-      const root = assertRepoRoot({ repoFlag: requireRepoFlag(context, "The repository holding both immutable Git objects") });
-      const left = requireValue(context.args, "left", "full immutable commit SHA");
-      const right = requireValue(context.args, "right", "full immutable commit SHA");
-      const report = compareTrees(context.seams, root, left, right);
-      emit(context.io, context.json, report, [`${report.outcome}: whole Git tree`, `left: ${report.left?.sha ?? left} tree ${report.left?.tree ?? "(unreadable)"}`, `right: ${report.right?.sha ?? right} tree ${report.right?.tree ?? "(unreadable)"}`, ...(report.reason === null ? [] : [report.reason])].map(plainLine));
-      return report.outcome === "equal" ? 0 : report.outcome === "different" ? 1 : 3;
-    }
+    if (subcommand === "compare") return compare(context);
     if (subcommand === "resolve-target") return resolveTarget(context);
     if (subcommand === "self-check") return selfCheck(context);
     if (subcommand === "unit-check") return unitCheck(context);

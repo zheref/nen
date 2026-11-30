@@ -19,8 +19,25 @@ export function readJson(seams: Seams, endpoint: string): unknown {
   if (result.code !== 0) throw new Error(`${endpoint}: ${result.stderr.trim() || `gh exited ${result.code}`}`);
   try { return JSON.parse(result.stdout); } catch { throw new Error(`${endpoint}: unreadable JSON`); }
 }
+function isUnsafeSegment(part: string): boolean {
+  return part === "" || part === "." || part === "..";
+}
 export function validateReadPath(path: string): void {
-  if (path === "" || path.startsWith("/") || path.split("/").some((part) => part === "" || part === "." || part === "..") || /[\0\r\n]/.test(path)) throw new Error("--path must name one repository-relative file");
+  const absolute = path === "" || path.startsWith("/");
+  const unsafeSegment = path.split("/").some(isUnsafeSegment);
+  const controlBytes = /[\0\r\n]/.test(path);
+  if (absolute || unsafeSegment || controlBytes) throw new Error("--path must name one repository-relative file");
+}
+/** A tree entry whose kind, object id and mode agree (blob, subtree or submodule). */
+function isWellFormedTreeEntry(row: Record<string, unknown>): boolean {
+  const kind = row["type"];
+  const mode = String(row["mode"]);
+  const id = row["sha"];
+  if (typeof id !== "string" || !SHA.test(id)) return false;
+  if (kind === "blob") return ["100644", "100755", "120000"].includes(mode);
+  if (kind === "tree") return mode === "040000";
+  if (kind === "commit") return mode === "160000";
+  return false;
 }
 interface Pull { readonly number: number; readonly headRef: string; readonly head: string; readonly base: string }
 export class ImmutableFiles {
@@ -44,9 +61,11 @@ export class ImmutableFiles {
       const paths = new Set<string>();
       entries = response["tree"].map((entry) => {
         const row = object(entry, "tree entry");
-        const path = row["path"]; const kind = row["type"]; const mode = row["mode"]; const id = row["sha"];
-        if (typeof path !== "string" || path === "" || paths.has(path) || !["blob", "tree", "commit"].includes(String(kind)) || typeof id !== "string" || !SHA.test(id) || !(kind === "blob" && ["100644", "100755", "120000"].includes(String(mode)) || kind === "tree" && mode === "040000" || kind === "commit" && mode === "160000")) throw new Error(`commit ${sha}: malformed or duplicate tree entry`);
-        paths.add(path); return row;
+        const path = row["path"];
+        const fresh = typeof path === "string" && path !== "" && !paths.has(path);
+        if (!fresh || !isWellFormedTreeEntry(row)) throw new Error(`commit ${sha}: malformed or duplicate tree entry`);
+        paths.add(path);
+        return row;
       });
       this.trees.set(sha, entries);
     }
@@ -70,16 +89,30 @@ export class ImmutableFiles {
     const text = bytes.toString("utf8"); this.blobs.set(blobSha, text); return text;
   }
 }
+function isImmutableSha(value: unknown): value is string {
+  return typeof value === "string" && SHA.test(value);
+}
+/** The PR's number, head ref and immutable head/base SHAs, or null when any is missing or malformed. */
+function pullIdentity(row: Record<string, unknown>): Pull | null {
+  const head = object(row["head"], "PR head");
+  const base = object(row["base"], "PR base");
+  const number = row["number"];
+  const ref = head["ref"];
+  const validNumber = typeof number === "number" && Number.isSafeInteger(number) && number > 0;
+  if (!validNumber || typeof ref !== "string") return null;
+  if (!isImmutableSha(head["sha"]) || !isImmutableSha(base["sha"])) return null;
+  return { number, headRef: ref, head: head["sha"], base: base["sha"] };
+}
 function openPulls(seams: Seams, target: Target): Pull[] {
   const pulls: Pull[] = []; const seen = new Set<number>();
   for (let page = 1; page <= 100; page += 1) {
     const raw = readJson(seams, `repos/${target.slug}/pulls?state=open&per_page=100&page=${page}`);
     if (!Array.isArray(raw)) throw new Error("open PR list is not an array");
     for (const entry of raw) {
-      const row = object(entry, "open PR"); const head = object(row["head"], "PR head"); const base = object(row["base"], "PR base");
-      const number = row["number"]; const ref = head["ref"]; const headSha = head["sha"]; const baseSha = base["sha"];
-      if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0 || seen.has(number) || typeof ref !== "string" || typeof headSha !== "string" || !SHA.test(headSha) || typeof baseSha !== "string" || !SHA.test(baseSha)) throw new Error("open PR list has incomplete or duplicate identity");
-      seen.add(number); pulls.push({ number, headRef: ref, head: headSha, base: baseSha });
+      const pull = pullIdentity(object(entry, "open PR"));
+      if (pull === null || seen.has(pull.number)) throw new Error("open PR list has incomplete or duplicate identity");
+      seen.add(pull.number);
+      pulls.push(pull);
     }
     if (pulls.length > 256) throw new Error("open PR read budget exceeded (256 PRs); refusing a partial result");
     if (raw.length < 100) return pulls;
@@ -87,11 +120,41 @@ function openPulls(seams: Seams, target: Target): Pull[] {
   throw new Error("open PR list exceeds 100 pages; refusing a partial read");
 }
 export interface AddedLine { readonly pr: number; readonly headRef: string; readonly headSha: string; readonly baseSha: string; readonly line: number; readonly text: string }
-export function addedLines(seams: Seams, target: Target, path: string, pattern: ReleaseLineMatcher | null = null): { contract: string; complete: boolean; path: string; lines: readonly AddedLine[]; pulls: readonly { pr: number; headRef: string; error: string | null }[] } {
+export interface PullRead { readonly pr: number; readonly headRef: string; readonly error: string | null }
+export interface AddedLinesReport {
+  readonly contract: string;
+  readonly complete: boolean;
+  readonly path: string;
+  readonly lines: readonly AddedLine[];
+  readonly pulls: readonly PullRead[];
+}
+const PATTERN_WORK_LIMIT = 8_000_000;
+/** One --pattern test per added line, all of them drawing on one shared work budget. */
+function boundedFilter(pattern: ReleaseLineMatcher | null): (text: string) => boolean {
+  if (pattern === null) return () => true;
+  let spent = 0;
+  return (text) => {
+    const result = pattern.match(text, PATTERN_WORK_LIMIT - spent);
+    spent += result.work;
+    if (result.kind === "exhausted") throw new Error(`pattern work limit: ${result.reason}`);
+    return result.kind === "match";
+  };
+}
+/** True when GitHub still reports the PR open at the head and base this read used. */
+function pullUnmoved(current: Record<string, unknown>, pull: Pull): boolean {
+  const head = object(current["head"], "PR head")["sha"];
+  const base = object(current["base"], "PR base")["sha"];
+  return head === pull.head && base === pull.base && current["state"] === "open";
+}
+export function addedLines(seams: Seams, target: Target, path: string, pattern: ReleaseLineMatcher | null = null): AddedLinesReport {
+  return readAddedLines(seams, target, path, pattern, new ImmutableFiles(seams, target));
+}
+function readAddedLines(seams: Seams, target: Target, path: string, pattern: ReleaseLineMatcher | null, files: ImmutableFiles): AddedLinesReport {
   validateReadPath(path);
-  const pulls = openPulls(seams, target); const files = new ImmutableFiles(seams, target);
-  let patternWork = 0;
-  const lines: AddedLine[] = []; const results: { pr: number; headRef: string; error: string | null }[] = [];
+  const pulls = openPulls(seams, target);
+  const keep = boundedFilter(pattern);
+  const lines: AddedLine[] = [];
+  const results: PullRead[] = [];
   for (const pull of pulls) {
     try {
       const comparison = object(readJson(seams, `repos/${target.slug}/compare/${pull.base}...${pull.head}`), `PR #${pull.number} merge base`);
@@ -100,9 +163,9 @@ export function addedLines(seams: Seams, target: Target, path: string, pattern: 
       const before = files.read(path, base) ?? ""; const after = files.read(path, pull.head) ?? "";
       const changes = changedLines(before, after);
       if (changes === null) throw new Error("complete line diff exceeds bounded work limits");
-      const selected = changes.filter((change) => change.side === "added" && (pattern === null || ((): boolean => { const result = pattern.match(change.text, 8_000_000 - patternWork); patternWork += result.work; if (result.kind === "exhausted") throw new Error(`pattern work limit: ${result.reason}`); return result.kind === "match"; })()));
+      const selected = changes.filter((change) => change.side === "added" && keep(change.text));
       const current = object(readJson(seams, `repos/${target.slug}/pulls/${pull.number}`), "PR reread");
-      if (object(current["head"], "PR head")["sha"] !== pull.head || object(current["base"], "PR base")["sha"] !== pull.base || current["state"] !== "open") throw new Error("PR head/base/state moved during the read; refetch before reserving an id");
+      if (!pullUnmoved(current, pull)) throw new Error("PR head/base/state moved during the read; refetch before reserving an id");
       if (lines.length + selected.length > MAX_ROWS) throw new Error("added-line row budget exceeded");
       lines.push(...selected.map((change) => ({ pr: pull.number, headRef: pull.headRef, headSha: pull.head, baseSha: base, line: change.line, text: change.text })));
       results.push({ pr: pull.number, headRef: pull.headRef, error: null });
@@ -110,7 +173,34 @@ export function addedLines(seams: Seams, target: Target, path: string, pattern: 
   }
   return { contract: ADDED_LINES_CONTRACT, complete: results.every((pull) => pull.error === null), path, lines, pulls: results };
 }
-export function nextId(seams: Seams, target: Target, path: string, prefix: string, baseRef: string | null): { contract: string; complete: boolean; baseSha: string; nextId: number | null; ids: readonly { id: number; source: string; line: number }[]; collisions: readonly number[]; errors: readonly string[] } {
+export interface IdSighting { readonly id: number; readonly source: string; readonly line: number }
+export interface NextIdReport {
+  readonly contract: string;
+  readonly complete: boolean;
+  readonly baseSha: string;
+  readonly nextId: number | null;
+  readonly ids: readonly IdSighting[];
+  readonly collisions: readonly number[];
+  readonly errors: readonly string[];
+}
+/** The digit run of a `| <PREFIX>-<n>` row, or null for any other line. */
+function idDigits(text: string, prefix: string): string | null {
+  const match = new RegExp(`^\\| ${prefix}-([0-9]+)(?![0-9])`).exec(text);
+  return match === null ? null : (match[1] as string);
+}
+/** Ids compared by exact value, so a leading zero or an unsafe magnitude cannot alias another id. */
+function idKey(digits: string): string {
+  return BigInt(digits).toString();
+}
+function idKeysIn(text: string, prefix: string): Set<string> {
+  const keys = new Set<string>();
+  for (const line of text.split("\n")) {
+    const digits = idDigits(line, prefix);
+    if (digits !== null) keys.add(idKey(digits));
+  }
+  return keys;
+}
+export function nextId(seams: Seams, target: Target, path: string, prefix: string, baseRef: string | null): NextIdReport {
   validateReadPath(path);
   if (!/^[A-Z][A-Z0-9]{0,15}$/.test(prefix)) throw new Error("--prefix must be an uppercase stable-id prefix");
   const ref = baseRef ?? object(readJson(seams, `repos/${target.slug}`), "repository")["default_branch"];
@@ -119,20 +209,46 @@ export function nextId(seams: Seams, target: Target, path: string, prefix: strin
   if (typeof commit !== "string" || !SHA.test(commit)) throw new Error("base ref did not resolve to an immutable commit");
   const text = new ImmutableFiles(seams, target).read(path, commit);
   if (text === null) throw new Error(`'${path}' is absent at base ${commit}; no id space was read`);
-  const added = addedLines(seams, target, path);
-  const ids: { id: number; source: string; line: number }[] = [];
-  const parse = (text: string, source: string, line: number): void => {
-    const match = new RegExp(`^\\| ${prefix}-([0-9]+)(?![0-9])`).exec(text); if (match === null) return;
-    const id = Number(match[1]); if (!Number.isSafeInteger(id) || id < 0) throw new Error(`unsafe ${prefix} id at ${source}:${line}`);
-    ids.push({ id, source, line });
-  };
   if (text.split("\n").length > MAX_ROWS) throw new Error("base row budget exceeded");
-  text.split("\n").forEach((line, index) => parse(line, `base ${commit}`, index + 1));
-  for (const line of added.lines) parse(line.text, `PR #${line.pr} (${line.headRef}@${line.headSha})`, line.line);
-  const counts = new Map<number, number>(); let maximum = 0;
-  for (const entry of ids) { counts.set(entry.id, (counts.get(entry.id) ?? 0) + 1); maximum = Math.max(maximum, entry.id); }
+  // The PR reads keep their own budgets; the merge-base texts re-read below
+  // come out of this instance's cache, never a second network read.
+  const files = new ImmutableFiles(seams, target);
+  const added = readAddedLines(seams, target, path, null, files);
+  const ids: IdSighting[] = [];
+  const unsafe: string[] = [];
+  const record = (digits: string, source: string, line: number): void => {
+    const id = Number(digits);
+    if (Number.isSafeInteger(id)) ids.push({ id, source, line });
+    else unsafe.push(`unsafe-id: ${prefix}-${digits} at ${source}:${line} is beyond the safe integer range; refusing to allocate`);
+  };
+  text.split("\n").forEach((line, index) => {
+    const digits = idDigits(line, prefix);
+    if (digits !== null) record(digits, `base ${commit}`, index + 1);
+  });
+  // A PR reserves only the ids it INTRODUCES. A row it edits (the diff's
+  // removed-plus-added pair) already carries an id its own merge base holds,
+  // and counting that again would report a collision with the base itself.
+  const mergeBaseIds = new Map<string, Set<string>>();
+  for (const line of added.lines) {
+    const digits = idDigits(line.text, prefix);
+    if (digits === null) continue;
+    let existing = mergeBaseIds.get(line.baseSha);
+    if (existing === undefined) {
+      existing = idKeysIn(files.read(path, line.baseSha) ?? "", prefix);
+      mergeBaseIds.set(line.baseSha, existing);
+    }
+    if (existing.has(idKey(digits))) continue;
+    record(digits, `PR #${line.pr} (${line.headRef}@${line.headSha})`, line.line);
+  }
+  const counts = new Map<number, number>();
+  let maximum = 0;
+  for (const entry of ids) {
+    counts.set(entry.id, (counts.get(entry.id) ?? 0) + 1);
+    maximum = Math.max(maximum, entry.id);
+  }
   const collisions = [...counts].filter(([, count]) => count > 1).map(([id]) => id).sort((a, b) => a - b);
-  if (!Number.isSafeInteger(maximum + 1)) throw new Error("next id exceeds safe integer range");
-  const errors = added.pulls.flatMap((pull) => pull.error === null ? [] : [`PR #${pull.pr}: ${pull.error}`]);
-  return { contract: NEXT_ID_CONTRACT, complete: added.complete && collisions.length === 0, baseSha: commit, nextId: added.complete && collisions.length === 0 ? maximum + 1 : null, ids, collisions, errors };
+  if (unsafe.length === 0 && !Number.isSafeInteger(maximum + 1)) unsafe.push(`unsafe-id: the ${prefix} id after ${maximum} is beyond the safe integer range; refusing to allocate`);
+  const readErrors = added.pulls.flatMap((pull) => pull.error === null ? [] : [`PR #${pull.pr}: ${pull.error}`]);
+  const allocatable = added.complete && collisions.length === 0 && unsafe.length === 0;
+  return { contract: NEXT_ID_CONTRACT, complete: allocatable, baseSha: commit, nextId: allocatable ? maximum + 1 : null, ids, collisions, errors: [...readErrors, ...unsafe] };
 }

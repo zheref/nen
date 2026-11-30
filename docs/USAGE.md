@@ -3252,7 +3252,7 @@ Where the template is ambiguous, the file is the way to say which one counts.
 
 ```sh
 nen pr added-lines --target owner/repo --path handbooks/ports/from--to.md \
-  --pattern '^\\| PT-[[:digit:]]+' --json
+  --pattern '^\| PT-[[:digit:]]+' --json
 ```
 
 Lists each added line with PR number, head ref/SHA, immutable merge-base SHA,
@@ -3288,17 +3288,22 @@ nen pr next-id --target owner/repo --path handbooks/ports/from--to.md \
 ```
 
 Resolves `--base <ref>` (default: repository default branch) to one immutable
-commit, reads `^\\| <PREFIX>-([0-9]+)` IDs there and in every open PR's added
+commit, reads `^\| <PREFIX>-([0-9]+)` IDs there and in every open PR's added
 lines, and reports every number/source. The prefix is uppercase letters and
-digits, starting with a letter. A clean read yields maximum+1; any collision
+digits, starting with a letter. A PR counts only the IDs it introduces: a row
+it edits already carries an ID its own merge base holds, so an edited row is
+neither a new ID nor a collision. Every open PR is read, whoever opened it.
+A clean read yields maximum+1; any collision
 names all observed sources and refuses allocation (`nextId:null`). Missing
 base file, incomplete reads or unsafe integer IDs never invent an empty ID
-space. This is an observation, not a lock or a write: refetch before acting.
+space; an ID (or the next one) beyond JavaScript's safe-integer range is a
+named `unsafe-id:` entry in `errors` and refuses at exit 1.
+This is an observation, not a lock or a write: refetch before acting.
 
 `--json`: `{ contract: "nen.pr.next-id/v0.1", complete, baseSha, nextId,
 ids: [{id, source, line}], collisions, errors }`; top-level failures carry
-`complete:false, reason`. Exit 0 complete/collision-free, 1 collision or
-unreadable evidence, 2 malformed invocation. The same completeness budgets as
+`complete:false, reason`. Exit 0 complete/collision-free, 1 collision, unsafe
+ID or unreadable evidence, 2 malformed invocation. The same completeness budgets as
 `added-lines` apply; base text is capped at 100,000 rows.
 
 ### `nen pr fetch`
@@ -4851,20 +4856,22 @@ derivation, the disagreement is reported and the derived gate stands.
 **Usage**
 
 ```text
-nen gate derive --policy-paths <a,b> --process-paths <c,d> (--files ... | --files-from ... | --range ...) [--asserted <G2|G4>]
+nen gate derive (--policy-paths <a,b> --process-paths <c,d> | --paths-from <file> --row <owner/name>) (--files ... | --files-from ... | --range ...) [--asserted <G2|G4>]
 ```
 
 **Arguments**
 
 | Flag | Required | Meaning | Notes |
 |---|---|---|---|
-| `--policy-paths <a,b>` | yes | policy/spec path patterns | `''` is a legal, explicit assertion of "none"; omitting the flag entirely is refused, exit 2 |
-| `--process-paths <c,d>` | yes | process-surface path patterns | same rule as `--policy-paths` |
+| `--policy-paths <a,b>` | required unless `--paths-from` | policy/spec path patterns | `''` is a legal, explicit assertion of "none"; omitting the flag entirely (with no `--paths-from`) is refused, exit 2 |
+| `--process-paths <c,d>` | required unless `--paths-from` | process-surface path patterns | same rule as `--policy-paths` |
+| `--paths-from <file>` | no; needs `--row` | a caller-named JSON declaration holding `gateDerive[<row>]` | a regular file of at most 1 MB; cannot be combined with `--policy-paths`/`--process-paths` (see [below](#gate-derivation-declaration-input-603)) |
+| `--row <owner/name>` | with `--paths-from` | the `gateDerive` row to read | an absent, inherited or malformed row is refused, exit 2 |
 | `--files <a,b,c>` | one of these three | comma-separated changed paths | — |
 | `--files-from <path>` | one of these three | one path per line | `-` is not accepted as stdin |
 | `--range <a>..<b>` | one of these three | computed via `git diff --name-only <range>` | needs `--repo`/cwd to be a git checkout |
 | `--asserted <G2\|G4>` | no | the gate the caller believes this is | any other value is refused, exit 2 |
-| `--repo <path>` | no | resolves `--range`/`--files-from` against this root | default cwd |
+| `--repo <path>` | no | resolves `--range`/`--files-from`/`--paths-from` against this root; supplies no path sets | default cwd |
 | `--json` | no | machine-readable derivation | — |
 
 A pattern is an exact path, a directory prefix ending `/`, or a glob whose
@@ -4890,6 +4897,27 @@ correction: the invocation asserted G2; the diff derives G4, and the derived gat
 This is the diff's half of the derivation only. A pull request that is not ready has NO GATE -- it is in progress and owned by its author -- so compose this with a readiness verdict before putting a row in anyone's queue.
 ```
 (from a real run against the bundled `bankai-repo` fixture)
+
+#### Gate derivation declaration input (#603)
+
+`--repo` on `gate derive` supplies the root for relative inputs and Git changed
+ranges; it does not supply path sets from `nen/gates.json`.
+
+```sh
+nen gate derive --repo /checkout --files-from changed.txt \
+  --paths-from /declarations/pr-composition.json --row owner/repo
+```
+
+The caller-pointed JSON declares `gateDerive["owner/repo"].policyPaths` and
+`processPaths` as arrays. Both arrays are required, empty arrays are explicit,
+and members are preserved directly (including literal commas). Missing,
+inherited or malformed rows refuse at exit 2. The file must be a regular file
+of at most 1 MB (a directory, FIFO or device is refused); a file that is not
+valid JSON is refused as exactly that, without echoing its content, all at
+exit 2. Declaration flags cannot be
+mixed with hand-passed path sets. With no declaration source the existing
+absent `--policy-paths` / `--process-paths` refusals remain unchanged; Nen ships
+no repository's sets and never infers a row.
 
 <a id="family-split"></a>
 
@@ -9545,6 +9573,9 @@ resolved commit and root-tree SHAs. Different commits with identical trees are
 equal. Missing refs, missing nested trees/blobs or failed/incomplete Git reads
 never report equality. Ambient repository/objects/config-injection environment
 redirects are scrubbed; replacement objects and lazy fetch are disabled.
+Requires **git 2.44 or later**: every Git call passes `--no-lazy-fetch` (added
+in 2.44), so a partial clone never fetches a missing object mid-comparison; an
+older git rejects the flag and the comparison reports `unreadable`.
 
 `--json`: `{ contract: "nen.release.compare/v0.1", outcome:
 "equal"|"different"|"unreadable", compared:"whole-git-tree", left:
@@ -9552,9 +9583,11 @@ redirects are scrubbed; replacement objects and lazy fetch are disabled.
 Exit 0 equal, 1 different, 3 unreadable; missing/foreign flags are usage exit 2.
 No tag, branch, ref, release, policy, index or working copy is changed; this
 operation never chooses a cut point. Existing preflight/tag-cut meanings are
-unchanged. The recorded Hatsu363/367 race compares reviewed017a2bd… and
-merged1c7f7ff… as different (later manifest and fragment), not as a release
-selection instruction.
+unchanged. A merge whose tree differs from the reviewed head reports
+`different`: for example, a reviewed head `017a2bd…` and the merge `1c7f7ff…`
+that also carried a later manifest and changelog fragment compare as
+`different`. The outcome is a fact about the two trees, not an instruction
+about which one to release.
 
 ### `nen release preflight`
 
@@ -22257,21 +22290,3 @@ Exit0 installed/unchanged; exit1 named fetch, checksum, archive, version or inst
 `nen pr ledger post --dry-run --json` retains its credential scan and private-name guard on every caller field. One built-in false-positive corpus entry cites [NN#580](https://github.com/zheref/nen/issues/580): the exact already-public harmless candidate `matchingmanualcapturewithGitTree/buildproof/JUnitLCOVhashes` is classified as verification prose only within phase notes. Run the normal dry run again; original local rows and portable note bytes remain unchanged. There is no recovery flag, caller allowlist, dictionary heuristic, escaping, omission or rewritten history. Prefixes, suffixes, case changes, other fields and other entropy candidates retain the original policy; named credential patterns still scan the original note, including credentials elsewhere in that same note.
 
 This fixed case establishes no general proof that English-looking text is safe. Other refusals name field and shape, never values. Inspect the named field locally, preserve the original evidence, resolve the suspected credential and rerun the dry run; never paste suspected values into a report. JSON refusal adds `nextStep`. Existing public-name checks remain mandatory before publication.
-
-#### Gate derivation declaration input (#603)
-
-`--repo` on `gate derive` supplies the root for relative inputs and Git changed
-ranges; it does not supply path sets from `nen/gates.json`.
-
-```sh
-nen gate derive --repo /checkout --files-from changed.txt \
-  --paths-from /declarations/pr-composition.json --row owner/repo
-```
-
-The caller-pointed JSON declares `gateDerive["owner/repo"].policyPaths` and
-`processPaths` as arrays. Both arrays are required, empty arrays are explicit,
-and members are preserved directly (including literal commas). Missing,
-inherited or malformed rows refuse at exit 2. Declaration flags cannot be
-mixed with hand-passed path sets. With no declaration source the existing
-absent `--policy-paths` / `--process-paths` refusals remain unchanged; Nen ships
-no repository's sets and never infers a row.

@@ -9,23 +9,27 @@ import {
 } from "../cli/command.js";
 import { changedFiles, changedFilesUsage, CHANGED_FILE_FLAGS, splitList } from "../cli/inputs.js";
 import { resolveRepoRoot } from "../repo/root.js";
-import { readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { resolveAgainstRepo } from "../cli/inputs.js";
+import { plainLine } from "../cli/plain.js";
 import { derive } from "./derive.js";
 
-const USAGE = `nen gate derive --policy-paths <a,b> --process-paths <c,d> (--files ... | --files-from ... | --range ...) [--asserted <G2|G4>]
+const USAGE = `nen gate derive (--policy-paths <a,b> --process-paths <c,d> | --paths-from <file> --row <owner/name>) (--files ... | --files-from ... | --range ...) [--asserted <G2|G4>]
 
 Derive the gate a pull request's DIFF sits at: the changed-file set against two
 path sets.
 
 ${changedFilesUsage()}
   --policy-paths <a,b>   Policy/spec paths. A hit derives G4: only the human
-                         merges policy.
+                         merges policy. Required unless --paths-from.
   --process-paths <c,d>  Process-surface paths. A hit derives G4 too, for a
                          different reason: in a repository whose product is its
                          process, a process change IS a policy change.
+                         Required unless --paths-from.
   --paths-from <file> --row <owner/name>  Read gateDerive[row].policyPaths/processPaths
-                         from the caller-named declaration; never inferred.
+                         from the caller-named declaration (a regular JSON file
+                         of at most 1 MB); never inferred, never combined with
+                         --policy-paths/--process-paths.
   --asserted <G2|G4>     The gate the caller believes this is. When it disagrees
                          with the derivation, the disagreement is reported and
                          the DERIVED gate stands: the gate is a property of the
@@ -77,25 +81,14 @@ export const gateCommand: Command = {
     // an omission.
     const policyPathsRaw = context.args.values["policy-paths"];
     const processPathsRaw = context.args.values["process-paths"];
-    let declared: { policy: string[]; process: string[] } | null = null;
     const declaration = context.args.values["paths-from"];
     const row = context.args.values["row"];
+    let declared: DeclaredPaths | null = null;
     if (declaration !== undefined || row !== undefined) {
-      if (declaration === undefined || declaration.trim() === "" || row === undefined || row.trim() === "") throw new VerbUsageError("--paths-from and --row must both name a declaration and row");
+      const named = declaration !== undefined && declaration.trim() !== "" && row !== undefined && row.trim() !== "";
+      if (!named) throw new VerbUsageError("--paths-from and --row must both name a declaration and row");
       if (policyPathsRaw !== undefined || processPathsRaw !== undefined) throw new VerbUsageError("--paths-from cannot be combined with explicit --policy-paths or --process-paths");
-      let raw: unknown;
-      try { raw = JSON.parse(readFileSync(resolveAgainstRepo(root, declaration), "utf8")); }
-      catch (error) { throw new VerbUsageError(`cannot read --paths-from '${declaration}': ${error instanceof Error ? error.message : String(error)}`); }
-      const rows = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>)["gateDerive"] : null;
-      if (rows === null || typeof rows !== "object" || Array.isArray(rows) || !Object.hasOwn(rows, row)) throw new VerbUsageError(`--paths-from '${declaration}' has no gateDerive['${row}'] row`);
-      const entry = (rows as Record<string, unknown>)[row];
-      if (entry === null || typeof entry !== "object" || Array.isArray(entry)) throw new VerbUsageError(`gateDerive['${row}'] is not an object`);
-      const read = (key: string): string[] => {
-        const list = (entry as Record<string, unknown>)[key];
-        if (!Array.isArray(list) || list.some((value) => typeof value !== "string" || value.trim() === "" || /[\0\r\n]/.test(value))) throw new VerbUsageError(`gateDerive['${row}'].${key} must be an array of nonempty path patterns without NULs or newlines`);
-        return list as string[];
-      };
-      declared = { policy: read("policyPaths"), process: read("processPaths") };
+      declared = declaredPaths(readDeclaration(resolveAgainstRepo(root, declaration), declaration), declaration, row);
     }
     if (declared === null && policyPathsRaw === undefined) {
       throw new VerbUsageError(
@@ -136,3 +129,62 @@ export const gateCommand: Command = {
     return 0;
   },
 };
+
+/** The --paths-from cap: a gate-derivation declaration is a small JSON file. */
+export const PATHS_FROM_MAX_BYTES = 1024 * 1024;
+
+interface DeclaredPaths { readonly policy: string[]; readonly process: string[] }
+
+/**
+ * Read the caller-named declaration: opened first, then checked as a regular
+ * file on the SAME descriptor (`O_NONBLOCK` so a FIFO cannot hang the open),
+ * then read to at most the cap plus one byte. Every refusal is exit 2 and
+ * names the flag, never echoing a parser's or the OS's message.
+ */
+function readDeclaration(path: string, shown: string): unknown {
+  const label = `--paths-from '${plainLine(shown)}'`;
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch {
+    throw new VerbUsageError(`${label} cannot be opened`);
+  }
+  let text: string;
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) throw new VerbUsageError(`${label} is not a regular file`);
+    if (stat.size > PATHS_FROM_MAX_BYTES) throw new VerbUsageError(`${label} is larger than ${PATHS_FROM_MAX_BYTES} bytes`);
+    const cap = PATHS_FROM_MAX_BYTES + 1;
+    const buffer = Buffer.alloc(Math.min(stat.size, PATHS_FROM_MAX_BYTES) + 1);
+    let read = 0;
+    for (let n = -1; n !== 0 && read < buffer.length; read += n) n = readSync(fd, buffer, read, buffer.length - read, null);
+    if (read >= cap || read > stat.size) throw new VerbUsageError(`${label} changed or grew while it was read`);
+    text = buffer.subarray(0, read).toString("utf8");
+  } catch (error) {
+    if (error instanceof VerbUsageError) throw error;
+    throw new VerbUsageError(`${label} cannot be read`);
+  } finally {
+    closeSync(fd);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new VerbUsageError(`${label} is not valid JSON`);
+  }
+}
+
+/** gateDerive[row]'s two path lists, read as OWN properties only. */
+function declaredPaths(raw: unknown, declaration: string, row: string): DeclaredPaths {
+  const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+  const rows = isObject(raw) && Object.hasOwn(raw, "gateDerive") ? raw["gateDerive"] : null;
+  if (!isObject(rows) || !Object.hasOwn(rows, row)) throw new VerbUsageError(`--paths-from '${plainLine(declaration)}' has no gateDerive['${plainLine(row)}'] row`);
+  const entry = rows[row];
+  if (!isObject(entry)) throw new VerbUsageError(`gateDerive['${plainLine(row)}'] is not an object`);
+  const isPattern = (value: unknown): boolean => typeof value === "string" && value.trim() !== "" && !/[\0\r\n]/.test(value);
+  const read = (key: string): string[] => {
+    const list = Object.hasOwn(entry, key) ? entry[key] : undefined;
+    if (!Array.isArray(list) || !list.every(isPattern)) throw new VerbUsageError(`gateDerive['${plainLine(row)}'].${key} must be an array of nonempty path patterns without NULs or newlines`);
+    return list as string[];
+  };
+  return { policy: read("policyPaths"), process: read("processPaths") };
+}

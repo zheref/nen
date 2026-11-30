@@ -38,7 +38,7 @@ import {
 import { readJsonFile, readTextFile, readVerbatimTextFile, resolveAgainstRepo } from "../cli/inputs.js";
 import { mergeUnit, MergeUnitUsageError, EXIT_GH_REFUSED, EXIT_GH_NOT_RUNNABLE } from "./mergeunit.js";
 import { deliveryExit, mergeDelivery } from "./mergedelivery.js";
-import { addedLines, nextId, validateReadPath } from "./added-lines.js";
+import { ADDED_LINES_CONTRACT, NEXT_ID_CONTRACT, addedLines, nextId, validateReadPath, type AddedLinesReport, type NextIdReport } from "./added-lines.js";
 import { compileEre } from "./ere.js";
 import { commaList } from "../cli/comma.js";
 import { assertRepoRoot, resolveRepoRoot } from "../repo/root.js";
@@ -3169,6 +3169,20 @@ function readRequirements(requirementsPath: string, root: string): readonly Body
   return rawRequirements;
 }
 
+/** Plain-text lines for `pr added-lines`: one per added row, then every PR that could not be read. */
+function addedLinesText(report: AddedLinesReport): string[] {
+  const rows = report.lines.map((line) => `PR #${line.pr} ${line.headRef}@${line.headSha}:${line.line}: ${line.text}`);
+  const unread = report.pulls.filter((pull) => pull.error !== null).map((pull) => `UNREAD PR #${pull.pr}: ${pull.error}`);
+  return [...rows, ...unread].map(plainLine);
+}
+
+/** Plain-text lines for `pr next-id`: the verdict, every id seen and where, collisions, then errors. */
+function nextIdText(report: NextIdReport, prefix: string): string[] {
+  const verdict = `next id: ${report.nextId ?? "(refused)"}`;
+  const sightings = report.ids.map((entry) => `${prefix}-${entry.id}: ${entry.source}:${entry.line}`);
+  const collisions = report.collisions.map((id) => `COLLISION ${prefix}-${id}`);
+  return [verdict, ...sightings, ...collisions, ...report.errors].map(plainLine);
+}
 
 function readAdded(context: CommandContext, verb: "added-lines" | "next-id"): number {
   refuseExtraPositionals(context.args, 2);
@@ -3184,15 +3198,16 @@ function readAdded(context: CommandContext, verb: "added-lines" | "next-id"): nu
   try {
     if (verb === "added-lines") {
       const report = addedLines(context.seams, target, path, pattern);
-      emit(context.io, context.json, report, [...report.lines.map((line) => `PR #${line.pr} ${line.headRef}@${line.headSha}:${line.line}: ${line.text}`), ...report.pulls.filter((pull) => pull.error !== null).map((pull) => `UNREAD PR #${pull.pr}: ${pull.error}`)].map(plainLine));
+      emit(context.io, context.json, report, addedLinesText(report));
       return report.complete ? 0 : 1;
     }
     const report = nextId(context.seams, target, path, prefix as string, context.args.values["base"] ?? null);
-    emit(context.io, context.json, report, [`next id: ${report.nextId ?? "(refused)"}`, ...report.ids.map((entry) => `${prefix}-${entry.id}: ${entry.source}:${entry.line}`), ...report.collisions.map((id) => `COLLISION ${prefix}-${id}`), ...report.errors].map(plainLine));
+    emit(context.io, context.json, report, nextIdText(report, prefix as string));
     return report.complete ? 0 : 1;
   } catch (error) {
     const reason = plainLine(error instanceof Error ? error.message : String(error));
-    emit(context.io, context.json, { contract: verb === "added-lines" ? "nen.pr.added-lines/v0.1" : "nen.pr.next-id/v0.1", complete: false, reason }, [reason]);
+    const contract = verb === "added-lines" ? ADDED_LINES_CONTRACT : NEXT_ID_CONTRACT;
+    emit(context.io, context.json, { contract, complete: false, reason }, [reason]);
     return 1;
   }
 }

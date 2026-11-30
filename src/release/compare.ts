@@ -1,14 +1,35 @@
 // Whole-tree comparison over immutable local Git objects; no cut-point policy.
+// Needs git 2.44 or later: every call passes --no-lazy-fetch (added in 2.44),
+// so a partial clone can never fetch a missing object mid-comparison.
 import { scrubbedGitEnv } from "../wc/worktree.js";
 import { GIT_ENV } from "../schema/canonmirror.js";
 import { GIT, type Seams } from "../seam/exec.js";
 export const COMPARE_CONTRACT = "nen.release.compare/v0.1";
+/** The oldest git whose `--no-lazy-fetch` every comparison call relies on. */
+export const COMPARE_GIT_FLOOR = "2.44";
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
-export function compareTrees(seams: Seams, root: string, left: string, right: string): { contract: string; outcome: "equal" | "different" | "unreadable"; compared: "whole-git-tree"; left: { input: string; sha: string; tree: string } | null; right: { input: string; sha: string; tree: string } | null; reason: string | null } {
-  const read = (input: string): { input: string; sha: string; tree: string } => {
+interface Side { readonly input: string; readonly sha: string; readonly tree: string }
+export interface CompareReport {
+  readonly contract: string;
+  readonly outcome: "equal" | "different" | "unreadable";
+  readonly compared: "whole-git-tree";
+  readonly left: Side | null;
+  readonly right: Side | null;
+  readonly reason: string | null;
+}
+/** True when the object listing names the commit and its tree and reports nothing missing. */
+function closureComplete(objects: readonly string[], sha: string, tree: string): boolean {
+  const hasCommit = objects.includes(sha);
+  const hasTree = objects.some((line) => line.split(" ")[0] === tree);
+  const anyMissing = objects.some((line) => line.startsWith("?"));
+  return hasCommit && hasTree && !anyMissing;
+}
+export function compareTrees(seams: Seams, root: string, left: string, right: string): CompareReport {
+  const read = (input: string): Side => {
     if (!SHA.test(input)) throw new Error(`'${input}' is not an immutable full commit/object SHA`);
     const git = (args: string[]): string => {
-      const result = seams.run(GIT, ["--no-replace-objects", "--no-lazy-fetch", "-C", root, ...args], { env: { ...scrubbedGitEnv(seams.env), ...GIT_ENV, GIT_NO_LAZY_FETCH: "1" } });
+      const env = { ...scrubbedGitEnv(seams.env), ...GIT_ENV, GIT_NO_LAZY_FETCH: "1" };
+      const result = seams.run(GIT, ["--no-replace-objects", "--no-lazy-fetch", "-C", root, ...args], { env });
       if (result.code !== 0) throw new Error(`${input}: git ${args[0]} failed: ${result.stderr.trim() || `exit ${result.code}`}`);
       return result.stdout.trim();
     };
@@ -16,10 +37,18 @@ export function compareTrees(seams: Seams, root: string, left: string, right: st
     const tree = git(["rev-parse", "--verify", `${sha}^{tree}`]);
     if (!SHA.test(sha) || !SHA.test(tree)) throw new Error(`${input}: Git returned an incomplete commit/tree identity`);
     const objects = git(["rev-list", "--objects", "--missing=print", "--no-walk", sha]).split("\n");
-    if (!objects.includes(sha) || !objects.some((line) => line.split(" ")[0] === tree) || objects.some((line) => line.startsWith("?"))) throw new Error(`${input}: object closure is missing or incomplete`);
+    if (!closureComplete(objects, sha, tree)) throw new Error(`${input}: object closure is missing or incomplete`);
     return { input, sha, tree };
   };
-  let before: ReturnType<typeof read> | null = null; let after: ReturnType<typeof read> | null = null;
-  try { before = read(left); after = read(right); return { contract: COMPARE_CONTRACT, outcome: before.tree === after.tree ? "equal" : "different", compared: "whole-git-tree", left: before, right: after, reason: null }; }
-  catch (error) { return { contract: COMPARE_CONTRACT, outcome: "unreadable", compared: "whole-git-tree", left: before, right: after, reason: error instanceof Error ? error.message : String(error) }; }
+  let before: Side | null = null;
+  let after: Side | null = null;
+  try {
+    before = read(left);
+    after = read(right);
+    const outcome = before.tree === after.tree ? "equal" : "different";
+    return { contract: COMPARE_CONTRACT, outcome, compared: "whole-git-tree", left: before, right: after, reason: null };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { contract: COMPARE_CONTRACT, outcome: "unreadable", compared: "whole-git-tree", left: before, right: after, reason };
+  }
 }

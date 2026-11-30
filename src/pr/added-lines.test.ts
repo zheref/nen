@@ -8,9 +8,9 @@ import { runFamily } from "../index.js";
 const target = { owner: "o", repo: "n", slug: "o/n" }; const path = "handbooks/ports/a--b.md";
 const A = "a".repeat(40), M = "b".repeat(40), H = "c".repeat(40), D = "d".repeat(40);
 const BASE = "| PT-1 | one |\n| PT-2 | two |\n| PT-3 | three |\n";
-function fixture(options: { collision?: boolean; advanced?: boolean; fail?: boolean; truncated?: boolean; oversized?: boolean; malformed?: boolean; moved?: boolean; base?: string; noPulls?: boolean } = {}): { seams: Seams; calls: string[] } {
+function fixture(options: { collision?: boolean; advanced?: boolean; fail?: boolean; truncated?: boolean; oversized?: boolean; malformed?: boolean; moved?: boolean; base?: string; head?: string; noPulls?: boolean } = {}): { seams: Seams; calls: string[] } {
   const calls: string[] = []; const records: Record<string, unknown> = {};
-  const contents = { [A]: options.base ?? (options.advanced ? BASE.replace("one", "upstream edit") : BASE), [M]: BASE, [H]: BASE + "| PT-4 | added |\n", [D]: options.collision ? BASE + "| PT-4 | competing |\n" : BASE };
+  const contents = { [A]: options.base ?? (options.advanced ? BASE.replace("one", "upstream edit") : BASE), [M]: BASE, [H]: options.head ?? BASE + "| PT-4 | added |\n", [D]: options.collision ? BASE + "| PT-4 | competing |\n" : BASE };
   const pulls = [H, D].map((sha, index) => ({ number: index + 1, state: "open", head: { ref: `effort-${index + 1}`, sha }, base: { sha: A } }));
   records["repos/o/n"] = { default_branch: "main" }; records["repos/o/n/commits/main"] = { sha: A };
   records["repos/o/n/pulls?state=open&per_page=100&page=1"] = options.noPulls ? [] : pulls;
@@ -50,6 +50,35 @@ describe("complete open-PR added lines and next stable id (#456)", () => {
     const clean = nextId(fixture().seams, target, path, "PT", null);
     expect(clean.complete).toBe(true); expect(clean.nextId).toBe(5); expect(clean.ids.map((row) => row.id)).toEqual([1, 2, 3, 4]);
   });
+  // A PR that EDITS an existing row shows the row as removed-plus-added; the id
+  // it carries is already in that PR's merge base, so it reserves nothing new.
+  it("does not count an edited existing row as a new id or a collision", () => {
+    const edited = nextId(fixture({ head: BASE.replace("| PT-2 | two |", "| PT-2 | two, reworded |") }).seams, target, path, "PT", null);
+    expect(edited.errors).toEqual([]);
+    expect(edited.collisions).toEqual([]);
+    expect(edited.complete).toBe(true);
+    expect(edited.nextId).toBe(4);
+    expect(edited.ids.map((row) => row.id)).toEqual([1, 2, 3]);
+    const editedAndAdded = nextId(fixture({ head: BASE.replace("two", "two, reworded") + "| PT-4 | added |\n" }).seams, target, path, "PT", null);
+    expect(editedAndAdded.complete).toBe(true);
+    expect(editedAndAdded.nextId).toBe(5);
+    expect(editedAndAdded.ids.map((row) => `${row.id}@${row.source.split(" ")[0]}`)).toEqual(["1@base", "2@base", "3@base", "4@PR"]);
+  });
+  it("refuses an id beyond the safe integer range by name at exit 1, never throwing", async () => {
+    const huge = nextId(fixture({ head: BASE + "| PT-99999999999999999999 | huge |\n" }).seams, target, path, "PT", null);
+    expect(huge.complete).toBe(false);
+    expect(huge.nextId).toBe(null);
+    expect(huge.errors.join(" ")).toMatch(/^unsafe-id: PT-99999999999999999999 at PR #1/);
+    const ceiling = nextId(fixture({ base: BASE + "| PT-9007199254740991 | last |\n", noPulls: true }).seams, target, path, "PT", null);
+    expect(ceiling.complete).toBe(false);
+    expect(ceiling.nextId).toBe(null);
+    expect(ceiling.errors.join(" ")).toContain("unsafe-id: the PT id after 9007199254740991");
+    const out: string[] = [];
+    const code = await runFamily(prCommand, ["pr", "next-id", "--target", "o/n", "--path", path, "--prefix", "PT", "--json"], null, true, { out: (line) => { out.push(line); }, err: () => {} }, fixture({ head: BASE + "| PT-99999999999999999999 | huge |\n" }).seams);
+    expect(code).toBe(1);
+    expect(JSON.parse(out.join("\n"))).toMatchObject({ complete: false, nextId: null });
+    expect(out.join("\n")).toContain("unsafe-id: PT-99999999999999999999");
+  });
   it("names failed PR reads, truncated trees and budget failures, never allocating from partial reads", () => {
     for (const options of [{ fail: true }, { truncated: true }, { oversized: true }, { malformed: true }, { moved: true }]) {
       const report = nextId(fixture(options).seams, target, path, "PT", null);
@@ -75,6 +104,15 @@ describe("bounded POSIX ERE filter", () => {
     expect(matches("[[:punct:]]", "abc!def")).toBe(true); expect(matches("[[:alpha:]]", "123")).toBe(false);
     expect(matches("[^^]", "x")).toBe(true); expect(matches("[[]", "[")).toBe(true);
     expect(matches(".", "\r")).toBe(true); expect(matches("^..$", "é")).toBe(true); // C-locale UTF-8 bytes.
+  });
+  // POSIX: a backslash inside a bracket expression is an ordinary character.
+  it("treats a backslash inside a bracket expression as a literal", () => {
+    expect(matches("^[\\.]$", "\\")).toBe(true);
+    expect(matches("^[\\.]$", ".")).toBe(true);
+    expect(matches("^[\\.]$", "x")).toBe(false);
+    expect(matches("^[a\\]$", "a")).toBe(true);
+    expect(matches("^[a\\]$", "\\")).toBe(true);
+    expect(matches("^[a\\]$", "]")).toBe(false);
   });
   it("refuses unsupported syntax explicitly and bounds adversarial repetitions", () => {
     for (const pattern of ["(?=a)", "\\1", "[[.ch.]]", "[[:unknown:]]", "(^a|b$)"]) expect(() => compileEre(pattern)).toThrow();

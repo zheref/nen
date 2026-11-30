@@ -55,4 +55,8 @@ describe("public immutable whole-tree comparison (#572)", () => {
     expect(foreign).toBe(2); expect(foreignOut.join(" ")).toContain("only read by release compare");
     const refusal = await compare(g.root, g.judged, g.same, ["--tag", "v1.0.0"]); expect(refusal.code).toBe(2); expect(refusal.err).toContain("--tag is not read");
   });
+  it("names the git 2.44 floor its --no-lazy-fetch calls need, in the help", () => {
+    expect(releaseCommand.usage).toContain("Needs git 2.44 or later");
+    expect(releaseCommand.usage).toContain("--no-lazy-fetch");
+  });
 });

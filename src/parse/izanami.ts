@@ -1021,8 +1021,6 @@ export const NEN_VERB_TABLE: Readonly<Record<string, NenFamilyEntry>> = {
   },
   backlog: {
     subcommands: {
-      "added-lines": RO("reads immutable PR merge-base/head blobs through gh; writes nothing"),
-      "next-id": RO("reads base and open-PR ids through gh; reserves and writes nothing"),
       fetch: RO("fetches open issues and PRs over gh api reads"),
       order: RO("orders a pre-fetched row set -- pure computation"),
     },
@@ -1128,7 +1126,9 @@ export const NEN_VERB_TABLE: Readonly<Record<string, NenFamilyEntry>> = {
       record: MUT("appends rows to the fan-out ledger file"),
     },
   },
-  gate: { subcommands: { derive: RO("derives a gate from a changed-file set -- pure computation") } },
+  // zheref/nen#603: --paths-from reads one caller-named declaration file (a
+  // bounded regular-file read); nothing is written in any flag combination.
+  gate: { subcommands: { derive: RO("derives a gate from a changed-file set -- computation plus reads only: git for --range, and the caller-named --files-from / --paths-from files") } },
   idea: { subcommands: { file: DRY("creates a GitHub issue unless --dry-run is given") } },
   issue: {
     subcommands: {
@@ -1187,6 +1187,9 @@ export const NEN_VERB_TABLE: Readonly<Record<string, NenFamilyEntry>> = {
   pr: {
     subcommands: {
       ready: RO("reports CON-32 readiness -- reads GitHub, never labels, merges or comments"),
+      // zheref/nen#456: the open-PR added-lines read and the next-free-id read.
+      "added-lines": RO("reads immutable PR merge-base/head blobs through gh; writes nothing"),
+      "next-id": RO("reads base and open-PR ids through gh; reserves and writes nothing"),
       // zheref/nen#663: the same reads `pr ready`'s version-collision limb makes.
       "version-collision": RO("reports one pull request's live plugin-version collision -- reads GitHub (GraphQL queries -- the pull request snapshot and open pullRequests by cursor -- never a mutation; REST GETs of git refs, compare, contents, pull request files), never labels, merges or comments"),
       staleness: RO("computes staleness from a wakes file -- pure computation"),
