@@ -27,7 +27,7 @@ import { readTextFile, splitList } from "../cli/inputs.js";
 import { GIT } from "../seam/exec.js";
 import { plainLine } from "../cli/plain.js";
 import { SchemaError } from "../schema/errors.js";
-import { loadWorkflow, trailerRefusal, WORKFLOW_FILE, type LoadedWorkflow } from "../schema/workflow.js";
+import { loadWorkflow, trailerAdmitted, trailerRefusal, WORKFLOW_FILE, type LoadedWorkflow } from "../schema/workflow.js";
 import { addedNote, admittedAdditions, injectedMessage, readBack, sentTrailers } from "../commit/readback.js";
 import {
   collectStripSidecar,
@@ -230,8 +230,9 @@ unpublished commit is rewritten with the supplied message under the same
 publication and agent-trailer guards.
 
 MECHANISM: 'git reset --soft <merge-base>' then 'git commit -F
-<message-file>', both through the seam, in that order, only once every
-refusal above has passed. Never touches a remote except the read-only fetch
+<message-file>' (with --allow-empty when exactly one commit is reworded, so
+an empty commit is reworded rather than dropped), both through the seam, in
+that order, only once every refusal above has passed. Never touches a remote except the read-only fetch
 the upstream check above makes, never pushes, never force-anything.
 
 THEN THE FOLDED COMMIT IS READ BACK (zheref/nen#273), exactly as 'nen
@@ -290,8 +291,14 @@ catch-up:
                     commit of this branch is on its @{upstream} -- the same
                     detection 'wc squash' uses -- and MERGES otherwise,
                     because a rebase rewrites what somebody else may hold.
-  --trailer         explicit policy-allowed agent identity; required for a
-                    merge and its continuation, not for rebase or abort.
+  --trailer         explicit agent identity, 'Key: alias'; required for a
+                    merge and its continuation, not for rebase or abort. The
+                    key must be one commits.allowedAttributionTrailers admits
+                    and the policy does not refuse (trailerAdmitted and
+                    trailerRefusal, the checks the commit read-back
+                    behind commit write and wc squash uses); with no nen/workflow.json, an explicit
+                    Key-Agent. The merge commit reads 'Merge origin/<base>'
+                    with the trailer below it.
   --abort           back out an in-progress rebase or merge ('git rebase
                     --abort' / 'git merge --abort') and stop; refused when
                     none is in progress.
@@ -864,7 +871,7 @@ function doCatchUp(context: CommandContext): number {
     const loaded = loadWorkflow(root);
     const commits = loaded.workflow.commits;
     const key = trailer.slice(0, trailer.indexOf(":"));
-    if (!(loaded.present ? commits.allowedAttributionTrailers.some(allowed => allowed.toLowerCase() === key.toLowerCase()) : /^[A-Za-z0-9][A-Za-z0-9-]*-Agent$/i.test(key))) throw new VerbUsageError("--trailer must name a repository-declared attribution key (or an explicit Key-Agent when nen/workflow.json is absent), not an unrelated footer.");
+    if (!(loaded.present ? trailerAdmitted(commits, key) : /^[A-Za-z0-9][A-Za-z0-9-]*-Agent$/i.test(key))) throw new VerbUsageError("--trailer must name a repository-declared attribution key (or an explicit Key-Agent when nen/workflow.json is absent), not an unrelated footer.");
     const refusal = trailerRefusal(commits, key);
     if (refusal !== null) throw new VerbUsageError(refusal);
   }

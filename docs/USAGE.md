@@ -5211,13 +5211,20 @@ present, `--trailer` must name a key in `commits.allowedAttributionTrailers`;
 an empty list admits no automated merge identity. Without that declaration,
 an explicitly supplied `Key-Agent: alias` trailer is accepted subject to the
 same forbidden-trailer policy. An unrelated footer is never an identity.
+The key is checked with the same two policy functions the commit read-back
+behind `commit write` and `wc squash` uses (`trailerAdmitted`, `trailerRefusal`). Supply `--trailer`
+again when continuing a paused merge; a merge without one is refused before
+anything is written. The merge commit's subject is `Merge origin/<base>`, with
+the trailer as its only footer. Before #445 it was git's default merge
+message.
 
 **Mechanism.** `--base` is validated first (above), then a dirty tree is
 refused at exit 2 before the fetch. Then `git fetch --end-of-options origin
 refs/heads/<base>:refs/remotes/origin/<base>`, `before`/`behindBefore`/`aheadBefore` are read,
 the strategy is resolved, and — unless the branch is already up to date
 (`noOp: true`, exit 0, nothing run) — `git rebase origin/<base>` or
-`git merge --no-edit origin/<base>` runs. **On a conflict** the report's
+`git merge --no-edit -m <message> origin/<base>` runs, where the message is
+`Merge origin/<base>`, a blank line and the `--trailer` line. **On a conflict** the report's
 `conflicted[]` carries each path with `ours` — **always this branch's
 side** — and `theirs` — **always the base's** — whichever index stage holds
 it: on a merge stage 2 is this branch and stage 3 is `origin/<base>`; on a
@@ -22120,11 +22127,6 @@ the load-failed suites, and sets criterion checkpoints to `unreadable`, rather
 than silently reporting untested criteria. A names source containing only
 file-level failure placeholders still cannot supply individual titles. The
 flag requires `--require-red`; it does not change `--before-report` semantics.
-
-Catch-up merges require explicit `--trailer "Hatsu-Agent: <alias>"` (or the
-repository's own attribution key), validated against the same trailer policy
-as `commit write`. Supply it again when continuing a paused merge. Rebase and
-abort never need an identity. Missing merge attribution refuses before writing.
 
 `nen stop --prompt-shown --repo <checkout> --effort <id> --pr <number>
 --head <full-judged-sha> --gate G2|G4 [--json]` explicitly records that the

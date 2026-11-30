@@ -201,9 +201,11 @@ export function planSquash(seams: Seams, cwd: string, onto: string, base: Squash
   }
   const folded = parseFolded(log.stdout).reverse();
 
-  // FEWER THAN TWO IS NOT A REFUSAL. There is nothing to fold -- zero commits
-  // (--onto resolves to HEAD itself) or exactly one (nothing to collapse) --
-  // so this is the verb's own success case, reported at exit 0 by the caller.
+  // ZERO IS NOT A REFUSAL. There is nothing to fold (--onto resolves to HEAD
+  // itself), so this is the verb's own success case, reported at exit 0 by the
+  // caller. EXACTLY ONE is a reword (zheref/nen#469): it goes on through every
+  // guard below and is rewritten with the supplied message (--allow-empty, so an
+  // empty commit is reworded rather than dropped).
   if (folded.length === 0) {
     return { kind: "nothing-to-squash", onto, mergeBase: mergeBaseSha, folded };
   }
