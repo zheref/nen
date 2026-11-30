@@ -34,7 +34,6 @@
             "vitest",
             "run",
             "--maxWorkers=1",
-            "--minWorkers=1",
             "--coverage",
             "--coverage.provider=v8",
             "--coverage.reporter=lcov",
