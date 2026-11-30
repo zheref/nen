@@ -54,12 +54,6 @@ function usableGit(): boolean {
 
 const HAVE_GIT = usableGit();
 
-// NN#712: the shared Windows pool runs these sequential real-Git cases past
-// 5s under load (observed 5.0-8.5s on PR #620's CI and on main at 8ec2f186).
-// Allow bounded Git/filesystem overhead on win32 only; other platforms
-// inherit the runner timeout and explicit cases keep their limits.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
-
 function mustGit(cwd: string, args: readonly string[]): string {
   const result = spawnSync("git", [...args], { cwd, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
   if (result.status !== 0) throw new Error(`git ${args.join(" ")} in ${cwd} exited ${result.status}: ${result.stderr}`);
@@ -156,6 +150,13 @@ function preflightRow(root: string, range: string): { ok: boolean; detail: strin
   if (row === undefined) throw new Error("the preflight table has no CON-33(c) row");
   return { ok: row.ok, detail: row.detail, report };
 }
+
+// Windows CI: on the shared self-hosted Windows pool these real-git cases
+// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
+// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
+// wc worktree; other platforms inherit the runner timeout, as before, and
+// explicit per-test limits still win.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 
 describe.skipIf(!HAVE_GIT)("the release-PR allowance against a real merge graph (zheref/nen#229)", REAL_GIT_SUITE_OPTIONS, () => {
   it("the v0.12.0 shape: #221 cited, #222 the terminal release PR -> reconciled, exit 0, #222 named", async () => {

@@ -53,12 +53,6 @@ function usableGit(): boolean {
 
 const HAVE_GIT = usableGit();
 
-// NN#712: the shared Windows pool runs these sequential real-Git cases past
-// 5s under load (observed 5.0-8.5s on PR #620's CI and on main at 8ec2f186).
-// Allow bounded Git/filesystem overhead on win32 only; other platforms
-// inherit the runner timeout and explicit cases keep their limits.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
-
 function pin(repo: string): void {
   mustGit(repo, ["config", "core.autocrlf", "false"]);
   mustGit(repo, ["config", "user.name", "nen test"]);
@@ -132,7 +126,7 @@ if (!HAVE_GIT) {
   it.skip("SKIPPED: no git >= 2.31 on PATH -- the swap fixtures need a real git", () => undefined);
 }
 
-describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, ported in order", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, ported in order", () => {
   it("01 return with no swap is refused (2)", async () => {
     expect((await wc(["swap", "--return"], C)).code).toBe(2);
   });
@@ -286,7 +280,7 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, p
   });
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", () => {
   it("a branch name shared by two worktree directory names is refused (2) -- pass the path", async () => {
     const twin = join(root, "twin", "feat");
     mustGit(C, ["worktree", "add", "--quiet", "-b", "other", twin]);
@@ -376,6 +370,13 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", REAL_GIT_SUITE_O
 });
 
 // ── Copilot's review on #242: one regression per finding ─────────────────────
+
+// Windows CI: on the shared self-hosted Windows pool these real-git cases
+// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
+// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
+// wc worktree; other platforms inherit the runner timeout, as before, and
+// explicit per-test limits still win.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 
 describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", REAL_GIT_SUITE_OPTIONS, () => {
   it("a record with a malformed optional field is refused (1), never coerced to null", async () => {

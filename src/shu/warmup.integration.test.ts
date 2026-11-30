@@ -66,12 +66,6 @@ const WHO = ["-c", "user.name=nen test", "-c", "user.email=nen@example.invalid",
  */
 const PINNED = ["-c", "core.autocrlf=false", "-c", "protocol.file.allow=always"];
 
-// NN#712: the shared Windows pool runs these sequential real-Git cases past
-// 5s under load (observed 5.0-8.5s on PR #620's CI and on main at 8ec2f186).
-// Allow bounded Git/filesystem overhead on win32 only; other platforms
-// inherit the runner timeout and explicit cases keep their limits.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
-
 function git(cwd: string, args: readonly string[]): { code: number; stdout: string; stderr: string } {
   // The host's editors never decide a fixture: GIT_EDITOR and
   // GIT_SEQUENCE_EDITOR outrank the -c core.editor / sequence.editor the
@@ -136,6 +130,13 @@ async function warmup(argv: readonly string[]): Promise<{ code: number; out: str
   const code = await runFamily(shuCommand, ["shu", ...argv], null, false, io, defaultSeams());
   return { code, out, err };
 }
+
+// Windows CI: on the shared self-hosted Windows pool these real-git cases
+// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
+// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
+// wc worktree; other platforms inherit the runner timeout, as before, and
+// explicit per-test limits still win.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 
 describe.skipIf(!HAVE_GIT)("nen shu warmup, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
   let root = "";
