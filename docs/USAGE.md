@@ -11937,7 +11937,8 @@ It still never generates scenario-specific project *code* — a framework's own 
 
 Documentation repositories may confirm `--stack prose` (or `--accept-detected`
 after a documentation proposal). The pack writes one lane with unsupported
-seats and a plain `pull_request` workflow that runs only its declared lint row.
+seats and a workflow that runs on `pull_request` and on pushes to `main`: it
+fetches the pinned nen, runs `nen shu tools`, then only the declared lint row.
 It never infers `kind: process` or a lint tool. Supply an explicit argument array,
 for example `--lint-argv '["node","scripts/lint.mjs"]'`, to replace the lint seat.
 A top-level Markdown-only tree or `handbooks/INDEX.md` can propose this pack only
@@ -11945,9 +11946,13 @@ without a recognised build marker; proposal remains separate from confirmation.
 
 `--hook-only --marker-env <VAR> [--agent-trailer <key>]` installs only commit-msg
 from an existing `nen/workflow.json`, without requiring or creating a project
-lane. The workflow's admitted trailers and run trailer remain authoritative.
-Missing policy refuses. A different hook requires `--force` and a byte-preserving
-backup; redirected hook and backup paths refuse. `--dry-run` writes nothing.
+lane. The workflow's admitted trailers and run trailer remain authoritative; a
+`--run-trailer` the policy overrides is named in a `note:` line, as full `init`
+does. Missing policy refuses at exit 2. `--hook-path` must name a file called
+`commit-msg`. A different hook is a `refused` row at exit **1**, the same code
+full `init` uses; with `--force` it is backed up byte for byte to `<hook>.bak`
+first, and an existing `<hook>.bak` is refused at exit 1 rather than
+overwritten. Redirected hook and backup paths refuse. `--dry-run` writes nothing.
 The automation marker must still be explicitly supplied: no marker is inferred
 and human commits are not silently subjected to an automation-only rule.
 
@@ -11971,7 +11976,12 @@ nen scaffold init --repo <path> --marker-env <VAR>
                   (--stack <id> | --accept-detected)
                   [--hook-path .git/hooks/commit-msg] [--force]
                   [--canon-values-path .claude/canon-values.yml] [--scenario <name>]
+                  [--lint-argv '["tool","argument"]']
                   [--nen-ref vX.Y.Z] [--install-tools] [--dry-run] [--json]
+
+nen scaffold init --repo <path> --hook-only --marker-env <VAR> [--agent-trailer <key>]
+                  [--run-trailer <key>] [--hook-path <dir>/commit-msg] [--force]
+                  [--dry-run] [--json]
 ```
 
 **Arguments**
@@ -12100,9 +12110,10 @@ nen scaffold new --stack <id> --name <project> --dir <path>
 | `--agent-trailer <key>` | no | The git trailer key marking the acting agent. | Must match `[A-Za-z0-9][A-Za-z0-9-]*`. Omitted, defaults to this project family's own CI-plane provenance trailer ([Two provenance trailers](#two-provenance-trailers)) — the same default `init` applies. |
 | `--run-trailer <key>` | no | The git trailer key marking the run — an OPTIONAL second requirement. | Same shape rule. Written to `commits.runTrailer` when given; the automated half then requires it too, alongside `--agent-trailer`'s key. |
 | `--nen-ref vX.Y.Z` | no | The nen release the generated workflow pins. | Same rule and same refusals as [`init`](#nen-scaffold-init)'s. A fresh tree has no declaration to read a pin out of, so the answer is the greater of this binary's version and the declared minimum. |
+| `--run-native` | no | Run the declared native generator, for a seat whose mode is `generator` (Android, WinUI). | Resolved to an absolute path from `PATH` (never the working directory), probed for its declared help options, then run once with the declared argv. Never installs a tool or template and never runs `init` or another post-step. A manual seat or a stack with none is a `refused` plan at exit 2. Ignored under `--dry-run`. |
 | `--dry-run` | no | Print the tree it would write, and write nothing. | The declaration is *described* rather than shown: there is no tree yet to read a marker out of, and deriving the block by a second route is how two routes to one document drift. |
 
-**Output and exit codes** — one line per write, then the numbered post-steps. `--json` publishes `{ contract: "nen.scaffold.new/v0.1", path, postSteps, notes, writes, migrated: [], tools: null, exitCode }`. Native plans identify the selected path and every remaining post-step; `tools` stays null because the general toolchain check is separate. Notes and post-steps are also relayed to stderr. Exit **2** for every usage refusal above, all of them decided before the first write; exit **1** when a write was `refused` — the filesystem rejecting one of the tree's files, or the written tree carrying no marker `shu detect` recognises (a defect in the template, reported rather than hidden); exit **0** otherwise. A malformed bundled template is exit 1 too, naming the document and field: nothing the caller typed can produce it, so `--help` would be advice about the wrong file.
+**Output and exit codes** — one line per write, then the numbered post-steps. `--json` publishes `{ contract: "nen.scaffold.new/v0.1", path, postSteps, notes, writes, migrated: [], tools: null, exitCode }`. Native plans identify the selected path and every remaining post-step; `tools` stays null because the general toolchain check is separate. Notes and post-steps are also relayed to stderr. Exit **2** for every usage refusal above, all of them decided before the first write, and for a `path: "refused"` plan; exit **1** when a write was `refused` — the filesystem rejecting one of the tree's files, or the written tree carrying no marker `shu detect` recognises (a defect in the template, reported rather than hidden); exit **0** otherwise, including a printed native plan. Under `--run-native` only: exit **3** when this host is not one the seat declares; exit **5** when the tool is not on an absolute `PATH` entry, resolves only to a Windows `.cmd`/`.bat` shim, or its installed help lacks a declared option — nothing ran; exit **1** when the generator ran and failed, its own code in `generatorExitCode` (as `nen shu` reports a tool that ran and failed); exit **0** when it completed, leaving only the `init` post-step. A malformed bundled template is exit 1 too, naming the document and field: nothing the caller typed can produce it, so `--help` would be advice about the wrong file.
 
 **Example**
 
@@ -14668,7 +14679,7 @@ more. See also the [Exit codes](#exit-codes) convention.
 | `1` | the tool ran and failed. Nen exits 1 whatever the tool's own code was; the tool's code is in `steps[].exitCode`. A `nen/contract.json` that is **present and malformed** is also 1 — the file is there and says something nen cannot read, which is a repository defect rather than a mistyped invocation, and it is the code every family in this CLI answers an unreadable schema file with. The refusal names the file, the pointer and the expectation |
 | `2` | usage: **no** declaration, no `project` block, an unknown `--lane`, a placeholder nen cannot substitute, a **missing** `--target` or one that names no declared target, `--json` on a long-running verb without `--dry-run`, a path that resolves outside the repository, or a precondition that is not satisfied. On [`shu evidence`](#nen-shu-evidence): a missing `project.evidence` block, naming it — the **one** usage refusal that verb has, since it takes no lane and spawns no declared invocation for a placeholder or a precondition to apply to. No changed file matching a glob is **not** this — it is exit 0 with an empty `rows`/`suites` set, never an error |
 | `3` | **unsupported host** — the verb is real, this machine cannot run it. Never 1 (a retry wrapper would retry forever) and never 2 (the invocation was correct) |
-| `4` | **unsupported verb for this lane** — the declaration says so, in its own words. The invocation was correct; the answer is a fact about the repository. Across the seven stacks this family is designed for, it is the majority case. [`shu warmup`](#nen-shu-warmup) passes it through from the build (or test) it delegates, unchanged. On [`shu deploy`](#nen-shu-deploy) it is also the answer for a **destination** the declaration marks `unsupported` — one that has no command line at all — for the same reason and in the same words |
+| `4` | **unsupported verb for this lane** — the declaration says so, in its own words. The invocation was correct; the answer is a fact about the repository. Across the eight stacks this family is designed for, it is the majority case. [`shu warmup`](#nen-shu-warmup) passes it through from the build (or test) it delegates, unchanged. On [`shu deploy`](#nen-shu-deploy) it is also the answer for a **destination** the declaration marks `unsupported` — one that has no command line at all — for the same reason and in the same words |
 | `5` | the declared program could not be started at all — not installed, or not on `PATH`. On [`shu tools`](#nen-shu-tools) it is also the CHECK verdict for a host where anything is missing or is not the pinned version |
 
 **`--json`**, on every verb that executes one, is one object with these keys, in
@@ -15292,6 +15303,7 @@ then parses the results file it names under `artifacts`.
 
 ```text
 nen shu test [--repo <path>] [--lane <name>] [--select <id>[,<id>...]] [--dry-run] [--stream] [--heartbeat <s>] [--json]
+nen shu test [--repo <path>] --changed [--base <ref>] [--dry-run] [--json]
 ```
 
 **Output and exit codes** — as `build`, and `--json` is the family's [shared run report](#shu-run-report), with `contract: "nen.shu.test/v0.1"`. Like every executing verb in this family it is **`dry-run-gated`** in izanami's automation-policy table, so `nen watch until --command "nen shu test"` refuses and `nen shu test --dry-run` is the form a watcher or a loop can use. The reason is in [`--dry-run` discipline](#--dry-run-discipline) above and in `src/parse/izanami.ts`: the argv comes from a file in the *target* repository — a declared test task may well write, and one keystroke separates a golden-image check from its recorder — so the bare form is never certified, while the dry run is, because rendering and spawning nothing is a property of nen rather than a claim about that argv.
@@ -21998,7 +22010,7 @@ stays with each project's own toolchain — and a repository that writes its own
 `nen/contract.json` can drive any stack through `nen shu` today.
 
 **What those verbs can run, per stack, is already written down.**
-[`docs/STACK-MATRIX.md`](STACK-MATRIX.md) is the full reference: seven stacks ×
+[`docs/STACK-MATRIX.md`](STACK-MATRIX.md) is the full reference: eight stacks ×
 fourteen verbs, each cell either a command cited to the repository it was read
 from, `declared-only` (real for the stack, and the observed repositories
 disagree about what it means, so no default is proposed), or `unsupported` with

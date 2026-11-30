@@ -22,12 +22,17 @@ human trailer requirement is invented.
 
 - AC1/2: all four profiles declare first-party native seats. Default planning
   writes no native tree and names the actual project/destination followed by
-  init. Explicit `--run-native` is available for supported Android/WinUI
-  generators; Xcode/Compose manual seats name their wizard on refusal.
+  init. Explicit `--run-native` is declared for the Android and WinUI generator
+  seats, but runs only when the installed tool advertises every declared option.
+  The official WinUI template advertises no `--no-restore`, so WinUI execution is
+  refused at exit 5 today; whether another WinUI path is approved is an open
+  question on the PR. No real-host generator run is recorded for either seat.
+  Xcode/Compose manual seats name their wizard in a `refused` plan.
 - AC3: Compose and WinUI receive CI templates; the shared workflow explicitly
   uses Bash, including on the Windows runner.
 - AC4: JSON exposes `path`, ordered `postSteps` and notes for every native pack;
-  existing template plans report `template`.
+  existing template plans report `template`; a plan nen cannot carry out reports
+  `refused` with its reason and manual step.
 - AC5: each native pack's dry-run fixture pins its step list. The opt-in host
   smoke test generates a real tree only when the required tool and host are
   prepared and `NEN_NATIVE_SMOKE=1` is explicit. It then scaffolds, checks schema
@@ -60,8 +65,8 @@ an unofficial generator or installing prerequisites.
 
 ## Verification
 
-The focused compatibility run passed 729 tests with the two explicit missing-tool
-native smoke skips. It includes ordinary Shu command/detection, pack inertness,
-scaffolding, selector and CLI catalogue checks. Typecheck and scoped lint are
-recorded separately at the delivery head. Independent review found no remaining
-actionable finding in the reviewed selector/hook/native safety delta.
+Verification is recorded at the delivery head in the PR body's guards table,
+through the repository's declared lanes. Independent review findings and their
+dispositions are recorded in the PR body's hanten section; two remain open
+there: the WinUI execution path (#470 AC-1) and a prepared-host smoke receipt
+(#470 AC-5).

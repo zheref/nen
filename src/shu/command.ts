@@ -189,7 +189,12 @@ verbs:
               every coverage report its coverage row names, the run also
               records their capture sidecar (see --from-capture). With
               --select <id>[,<id>...] it runs the lane's declared FOCUSED form
-              instead -- see --select below.
+              instead -- see --select below. 'test --changed [--base <ref>]
+              --dry-run [--json]' runs NOTHING: it maps 'git diff
+              <base>...HEAD' onto each lane's project.lanes.<name>.paths
+              globs and reports the selected lanes, the uncovered paths and
+              the lanes that declare no paths (exit 0; 1 when Git cannot be
+              read faithfully). --base defaults to origin/<branch.base>.
   ui-test     Run the lane's UI/E2E suite.
   lint        Run the lane's linter and format check.
   typecheck   Run the lane's static type check (a TypeScript lane's
