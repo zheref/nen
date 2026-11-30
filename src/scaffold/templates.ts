@@ -432,10 +432,11 @@ export function stackHosts(stack: string): Readonly<Record<string, readonly stri
 /**
  * The template for one stack, or null when the catalogue proposes none.
  *
- * NULL IS AN ANSWER THE PACK GIVES, not an omission: two of the seven stacks
- * carry `scaffoldTemplate: null` with the pack's own reason beside it, and a
- * scaffold that invented a skeleton for a stack the catalogue declined to
- * propose one for would be nen deciding a project's shape. `scaffold init`
+ * NULL IS AN ANSWER THE PACK GIVES, not an omission: no bundled stack carries
+ * `scaffoldTemplate: null` today (#470 gave Compose desktop and WinUI one), but
+ * a pack that declines to propose one states its reason beside the null, and a
+ * scaffold that invented a skeleton for such a stack would be nen deciding a
+ * project's shape. `scaffold init`
  * reports the CI step `skipped` and says so.
  */
 export function templateForStack(stack: string): StackTemplate | null {

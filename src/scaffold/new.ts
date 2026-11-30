@@ -39,7 +39,7 @@ import {
 } from "../schema/workflow.js";
 import { detect } from "../shu/detect.js";
 import type { NativeExecution } from "./native-types.js";
-import { initStep, nativePlan, quote } from "./native.js";
+import { initStep, nativePlan, quote, refuseUnprintableDir } from "./native.js";
 import { PROGRAM } from "../version.js";
 import { renderCommitMsgHook, renderPreCommitHook, writeHookFile, type HookSpec } from "./hook.js";
 import { PRE_COMMIT_HOOK, bootstrapRef, type ScaffoldWrite, type WriteAction } from "./init.js";
@@ -159,27 +159,6 @@ export function scaffoldNew(options: ScaffoldNewOptions): ScaffoldNewResult {
       `--name '${options.name}' is not a project name ([A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]). It is written into this tree's own manifest, and a name that has to be escaped first was never one.`,
     );
   }
-  const nativeDir = postStepDir(options.dir);
-  requireEmptyDir(nativeDir);
-  if (options.nenRef !== undefined) bootstrapRef(nativeDir, options.nenRef);
-  const native = nativePlan({ ...options, dir: nativeDir });
-  if (native !== null) return { contract: SCAFFOLD_NEW_CONTRACT, stack: options.stack, name: options.name, dir: nativeDir, ...native, writes: [], migrated: [], tools: null };
-  // Every remaining refusal is a PLAN with `path: "refused"` (NN#470/AC-4):
-  // the reason and the manual step a caller takes instead, as data, exit 2.
-  const refusedPlan = (reason: string, manual: string): ScaffoldNewResult => ({
-    contract: SCAFFOLD_NEW_CONTRACT, stack: options.stack, name: options.name, dir: nativeDir, path: "refused",
-    writes: [], migrated: [], tools: null, exitCode: 2,
-    notes: [reason, "Nothing was written and no process was started."],
-    postSteps: [`${manual} Project name: ${quote(options.name)}; destination: ${quote(nativeDir)}.`, initStep({ ...options, dir: nativeDir })],
-  });
-  if (options.runNative) return refusedPlan(`--run-native requires a declared native scaffolder seat; '${options.stack}' declares none.`, `Run 'scaffold new' without --run-native, or create the tree with the stack's own tooling.`);
-  const template = templateForStack(options.stack);
-  if (template === null) {
-    return refusedPlan(`the catalogue proposes no scaffold template for '${options.stack}', so nen has no tree to write.`, `Create the project with its own generator.`);
-  }
-  if (template.noFreshTree !== null) {
-    return refusedPlan(`'scaffold new' has no fresh-tree form for '${options.stack}': ${template.noFreshTree}`, `Create the tree yourself.`);
-  }
   // The `--dir` spelling every post-step below is printed with -- and the one
   // this verb reports. Refused before the first write when it is ambiguous.
   const dir = postStepDir(options.dir);
@@ -189,7 +168,28 @@ export function scaffoldNew(options: ScaffoldNewOptions): ScaffoldNewResult {
   // the greater of this build's version and the template pack's minimum.
   const bootstrap = bootstrapRef(dir, options.nenRef);
   requireEmptyDir(dir);
-
+  const nativeDir = dir;
+  const native = nativePlan({ ...options, dir: nativeDir });
+  if (native !== null) return { contract: SCAFFOLD_NEW_CONTRACT, stack: options.stack, name: options.name, dir: nativeDir, ...native, writes: [], migrated: [], tools: null };
+  // Every remaining refusal is a PLAN with `path: "refused"` (NN#470/AC-4):
+  // the reason and the manual step a caller takes instead, as data, exit 2.
+  const refusedPlan = (reason: string, manual: string): ScaffoldNewResult => {
+    refuseUnprintableDir(nativeDir, options.platform);
+    return {
+      contract: SCAFFOLD_NEW_CONTRACT, stack: options.stack, name: options.name, dir: nativeDir, path: "refused",
+      writes: [], migrated: [], tools: null, exitCode: 2,
+      notes: [reason, "Nothing was written and no process was started."],
+      postSteps: [`${manual} Project name: ${quote(options.name)}; destination: ${quote(nativeDir)}.`, initStep({ ...options, dir: nativeDir })],
+    };
+  };
+  if (options.runNative) return refusedPlan(`--run-native requires a declared native scaffolder seat; '${options.stack}' declares none.`, `Run 'scaffold new' without --run-native, or create the tree with the stack's own tooling.`);
+  const template = templateForStack(options.stack);
+  if (template === null) {
+    return refusedPlan(`the catalogue proposes no scaffold template for '${options.stack}', so nen has no tree to write.`, `Create the project with its own generator.`);
+  }
+  if (template.noFreshTree !== null) {
+    return refusedPlan(`'scaffold new' has no fresh-tree form for '${options.stack}': ${template.noFreshTree}`, `Create the tree yourself.`);
+  }
   const writes: ScaffoldWrite[] = [];
   const notes: string[] = [];
   const values = { name: options.name, stack: options.stack };

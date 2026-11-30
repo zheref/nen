@@ -426,7 +426,8 @@ function runInit(context: CommandContext): number {
     forbidden.push(...["accept-detected", "install-tools"].filter(flag => context.args.booleans.has(flag)));
     if (forbidden.length) throw new VerbUsageError(`--hook-only does not take ${forbidden.map(flag => `--${flag}`).join(", ")}; it installs only commit-msg from existing policy.`);
     const result = scaffoldHookOnly({ root, hook, hookPath: context.args.values["hook-path"], force: context.args.booleans.has("force"), dryRun: context.args.booleans.has("dry-run") });
-    emit(context.io, context.json, result, result.writes.map(row => `${row.action}: ${row.path} -- ${row.why}`));
+    emit(context.io, context.json, result, [...result.writes.map(row => `${row.action}: ${row.path} -- ${row.why}`), ...result.notes.map(note => `note: ${note}`)]);
+    relayProse(context, result.notes.map(note => `note: ${note}`));
     return result.exitCode;
   }
   const stackFlag = context.args.values["stack"];
@@ -503,7 +504,7 @@ const INIT_ONLY_VALUES: readonly string[] = [
   "scenario",
   "directories",
 ];
-const INIT_ONLY_BOOLEANS: readonly string[] = ["hook-only","force", "install-tools", "accept-detected"];
+const INIT_ONLY_BOOLEANS: readonly string[] = ["hook-only", "force", "install-tools", "accept-detected"];
 
 function runNew(context: CommandContext): number {
   const offending = [
@@ -540,7 +541,9 @@ function runNew(context: CommandContext): number {
     dryRun: context.args.booleans.has("dry-run"),
   });
   const execution = planned.nativeExecution === undefined ? null : executeNative(planned.nativeExecution, context.seams);
-  const result = execution === null ? planned : { ...planned, ...execution, notes: [...planned.notes, ...execution.notes], postSteps: execution.exitCode === 0 ? planned.postSteps.slice(1) : planned.postSteps };
+  // After a generator that completed, its own step is done, so only `init`
+  // remains to print; any other outcome leaves the whole plan to the caller.
+  const result = execution === null ? planned : { ...planned, path: execution.path, exitCode: execution.exitCode, notes: [...planned.notes, ...execution.notes], postSteps: execution.exitCode === 0 ? planned.postSteps.slice(1) : planned.postSteps };
   emit(
     context.io,
     context.json,
@@ -552,6 +555,7 @@ function runNew(context: CommandContext): number {
       writes: result.writes,
       migrated: result.migrated,
       tools: result.tools,
+      ...(execution === null ? {} : { generatorExitCode: execution.generatorExitCode }),
       exitCode: result.exitCode,
     },
     renderNew(result),
@@ -586,7 +590,7 @@ const MIGRATE_REFUSED_VALUES: readonly string[] = [
   "dir",
   "nen-ref",
 ];
-const MIGRATE_REFUSED_BOOLEANS: readonly string[] = ["hook-only","run-native","force", "accept-detected", "install-tools"];
+const MIGRATE_REFUSED_BOOLEANS: readonly string[] = ["hook-only", "run-native", "force", "accept-detected", "install-tools"];
 
 function runMigrate(context: CommandContext): number {
   const offending = [

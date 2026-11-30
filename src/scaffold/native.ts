@@ -18,6 +18,18 @@ export function quote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
+/**
+ * Printed steps are POSIX single-quoted. A Windows shell does not read that
+ * escape (`'\''`), so a `'` in the destination could end the quoted string
+ * when the step is pasted there. Plans printed for Windows refuse it instead
+ * of quoting it wrongly (Feitan F1).
+ */
+export function refuseUnprintableDir(dir: string, platform: NodeJS.Platform, windowsOnlySeat = false): void {
+  if (dir.includes("'") && (platform === "win32" || windowsOnlySeat)) {
+    throw new VerbUsageError(`--dir '${dir}' contains a single quote. This plan is printed for a Windows shell, where nen's POSIX quoting does not hold; choose a destination without "'".`);
+  }
+}
+
 /** The follow-up `scaffold init` every non-template plan ends with, in one spelling. */
 export function initStep(options: { stack: string; dir: string; hook?: HookSpec; nenRef?: string }): string {
   const hookFlags = options.hook === undefined ? "--marker-env <YOUR_DECLARED_MARKER_VARIABLE>" : `--marker-env ${quote(options.hook.markerEnvVar)} --agent-trailer ${quote(options.hook.agentTrailer)}${options.hook.runTrailer === null ? "" : ` --run-trailer ${quote(options.hook.runTrailer)}`}`;
@@ -38,6 +50,8 @@ export function nativePlan(options: {
     return value as string[];
   };
   if (typeof seat.handoff !== "string" || typeof seat.source !== "string" || !["manual", "generator"].includes(String(seat.mode))) throw new VerbUsageError("nativeScaffolder needs mode, handoff and source.");
+  const declaredHosts = Array.isArray(seat.hosts) ? seat.hosts : [];
+  refuseUnprintableDir(options.dir, options.platform, declaredHosts.length > 0 && declaredHosts.every(host => host === "win32"));
   const postSteps = [String(seat.handoff).replaceAll("<name>", quote(options.name)).replaceAll("<dir>", quote(options.dir)) + ` Project name: ${quote(options.name)}; destination: ${quote(options.dir)}.`, initStep(options)];
   const notes = [`First-party instructions: ${seat.source}`, "No native marker, wrapper, IDE project, dependency or hook is fabricated. Post-steps require separate invocation."];
   if (!options.runNative || options.dryRun) return { path: "native-handoff", postSteps, notes, exitCode: 0 };

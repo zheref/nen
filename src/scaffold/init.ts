@@ -27,7 +27,7 @@
 // run never calls it.
 
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { VerbUsageError } from "../cli/command.js";
 import { containedPath, realContainment } from "../repo/contain.js";
 import { loadContract } from "../schema/contract.js";
@@ -1210,13 +1210,24 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
   };
 }
 
-/** Install only the trailer guard from an existing policy; no project lane is needed. */
+/**
+ * Install only the trailer guard from an existing policy; no project lane is needed.
+ *
+ * Refusals exit 1, as the full `init`'s hook refusal does (#450 AC-2: the
+ * existing-foreign-hook refusal is unchanged). The destination must be named
+ * `commit-msg` -- the only hook name Git calls for a message -- so `--force`
+ * cannot turn another tracked file into an executable script, and an existing
+ * `<hook>.bak` is never overwritten: the only copy of an earlier foreign hook
+ * would be lost (Feitan F3). A `--run-trailer` the existing policy overrides is
+ * named in `notes`, in the full `init`'s words.
+ */
 export function scaffoldHookOnly(options: Pick<ScaffoldInitOptions, "root" | "hook" | "hookPath" | "force" | "dryRun">): {
-  contract: string; writes: readonly ScaffoldWrite[]; exitCode: number;
+  contract: string; writes: readonly ScaffoldWrite[]; notes: readonly string[]; exitCode: number;
 } {
   const loaded = loadWorkflow(options.root);
   if (!loaded.present) throw new VerbUsageError(`--hook-only requires existing ${WORKFLOW_FILE}; no policy or lane was created.`);
   const path = containFlag(options.root, options.hookPath ?? join(".git", "hooks", "commit-msg"), "--hook-path");
+  if (basename(path) !== "commit-msg") throw new VerbUsageError(`--hook-only installs a commit-msg hook; --hook-path must name a file called 'commit-msg', not '${basename(path)}'.`);
   const hookContainment = realContainment(options.root, path);
   if (hookContainment.link !== null || !hookContainment.contained) throw new VerbUsageError("--hook-only refuses redirected hook paths; use a regular contained hook path.");
   for (const candidate of [path, `${path}.bak`]) {
@@ -1225,19 +1236,28 @@ export function scaffoldHookOnly(options: Pick<ScaffoldInitOptions, "root" | "ho
   }
   const policy = loaded.workflow.commits;
   if (!trailerAdmitted(policy, options.hook.agentTrailer)) throw new VerbUsageError(`--agent-trailer '${options.hook.agentTrailer}' is not admitted by ${WORKFLOW_FILE}.`);
+  const notes: string[] = [];
+  if (options.hook.runTrailer !== null && options.hook.runTrailer !== policy.runTrailer) {
+    notes.push(
+      policy.runTrailer === null
+        ? `--run-trailer '${options.hook.runTrailer}' is not required: this repository's ${WORKFLOW_FILE} already exists and states no commits.runTrailer, and an existing policy wins over this invocation's flags. Add "commits": { "runTrailer": "${options.hook.runTrailer}" } to that file (then re-run) to require it.`
+        : `--run-trailer '${options.hook.runTrailer}' is ignored: this repository's ${WORKFLOW_FILE} already states commits.runTrailer '${policy.runTrailer}', and an existing policy wins over this invocation's flags. The generated hook requires '${policy.runTrailer}', not '${options.hook.runTrailer}'.`,
+    );
+  }
   const desired = renderCommitMsgHook({ ...options.hook, runTrailer: policy.runTrailer }, refusedTrailerKeys(policy), true);
   const existing = existingText(path);
   const relativePath = relative(options.root, path).split(sep).join("/");
-  const row = (action: WriteAction, why: string, exitCode = 0): { contract: string; writes: readonly ScaffoldWrite[]; exitCode: number } => ({ contract: SCAFFOLD_INIT_CONTRACT, writes: [{ path: relativePath, action, why }], exitCode });
+  const row = (action: WriteAction, why: string, exitCode = 0): { contract: string; writes: readonly ScaffoldWrite[]; notes: readonly string[]; exitCode: number } => ({ contract: SCAFFOLD_INIT_CONTRACT, writes: [{ path: relativePath, action, why }], notes, exitCode });
   if (existing === desired) return row("skipped", "the same generated commit-msg hook is already installed");
-  if (existing !== null && !options.force) return row("refused", "a different commit-msg hook exists; pass --force to back it up and replace it", 4);
+  if (existing !== null && !options.force) return row("refused", "a different commit-msg hook exists; pass --force to back it up and replace it", 1);
+  if (existing !== null && existsSync(`${path}.bak`)) return row("refused", `${relativePath}.bak already exists and may be the only copy of an earlier hook; move it aside, then re-run with --force`, 1);
   if (options.dryRun) return row("would-create", existing === null ? "install only commit-msg" : "back up and replace commit-msg");
   try {
     mkdirSync(dirname(path), { recursive: true });
-    if (existing !== null) writeFileSync(`${path}.bak`, readFileSync(path));
+    if (existing !== null) writeFileSync(`${path}.bak`, readFileSync(path), { flag: "wx" });
     writeHookFile(path, desired);
     return row("created", "installed only commit-msg from existing workflow policy");
   } catch (error) {
-    return row("refused", `hook could not be written: ${(error as NodeJS.ErrnoException).code ?? "I/O error"}`, 4);
+    return row("refused", `hook could not be written: ${(error as NodeJS.ErrnoException).code ?? "I/O error"}`, 1);
   }
 }

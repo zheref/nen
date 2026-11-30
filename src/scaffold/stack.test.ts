@@ -1513,26 +1513,27 @@ describe("a proposal with more than one lane gets one CI job per lane", () => {
     expect(body).not.toContain("$comment");
   });
 
-  it("writes NO workflow when a lane's stack has no CI template, and names the manual step", async () => {
-    const root = twoStacks();
-    mkdirSync(join(root, "nen"), { recursive: true });
-    writeFileSync(join(root, "nen", "contract.json"), JSON.stringify({
-      $schema: "nen.contract/v0.1",
-      project: {
-        defaultLane: null,
-        lanes: { web: { stack: "nextjs", cwd: "apps/web" }, app: { stack: "expo", cwd: "apps/mobile" }, desk: { stack: "fixture-without-template", cwd: "." } },
-        verbs: { web: {}, app: {}, desk: {} },
-      },
-    }));
+  it("writes NO workflow when one detected lane cannot be covered, as a note rather than a red run", async () => {
+    // Every detectable stack now carries a CI template (#470 AC-3), so the
+    // uncovered lane here is one whose directory name is not a plain token.
+    // The property is the one this test always pinned: the run stays green,
+    // nothing is written for a partial lane set, and the manual step is named.
+    // The "no template" wording itself is pinned on laneWorkflow in
+    // templates.test.ts.
+    const root = twoStacks((tree): void => {
+      cpSync(markerTree("compose-desktop"), join(tree, "apps", "desk app"), { recursive: true });
+    });
+    const desk = detect(root, "linux").lanes.find((lane): boolean => lane.stack === "compose-desktop");
+    expect(desk?.lane, "the fixture must detect the uncoverable lane").toBe("desk app");
     const result = await capture(["scaffold", "init", "--accept-detected", ...TRAILERS], root);
-    // The existing custom declaration is preserved; overwriting it is refused.
-    expect(result.code).toBe(1);
+    // A note, not a refusal: every other step stands and the run is not red.
+    expect(result.code, result.err.join("\n")).toBe(0);
     // THE MUTATION THIS CATCHES: a workflow written for the covered lanes only,
     // a green check over a lane nothing built.
     expect(existsSync(join(root, WORKFLOW))).toBe(false);
     const out = result.out.join("\n");
     expect(out).toMatch(/the declaration has 3 lanes across 3 stacks/);
-    expect(out).toContain("'desk' (fixture-without-template): the catalogue proposes no template for 'fixture-without-template'");
+    expect(out).toContain("'desk app' (compose-desktop): its name is not a plain token");
     expect(out).toMatch(/The manual step: write \.github\/workflows\/nen-shu\.yml with one job per lane/);
     expect(out).toContain("'--repo . --lane <lane>'");
   });

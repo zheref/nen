@@ -1,6 +1,6 @@
 import { makeTempDir } from "../testing/tempdir.js";
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runFamily } from "../index.js";
 import { defaultSeams, type Seams } from "../seam/exec.js";
@@ -10,12 +10,17 @@ import { detect } from "../shu/detect.js";
 import { scaffoldCommand } from "./command.js";
 import { scaffoldMigrate } from "./migrate.js";
 import { scaffoldHookOnly, scaffoldInit } from "./init.js";
-import { executeNative } from "./native-exec.js";
+import { executeNative, resolveNativeTool } from "./native-exec.js";
 import { scaffoldNew } from "./new.js";
 
 const hook = { agentTrailer: "Fixture-Agent", runTrailer: null, markerEnvVar: "FIXTURE_AUTOMATED" };
 const temp = (): string => makeTempDir("nen-consumer-");
 const noSpawn = (): Seams => ({ ...defaultSeams(), run: (): never => { throw new Error("unexpected spawn"); }, platform: "linux", env: {} });
+/** A file standing for an installed tool on an absolute PATH entry; Windows-shaped (`.exe`) so the same fixture holds on every CI host. */
+function fakeTool(tool: string, suffix = ".exe"): { path: string; seams: Pick<Seams, "env" | "platform"> } {
+  const bin = temp(); const path = join(bin, tool + suffix); writeFileSync(path, ""); chmodSync(path, 0o755);
+  return { path, seams: { platform: "win32", env: { PATH: bin } } };
+}
 const policy = (root: string): void => { mkdirSync(join(root, "nen")); writeFileSync(join(root, "nen", "workflow.json"), JSON.stringify({ $schema: "nen.workflow/v0.1", commits: { allowedAttributionTrailers: ["Fixture-Agent"] } })); };
 
 describe("confirmed documentation scaffolding", () => {
@@ -72,27 +77,42 @@ describe("hook-only existing policy", () => {
   });
   it.skipIf(process.platform === "win32")("refuses hook, parent and backup symlinks without outside writes", () => {
     for (const kind of ["hook", "parent", "backup"]) {
-      const root = temp(); policy(root); const outside = temp(); const target = join(outside, "guard"); writeFileSync(target, "outside sentinel\n");
+      const root = temp(); policy(root); const outside = temp(); const target = join(outside, "commit-msg"); writeFileSync(target, "outside sentinel\n");
       if (kind === "parent") symlinkSync(outside, join(root, "redirect"));
-      else symlinkSync(target, join(root, kind === "hook" ? "guard" : "guard.bak"));
-      expect(() => scaffoldHookOnly({ root, hook, hookPath: kind === "parent" ? "redirect/guard" : "guard", force: true })).toThrow(/redirected|symlink/);
+      else symlinkSync(target, join(root, kind === "hook" ? "commit-msg" : "commit-msg.bak"));
+      expect(() => scaffoldHookOnly({ root, hook, hookPath: kind === "parent" ? "redirect/commit-msg" : "commit-msg", force: true })).toThrow(/redirected|symlink/);
       expect(readFileSync(target, "utf8")).toBe("outside sentinel\n");
     }
   });
   it("preserves non-UTF-8 bytes in a forced foreign hook backup", () => {
-    const root = temp(); policy(root); const path = join(root, "custom-hook");
+    const root = temp(); policy(root); const path = join(root, "hooks", "commit-msg"); mkdirSync(join(root, "hooks"));
     const original = Buffer.from([35, 33, 255, 254, 13, 10, 0]); writeFileSync(path, original);
-    expect(scaffoldHookOnly({ root, hook, hookPath: "custom-hook", force: true }).exitCode).toBe(0);
+    expect(scaffoldHookOnly({ root, hook, hookPath: "hooks/commit-msg", force: true }).exitCode).toBe(0);
     expect(readFileSync(path + ".bak")).toEqual(original);
   });
   it("backs up only with force, and dry-run creates nothing", () => {
-    const root = temp(); policy(root); const path = join(root, "custom-hook"); writeFileSync(path, "foreign\n");
-    expect(scaffoldHookOnly({ root, hook, hookPath: "custom-hook" }).exitCode).not.toBe(0);
+    const root = temp(); policy(root); const path = join(root, "hooks", "commit-msg"); mkdirSync(join(root, "hooks")); writeFileSync(path, "foreign\n");
+    expect(scaffoldHookOnly({ root, hook, hookPath: "hooks/commit-msg" })).toMatchObject({ exitCode: 1, writes: [{ action: "refused" }] });
     expect(readFileSync(path, "utf8")).toBe("foreign\n");
-    expect(scaffoldHookOnly({ root, hook, hookPath: "custom-hook", force: true, dryRun: true }).writes[0]?.action).toBe("would-create");
+    expect(scaffoldHookOnly({ root, hook, hookPath: "hooks/commit-msg", force: true, dryRun: true }).writes[0]?.action).toBe("would-create");
     expect(existsSync(path + ".bak")).toBe(false);
-    expect(scaffoldHookOnly({ root, hook, hookPath: "custom-hook", force: true }).exitCode).toBe(0);
+    expect(scaffoldHookOnly({ root, hook, hookPath: "hooks/commit-msg", force: true }).exitCode).toBe(0);
     expect(readFileSync(path + ".bak", "utf8")).toBe("foreign\n");
+  });
+  it("never overwrites an existing backup, and refuses a destination not named commit-msg", () => {
+    const root = temp(); policy(root); mkdirSync(join(root, "hooks")); const path = join(root, "hooks", "commit-msg");
+    writeFileSync(path, "foreign\n"); writeFileSync(path + ".bak", "older foreign\n");
+    expect(scaffoldHookOnly({ root, hook, hookPath: "hooks/commit-msg", force: true })).toMatchObject({ exitCode: 1, writes: [{ action: "refused" }] });
+    expect(readFileSync(path + ".bak", "utf8")).toBe("older foreign\n"); expect(readFileSync(path, "utf8")).toBe("foreign\n");
+    const workflow = readFileSync(join(root, "nen", "workflow.json"));
+    expect(() => scaffoldHookOnly({ root, hook, hookPath: "nen/workflow.json", force: true })).toThrow(/commit-msg/);
+    expect(readFileSync(join(root, "nen", "workflow.json"))).toEqual(workflow);
+  });
+  it("names a --run-trailer the existing policy overrides, as full init does", () => {
+    const root = temp(); policy(root);
+    const result = scaffoldHookOnly({ root, hook: { ...hook, runTrailer: "Fixture-Run" } });
+    expect(result.exitCode).toBe(0);
+    expect(result.notes.join("\n")).toMatch(/--run-trailer 'Fixture-Run' is (not required|ignored)/);
   });
 });
 
@@ -110,17 +130,17 @@ describe("declared native handoffs", () => {
     expect(result.postSteps[0]).toContain(`dotnet new winui -n 'Fixture' -o '${dir}' --no-restore`);
   });
   it("probes capabilities then runs only explicitly selected Android generator", () => {
-    const calls: string[][] = []; const dir = join(temp(), "project");
-    const seams: Seams = { ...noSpawn(), run: (exe, args) => { calls.push([exe, ...args]); return { code: 0, stdout: "--name --output", stderr: "", spawnFailed: false }; } };
+    const calls: string[][] = []; const dir = join(temp(), "project"); const tool = fakeTool("android");
+    const seams: Seams = { ...noSpawn(), ...tool.seams, run: (exe, args) => { calls.push([exe, ...args]); return { code: 0, stdout: "--name --output", stderr: "", spawnFailed: false }; } };
     const result = scaffoldNew({ stack: "gradle-android", name: "Fixture", dir, platform: "linux", runNative: true });
     expect(result.nativeExecution).toBeDefined();
-    expect(executeNative(result.nativeExecution!, seams).exitCode).toBe(0); expect(calls).toEqual([["android", "create", "--help"], ["android", "create", "--name=Fixture", `--output=${dir}`, "empty-activity-compose"]]);
+    expect(executeNative(result.nativeExecution!, seams).exitCode).toBe(0); expect(calls).toEqual([[tool.path, "create", "--help"], [tool.path, "create", "--name=Fixture", `--output=${dir}`, "empty-activity-compose"]]);
     expect(existsSync(join(dir, "nen"))).toBe(false);
   });
   it("refuses missing tools, incompatible hosts and manual execution", () => {
     const dir = join(temp(), "project");
-    const seams: Seams = { ...noSpawn(), run: () => ({ code: 127, stdout: "", stderr: "", spawnFailed: true }) };
-    expect(executeNative(scaffoldNew({ stack: "gradle-android", name: "Fixture", dir, platform: "linux", runNative: true }).nativeExecution!, seams).exitCode).toBe(5);
+    const seams: Seams = { ...noSpawn(), env: { PATH: "" } };
+    expect(executeNative(scaffoldNew({ stack: "gradle-android", name: "Fixture", dir, platform: "linux", runNative: true }).nativeExecution!, seams)).toMatchObject({ exitCode: 5, generatorExitCode: null });
     expect(scaffoldNew({ stack: "dotnet-winui", name: "Fixture", dir, platform: "linux", runNative: true }).exitCode).toBe(3);
     const manual = scaffoldNew({ stack: "xcode-ios", name: "Fixture", dir, platform: "darwin", runNative: true });
     expect(manual).toMatchObject({ path: "refused", exitCode: 2, writes: [] }); expect(manual.nativeExecution).toBeUndefined();
@@ -146,5 +166,60 @@ describe("declared native handoffs", () => {
     const out: string[] = []; const err: string[] = []; const dir = join(temp(), "project");
     const code = await runFamily(scaffoldCommand, ["scaffold", "new", "--stack", "compose-desktop", "--name", "Fixture", "--dir", dir, "--dry-run", "--json"], null, true, { out: line => out.push(line), err: line => err.push(line) }, noSpawn());
     expect(code, err.join("\n")).toBe(0); expect(JSON.parse(out.join("\n"))).toMatchObject({ path: "native-handoff", writes: [], postSteps: expect.any(Array) });
+  });
+});
+
+describe("scaffold new --run-native through the public command", () => {
+  async function runNative(stack: string, seams: Seams, dir = join(temp(), "project")): Promise<{ code: number; report: Record<string, unknown>; err: string }> {
+    const out: string[] = []; const err: string[] = [];
+    const code = await runFamily(scaffoldCommand, ["scaffold", "new", "--stack", stack, "--name", "Fixture", "--dir", dir, "--run-native", "--json"], null, true, { out: line => out.push(line), err: line => err.push(line) }, seams);
+    return { code, report: JSON.parse(out.join("\n")) as Record<string, unknown>, err: err.join("\n") };
+  }
+  function scripted(tool: { path: string; seams: Pick<Seams, "env" | "platform"> }, help: string, generatorCode: number, calls: string[][]): Seams {
+    return { ...noSpawn(), ...tool.seams, run: (exe, args): ReturnType<Seams["run"]> => { calls.push([exe, ...args]); return args.includes("--help") ? { code: 0, stdout: help, stderr: "", spawnFailed: false } : { code: generatorCode, stdout: "", stderr: "", spawnFailed: false }; } };
+  }
+  it("runs the probed generator by absolute path, then prints only the init step", async () => {
+    const calls: string[][] = []; const tool = fakeTool("android"); const dir = join(temp(), "project");
+    const result = await runNative("gradle-android", scripted(tool, "--name --output", 0, calls), dir);
+    expect(result.code, result.err).toBe(0);
+    expect(result.report).toMatchObject({ path: "native-handoff", generatorExitCode: 0, exitCode: 0, writes: [] });
+    expect(result.report["postSteps"]).toHaveLength(1); expect((result.report["postSteps"] as string[])[0]).toContain("scaffold init");
+    expect(calls.map(call => call[0])).toEqual([tool.path, tool.path]);
+    expect(calls[1]).toEqual([tool.path, "create", "--name=Fixture", `--output=${dir}`, "empty-activity-compose"]);
+  });
+  it("refuses at 5 without running the generator when installed help lacks --no-restore", async () => {
+    const calls: string[][] = []; const tool = fakeTool("dotnet");
+    const result = await runNative("dotnet-winui", scripted(tool, "-n -o --force", 0, calls));
+    expect(result.code).toBe(5);
+    expect(result.report).toMatchObject({ path: "refused", generatorExitCode: null, exitCode: 5 });
+    expect((result.report["notes"] as string[]).join("\n")).toContain("--no-restore");
+    expect(result.report["postSteps"]).toHaveLength(2); expect(calls).toHaveLength(1);
+  });
+  it("maps a failing generator to exit 1 and reports its own code separately", async () => {
+    for (const generatorCode of [2, 4, 77]) {
+      const calls: string[][] = [];
+      const result = await runNative("gradle-android", scripted(fakeTool("android"), "--name --output", generatorCode, calls));
+      expect(result.code, String(generatorCode)).toBe(1);
+      expect(result.report).toMatchObject({ path: "refused", generatorExitCode: generatorCode, exitCode: 1 });
+      expect(result.report["postSteps"]).toHaveLength(2); expect(calls).toHaveLength(2);
+    }
+  });
+  it("never resolves a tool from the working directory or a relative PATH entry", () => {
+    const cwdTool = fakeTool("android");
+    expect(resolveNativeTool("android", { platform: "win32", env: { PATH: `.;relative-bin;` } })).toHaveProperty("refusal");
+    expect(resolveNativeTool("android", { platform: "win32", env: { Path: cwdTool.seams.env["PATH"] } })).toEqual({ path: cwdTool.path });
+  });
+  it("refuses a Windows batch shim by name instead of starting it", async () => {
+    const calls: string[][] = []; const shim = fakeTool("android", ".cmd");
+    const result = await runNative("gradle-android", scripted(shim, "--name --output", 0, calls));
+    expect(result.code).toBe(5); expect(calls).toEqual([]);
+    expect((result.report["notes"] as string[]).join("\n")).toMatch(/script shim/);
+  });
+  it.each([["dotnet-winui", "linux"], ["xcode-ios", "win32"], ["prose", "win32"]] as const)("refuses a quote in --dir when the %s plan is printed for Windows (host %s)", (stack, platform) => {
+    expect(() => scaffoldNew({ stack, name: "Fixture", dir: join(temp(), "it's"), platform, dryRun: true })).toThrow(/single quote/);
+  });
+  it("keeps POSIX quoting for a quote in --dir on a POSIX-printed plan", () => {
+    const dir = join(temp(), "it's");
+    expect(scaffoldNew({ stack: "xcode-ios", name: "Fixture", dir, platform: "darwin", dryRun: true }).postSteps[1]).toContain(`'${dir.replaceAll("'", "'\\''")}'`);
   });
 });

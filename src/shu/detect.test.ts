@@ -1,4 +1,3 @@
-import { makeTempDir } from "../testing/tempdir.js";
 // src/shu/detect.test.ts -- the marker scan, against real fixture trees rather
 // than a mocked filesystem: `detect` reads directories, and a test that stubbed
 // `readdirSync` would prove only that the stub matches the assumptions of the
@@ -8,6 +7,7 @@ import { makeTempDir } from "../testing/tempdir.js";
 // `nen/` directory, and the `--write` cases build their tree in a temp
 // directory, so a run of this suite can never write into the checkout.
 
+import { makeTempDir } from "../testing/tempdir.js";
 import { describe, expect, it } from "vitest";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { toolsNamedIn } from "./fixtures/toolchain.js";
