@@ -47,9 +47,9 @@ describe("scaffoldInit", () => {
     expect(result.preCommitOutcome).toBe("refused");
     expect(result.hookError).toMatch(/linked worktree.*main checkout.*shared hooks/);
     expect(result.preCommitError).toBe(result.hookError);
-    const hookRows = result.writes.filter((write) => write.path.startsWith(join(".git", "hooks")));
+    const hookRows = result.writes.filter((write) => write.path.startsWith(".git/hooks/"));
     expect(hookRows.map((write) => write.action)).toEqual(["refused", "refused"]);
-    expect(result.writes.some((write) => write.path === join("nen", "contract.json") && write.action === (dryRun ? "would-create" : "created"))).toBe(true);
+    expect(result.writes.some((write) => write.path === "nen/contract.json" && write.action === (dryRun ? "would-create" : "created"))).toBe(true);
     expect(existsSync(join(root, "src"))).toBe(!dryRun);
     expect(existsSync(join(root, "nen", "contract.json"))).toBe(!dryRun);
     expect(readFileSync(join(root, ".git"), "utf8")).toBe(gitFile);
