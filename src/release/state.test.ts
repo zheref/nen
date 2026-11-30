@@ -66,7 +66,7 @@ describe("release state (NN#652)", () => {
     const r=await capture([{code:1,stderr:"sensitive-value"}]); expect(r.out+r.err).not.toContain("sensitive-value");
   });
   it("rejects unrelated flags and surplus arguments before tools", async () => {
-    for(const flags of [["--range","a..b"],["extra"],["--","extra"]]) {const r=await capture([],flags);expect(r.code).toBe(2);expect(r.seams.calls).toHaveLength(0);}
+    for(const flags of [["--range","a..b"],["--expect-tag-at","abc"],["extra"],["--","extra"]]) {const r=await capture([],flags);expect(r.code).toBe(2);expect(r.seams.calls).toHaveLength(0);}
   });
 
   for (const permission of ["READ", null]) it("AC-1: a positively visible release needs no write permission", async () => {

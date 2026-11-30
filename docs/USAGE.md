@@ -9435,7 +9435,8 @@ release — a tag is not a release.
 getsuga's local release machinery: `preflight` gathers every precondition of
 a release cut and reports the whole table, never stopping at the first
 failure; `resolve-target` and `self-check` answer two git-mechanical
-reachability questions the cut depends on. It never cuts the tag itself
+reachability questions the cut depends on; `unit-check` reads a release PR's
+unit membership; `state` reads one tag's GitHub Release, read-only. It never cuts the tag itself
 (`nen tag cut` does that) and never decides whether a held or live-chore
 release should proceed — those stay human calls.
 
@@ -9489,7 +9490,9 @@ nen release state --kind github --repo-slug <owner/name> --tag <tag> [--json]
 A positively observed release can be read with read access. To prove absence,
 an authenticated GitHub user with repository write access must establish draft
 visibility. A read-only or GitHub App credential with an invisible release
-returns “could not look”. Repository redirects are disabled and the returned
+returns “could not look”. The write-access proof is the user's repository role,
+not the credential's scope: trust `absent` only from a credential that can push
+(a read-only fine-grained token held by a writer may not see a draft). Repository redirects are disabled and the returned
 owner/name must match the requested destination. Authentication uses `gh`’s existing
 credential on github.com; no credential is printed or written.
 

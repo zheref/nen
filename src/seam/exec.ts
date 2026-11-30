@@ -243,7 +243,7 @@ export interface OutputWindow {
  *   * `abandon` -- stop asking AND stop waiting. The child is left running,
  *     untouched: nen releases its own hold on it (the pipes it was reading and
  *     the reference keeping this process alive) and answers `code: null,
- *     abandoned: true`. This is what "nen never kills what it started" costs on
+ *     abandoned: true`. This is what "the watched runner never kills what it started" costs on
  *     the one path where waiting forever is the alternative -- a caller that has
  *     spent every remedy the repository declared and is still being told
  *     nothing. It hands the terminal back and says the process is still there.
@@ -285,7 +285,7 @@ export interface StreamedResult {
  * Run a child and WATCH it: output relayed as it arrives, each chunk stamped,
  * and an optional watcher consulted on a fixed interval.
  *
- * It never kills what it started. See this file's header.
+ * The watched runner never kills what it started. See this file's header.
  */
 export type StreamedRunner = (
   command: string,

@@ -4,7 +4,11 @@ import { GH } from "../seam/exec.js";
 
 // A query can see draft releases by pending tag name. REST's by-tag endpoint
 // only finds published releases. Require a viewer allowed to see drafts before
-// interpreting null as absence. No release/tag mutation or asset download.
+// interpreting null as absence. viewerPermission is the USER's role, not the
+// credential's scope: a token narrower than its user (a read-only fine-grained
+// PAT held by a writer) is outside what this check can prove, so USAGE scopes
+// a trustworthy "absent" to a credential that can push. No release/tag
+// mutation or asset download.
 const QUERY = `query ReleaseState($owner:String!,$name:String!,$tag:String!,$cursor:String) {
   repository(owner:$owner,name:$name,followRenames:false) {
     nameWithOwner
@@ -43,6 +47,9 @@ export function releaseState(context: CommandContext): number {
   const [owner, name] = repo.split("/");
   const assets: Asset[] = [], ids = new Set<string>(), cursors = new Set<string>();
   let cursor: string | null = null, snapshot: string | null = null;
+  // The injected wall clock (not a monotonic one) so scripted seams can drive
+  // the deadline; a backward jump fails closed below and spawnSync's own
+  // relative timeout still bounds each child.
   let observedAt = context.seams.now().getTime();
   const deadline = observedAt + 30000;
   const budget = (): number => {

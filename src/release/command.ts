@@ -1,4 +1,5 @@
-// src/release/command.ts -- `nen release preflight`.
+// src/release/command.ts -- the `nen release` family (preflight, resolve-target,
+// self-check, unit-check and state).
 //
 // Gathers getsuga SKILL.md §2's six preconditions -- one `gh`/`git` call each,
 // plus caller-supplied facts for the two that need per-repository judgement
@@ -298,7 +299,7 @@ const DEFAULT_HOLD_VAR = "RELEASE_HOLD";
 export const releaseCommand: Command = {
   name: "release",
   subcommands: ["preflight", "resolve-target", "self-check", "unit-check", "state"],
-  summary: "Preflight table, target resolution, a release PR's self-enumeration check, and release-unit membership.",
+  summary: "Preflight table, target resolution, a release PR's self-enumeration check, release-unit membership, and one tag's GitHub Release state.",
   usage: USAGE,
   flags: {
     values: [
