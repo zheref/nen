@@ -342,19 +342,23 @@ describe("a directory surface on disk -- guard, write, check", () => {
     expect(guardSurface(root, renderSurface(row("claude-code"), sources(), PIN))).toEqual([]);
   });
 
-  it("refuses a marked orphan that holds a conflict, and still deletes one whose only '=======' is a setext heading (#349)", () => {
+  it("checks and refuses a marked orphan that holds a conflict, and still deletes one whose only '=======' is a setext heading (#349)", () => {
     const root = tempDir();
     const dir = join(root, ".claude", "rules");
     mkdirSync(dir, { recursive: true });
     const rendering = renderSurface(row("claude-code"), sources(), PIN);
     const conflicted = `${fileMarker(PIN, "99-gone.md")}\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> topic\n`;
     writeFileSync(join(dir, "99-gone.md"), conflicted);
+    const checked = checkSurface(root, rendering, PIN, sources());
+    expect(checked.conflicts).toContainEqual({ path: ".claude/rules/99-gone.md", line: 2 });
+    expect(checked.extra).not.toContain(".claude/rules/99-gone.md");
     expect(guardSurface(root, rendering)).toEqual([
       ".claude/rules/99-gone.md has an unresolved merge conflict (line 2: '<<<<<<< HEAD'), so it is not regenerated over and nothing is written. Finish the merge -- resolve the conflict, or check out either side -- then regenerate.",
     ]);
     expect(readFileSync(join(dir, "99-gone.md"), "utf8")).toBe(conflicted);
     writeFileSync(join(dir, "99-gone.md"), `${fileMarker(PIN, "99-gone.md")}\nTesting\n=======\n`);
     expect(guardSurface(root, rendering)).toEqual([]);
+    expect(checkSurface(root, rendering, PIN, sources()).extra).toContain(".claude/rules/99-gone.md");
     expect(writeSurface(root, rendering).deleted).toEqual([".claude/rules/99-gone.md"]);
   });
 

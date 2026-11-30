@@ -810,7 +810,15 @@ function checkDirectory(root: string, rendering: SurfaceRendering, rule: Directo
   const foreign: string[] = [];
   for (const entry of directoryEntries(root, rule)) {
     if (generated.has(entry.path)) continue;
-    (entry.marked ? extra : foreign).push(entry.path);
+    if (!entry.marked) {
+      foreign.push(entry.path);
+      continue;
+    }
+    // A marked orphan that still holds a conflict is not one generate would
+    // delete: guardSurface refuses it. Name the conflict, as generate does.
+    const conflict = findConflictMarker(normalizeEol(readFileSync(absolute(root, entry.path), "utf8")));
+    if (conflict !== null) conflicts.push({ path: entry.path, line: conflict.line });
+    else extra.push(entry.path);
   }
   return {
     ...emptyReport(rendering),

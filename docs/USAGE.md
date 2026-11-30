@@ -12455,13 +12455,13 @@ Per surface, a file is:
 |---|---|
 | `ok` | byte-identical to a fresh rendering at `--source@--ref` (line endings normalised, so a CRLF checkout is not drift) |
 | `missing` | canon has it; the mirror does not |
-| `extra` | the mirror has a **marked** file (or block section) with no canon source -- an orphan `generate` would delete |
+| `extra` | the mirror has a **marked** file (or block section) with no canon source -- an orphan `generate` would delete; a marked orphan that holds a conflict is `conflict` instead, and `generate` refuses it |
 | `stale` | marked for another source, ref or scenario: generated, never regenerated after the pin moved |
 | `hand-edited` | marked for this pin but not a fresh rendering's bytes -- or carrying no marker at all where a canon file should be |
 | `conflict` | an unresolved merge conflict (`<<<<<<<` or `>>>>>>>`) in a destination, named with its first line; not also counted as hand-edited. A lone `=======` stays `hand-edited` |
 | `foreign` | an unmarked file with no canon source beside the mirror: the consumer's own, reported, **not drift** |
 
-On a document surface the block's sections are classified one canon file at a time (a section canon dropped is `extra`; text between the `BEGIN` line and the first section is `extra` too, as `(text inside the block before its first canon section)`); a document with no block reads `missing` whole, a block whose marker pair is broken reads `hand-edited` whole, and prose outside the block is nobody's drift. A destination that holds a real conflict is reported once, for that whole file, and is not also hand-edited.
+On a document surface the block's sections are classified one canon file at a time (a section canon dropped is `extra`; text between the `BEGIN` line and the first section is `extra` too, as `(text inside the block before its first canon section)`); a document with no block reads `missing` whole, a block whose marker pair is broken reads `hand-edited` whole, and prose outside the block is nobody's drift -- save a real conflict: a destination that holds one, inside the block or outside it, is reported once, for that whole file, and is not also hand-edited, because `generate` refuses to write over it.
 
 **Usage**
 
