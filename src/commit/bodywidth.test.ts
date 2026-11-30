@@ -305,7 +305,7 @@ describe("lineLengthFindings -- the one check both verbs run", () => {
     const root = join(makeTempDir("nen-bodywidth-"), "checkout-p");
     mkdirSync(join(root, ".git"), { recursive: true });
     // A suffix ending in 'p' failed the former `[^p]$` assertion (macOS CI on
-    // #498). The note is the sentence plus this directory, final character included.
+    // zheref/nen#498). The note is the sentence plus this directory, final character included.
     const found = lineLengthFindings(message("short"), readLineLengthRules(root, declared(50)));
     expect(found).toEqual({
       refusals: [],
