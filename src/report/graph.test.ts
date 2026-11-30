@@ -158,6 +158,19 @@ describe("nen report mermaid", () => {
     expect(captured.err).toEqual([]);
   });
 
+  it("prints `flowchart LR`, then exactly one line per node and one per edge, then the class definitions (zheref/nen#220 AC-5)", async () => {
+    const document = JSON.parse(readFileSync(GRAPH_FILE, "utf8")) as { nodes: unknown[]; edges: unknown[] };
+    expect([document.nodes.length, document.edges.length]).toEqual([6, 4]);
+    const captured = await capture(["report", "mermaid", "--graph", GRAPH_FILE]);
+    expect(captured.code).toBe(0);
+    const [header, ...rest] = captured.out;
+    expect(header).toBe("flowchart LR");
+    const body = rest.filter((line): boolean => !line.startsWith("  classDef "));
+    expect(body).toHaveLength(document.nodes.length + document.edges.length);
+    expect(body.filter((line): boolean => /^ {2}[a-z0-9-]+\["/.test(line))).toHaveLength(6);
+    expect(body.filter((line): boolean => /^ {2}[a-z0-9-]+ (-->|-\.->)/.test(line))).toHaveLength(4);
+  });
+
   it("refuses a missing --graph by name, and a malformed document at exit 2", async () => {
     const missing = await capture(["report", "mermaid"]);
     expect(missing.code).toBe(2);
