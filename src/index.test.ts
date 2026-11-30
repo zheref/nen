@@ -10,6 +10,7 @@ import { ALT_REPO, BANKAI_REPO, LEGACY_REPO } from "./schema/fixtures/paths.js";
 import { defaultSeams, type CommandResult, type Seams } from "./seam/exec.js";
 import { VERSION } from "./version.js";
 import { noPortProbe } from "./seam/scripted.js";
+import { makeTempDir } from "./testing/tempdir.js";
 
 // `capture` is ASYNC because ./index.ts's `run()` is (../verbs/pr_ready.ts
 // reads GitHub over the network). Every call site below awaits it.
@@ -758,7 +759,7 @@ describe("nen schema check -- the policy row's own refusal sentence", () => {
 
 describe("nen schema check -- reports.sections and review.scopes rows (zheref/nen#220 AC-4)", () => {
   const withWorkflow = (workflow: unknown): string => {
-    const root = mkdtempSync(join(tmpdir(), "nen-cli-sections-"));
+    const root = makeTempDir("nen-cli-sections-");
     mkdirSync(join(root, "nen"), { recursive: true });
     for (const file of ["labels.json", "repos.json", "colors.yml"]) {
       copyFileSync(join(BANKAI_REPO, "nen", file), join(root, "nen", file));
