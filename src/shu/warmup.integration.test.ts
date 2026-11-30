@@ -66,6 +66,12 @@ const WHO = ["-c", "user.name=nen test", "-c", "user.email=nen@example.invalid",
  */
 const PINNED = ["-c", "core.autocrlf=false", "-c", "protocol.file.allow=always"];
 
+// NN#712: the shared Windows pool runs these sequential real-Git cases past
+// 5s under load (observed 5.0-8.5s on PR #620's CI and on main at 8ec2f186).
+// Allow bounded Git/filesystem overhead on win32 only; other platforms
+// inherit the runner timeout and explicit cases keep their limits.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+
 function git(cwd: string, args: readonly string[]): { code: number; stdout: string; stderr: string } {
   // The host's editors never decide a fixture: GIT_EDITOR and
   // GIT_SEQUENCE_EDITOR outrank the -c core.editor / sequence.editor the
@@ -131,7 +137,7 @@ async function warmup(argv: readonly string[]): Promise<{ code: number; out: str
   return { code, out, err };
 }
 
-describe.skipIf(!HAVE_GIT)("nen shu warmup, against the real git", () => {
+describe.skipIf(!HAVE_GIT)("nen shu warmup, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
   let root = "";
   let upstream = "";
   let work = "";

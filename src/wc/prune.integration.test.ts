@@ -12,6 +12,12 @@ import { parsePrunePlan, type PruneReport } from "./prune.js";
 import { scrubbedGitEnv } from "./worktree.js";
 
 const roots: string[] = [];
+
+// NN#712: the shared Windows pool runs these sequential real-Git cases past
+// 5s under load (observed 5.0-8.5s on PR #620's CI and on main at 8ec2f186).
+// Allow bounded Git/filesystem overhead on win32 only; other platforms
+// inherit the runner timeout and explicit cases keep their limits.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 const env = { ...process.env, ...scrubbedGitEnv(process.env) };
 function git(root: string, ...args: string[]): string {
@@ -43,7 +49,7 @@ const local = { kind: "local-branch", ref: "refs/heads/topic", base };
 const remoteItem = { kind: "remote-branch", remote: "origin", ref: "refs/heads/topic", base };
 const tracking = { kind: "remote-ref", remote: "origin", ref: "refs/remotes/origin/topic", base };
 
-describe("wc prune -- explicit targets, real disposable repositories", () => {
+describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_SUITE_OPTIONS, () => {
   it("honestly refuses unsupported local removals in the default dry run without writes", async () => {
     const w = world(); git(w.repo, "worktree", "add", w.tree, "topic");
     const before = git(w.repo, "show-ref"); const calls: string[][] = [];

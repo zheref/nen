@@ -53,6 +53,12 @@ function usableGit(): boolean {
 
 const HAVE_GIT = usableGit();
 
+// NN#712: the shared Windows pool runs these sequential real-Git cases past
+// 5s under load (observed 5.0-8.5s on PR #620's CI and on main at 8ec2f186).
+// Allow bounded Git/filesystem overhead on win32 only; other platforms
+// inherit the runner timeout and explicit cases keep their limits.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+
 function pin(repo: string): void {
   mustGit(repo, ["config", "core.autocrlf", "false"]);
   mustGit(repo, ["config", "user.name", "nen test"]);
@@ -126,7 +132,7 @@ if (!HAVE_GIT) {
   it.skip("SKIPPED: no git >= 2.31 on PATH -- the swap fixtures need a real git", () => undefined);
 }
 
-describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, ported in order", () => {
+describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, ported in order", REAL_GIT_SUITE_OPTIONS, () => {
   it("01 return with no swap is refused (2)", async () => {
     expect((await wc(["swap", "--return"], C)).code).toBe(2);
   });
@@ -280,7 +286,7 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, p
   });
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", () => {
+describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", REAL_GIT_SUITE_OPTIONS, () => {
   it("a branch name shared by two worktree directory names is refused (2) -- pass the path", async () => {
     const twin = join(root, "twin", "feat");
     mustGit(C, ["worktree", "add", "--quiet", "-b", "other", twin]);
@@ -371,7 +377,7 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", () => {
 
 // ── Copilot's review on #242: one regression per finding ─────────────────────
 
-describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", () => {
+describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", REAL_GIT_SUITE_OPTIONS, () => {
   it("a record with a malformed optional field is refused (1), never coerced to null", async () => {
     const record = join(C, ".git", STATE_FILE);
     writeFileSync(record, JSON.stringify({ contract: "nen.wc.swap.state/v0.1", target: W, branch: "feat", mode: "view", home: "main", homeSha: headOf(C), parked: 123 }));
