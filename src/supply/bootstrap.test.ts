@@ -67,6 +67,34 @@ function posixPath(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
+// A transport that is UNREACHABLE, offline and instant. Two wrapper cases below
+// need "a ref that cannot resolve to a release" and used to get it by asking real
+// GitHub about `zheref/nen` at `v0.0.0-does-not-exist`: a live `gh` call plus a
+// `curl --retry 3 --retry-delay 2` fallback, i.e. seconds of real network under
+// the runner's 5s default (flaked on macOS at the "EMPTY path" case and on
+// Windows at the "relays the script's exit code" case). The behaviour under test
+// is what the wrapper does with the script's REFUSAL, not whether GitHub answers,
+// so both fetchers are stubbed onto PATH ahead of the real ones and fail at once.
+// Same technique as the `gh` stub in the end-to-end suite; shell written to a temp
+// directory at test time, so AK-11's allowlist (shell FILES in the repo) is
+// untouched. `curl` is stubbed too, so a `gh` miss can never fall through to a
+// real network call.
+function unreachableTransportEnv(): Record<string, string> {
+  const binDir = mkdtempSync(join(tmpdir(), "nen-bs-offline-"));
+  for (const tool of ["gh", "curl"]) {
+    const stub = join(binDir, tool);
+    writeFileSync(stub, "#!/usr/bin/env bash\nexit 22\n");
+    chmodSync(stub, 0o755);
+  }
+  const sep = process.platform === "win32" ? ";" : ":";
+  return { PATH: `${binDir}${sep}${process.env["PATH"] ?? ""}` };
+}
+
+// Windows runs bash through Git Bash, whose process start-up alone can eat most of
+// the 5s default on the shared pool (see SHELL_E2E_SUITE_OPTIONS below). Other
+// platforms inherit the runner timeout, as before.
+const SHELL_CASE_TIMEOUT = process.platform === "win32" ? 15_000 : undefined;
+
 // A real SHA-256 of a real file, computed by the script itself -- so the fixture
 // can never disagree with the thing under test.
 function sha256Of(path: string): string {
@@ -412,11 +440,14 @@ describe("nen bootstrap -- the TypeScript wrapper", () => {
       source: "zheref/nen",
       cacheDir: cache,
       cwd: REPO_ROOT,
+      env: unreachableTransportEnv(),
     });
     expect(result.path).toBe("");
-    expect([BootstrapExit.MANIFEST, BootstrapExit.DOWNLOAD]).toContain(result.code);
-    expect(isRetryable(result.code) || result.code === BootstrapExit.MANIFEST).toBe(true);
-  });
+    // With the transport unreachable the manifest fetch fails, and that is
+    // EXIT_MANIFEST by contract -- exactly, not "one of two".
+    expect(result.code).toBe(BootstrapExit.MANIFEST);
+    expect(result.stderr).toMatch(/could not retrieve SHA256SUMS/);
+  }, SHELL_CASE_TIMEOUT);
 });
 
 // --- end to end, with the transport stubbed ---------------------------------
@@ -617,10 +648,11 @@ describe("nen bootstrap -- corrections from review", () => {
       source: "zheref/nen",
       cacheDir: cache,
       cwd: REPO_ROOT,
+      env: unreachableTransportEnv(),
     });
     expect(result.code).not.toBe(BootstrapExit.OK);
     expect(result.path).toBe("");
-  });
+  }, SHELL_CASE_TIMEOUT);
 
   it.skipIf(!BASH)("empties the path even if the script were to print one on failure", () => {
     // Proved rather than asserted: a stub that prints a path AND exits non-zero
