@@ -7777,8 +7777,8 @@ matched row's `order` — `because`, `fallbacks`), `pairs` (an array of `{ job, 
 fallbackFrom, phase, phaseName, cell, winner, runnerUp, companion?, role? }`), `aggregate` (`skipped`, `tally`),
 `winner`, `runnerUp`, `fallback` and `recommended` (each `{ alias, provider, family, reviewer, surface, tier, surfaceAlias,
 restart, effortControl, interactive, note, substituted, snapshot, liveLookup }`; `fallback` adds `basis` and `substitutes`), `effort` (`score`, `weight`,
-`level`, `derivation`, `surfaceEffort`), `mismatch` (`null`, or `{ match, within, readable, compares: [{ field, session,
-primary, recommended, verdict }] }` with `verdict` one of `match`, `mismatch`, `unread`), `effortId` and
+`level`, `derivation`, `surfaceEffort`), `mismatch` (`null`, or `{ match, compares: [{ field, session,
+recommended, verdict, primary }], within, readable }` with `verdict` one of `match`, `mismatch`, `unread`), `effortId` and
 `record` (the written path, or `null`); `domain`, `aggregate`, `winner`, `runnerUp`, `fallback`, `recommended` and `effort` are
 `null` when undirectable, and `runnerUp` is also `null` when no alias distinct from the winner exists. Exit 0 for every resolution, **including a mismatch and an
 undirectable one**; exit 1 for an invalid registry or taxonomy (an unknown predicate shape, a cell
