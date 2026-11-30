@@ -5354,10 +5354,13 @@ push. **Which remote** it goes to is decided in this order, and nowhere else:
 
 1. **No upstream:** `--remote <name>` when given (it must be one `git remote`
    lists), else `origin`; the push automatically tracks `<remote>/<branch>`.
-   With no `--remote`, a `branch.<b>.pushRemote` or `branch.<b>.remote` that
-   names another remote than `origin` is refused at exit 2 before anything
-   runs: a push to `origin` would ignore it, and its `-u` would rewrite
-   `branch.<b>.remote`. Pass `--remote <name>` to say which remote you mean.
+   With no `--remote`, either of `branch.<b>.pushRemote` and
+   `branch.<b>.remote` naming another remote than `origin` is refused at
+   exit 2 before anything runs (both are read, so `pushRemote=origin` beside
+   `remote=fork` is refused too): a push to `origin` would ignore it, and its
+   `-u` would rewrite `branch.<b>.remote`. Pass `--remote <name>` to say which
+   remote you mean. `remote.pushDefault` is not read: the push argv always
+   names its remote, so git never consults it, and `-u` never rewrites it.
    A configured upstream still counts after its remote-tracking ref is
    pruned. When its branch is the branch's own name and the remote no longer
    has it (pruned or not), a bare publish pushes it back there with the
@@ -5450,6 +5453,20 @@ nen wc publish --repo <path> [--set-upstream] [--remote <name>] [--dry-run] [--j
 > through, because it is what keeps a branch name from being read as an
 > option. The same floor applies to [`wc catch-up`](#nen-wc-catch-up).
 
+**Its git environment.** Every git call `wc publish` makes drops `GIT_DIR`,
+`GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`,
+`GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_COMMON_DIR`, `GIT_NAMESPACE`,
+`GIT_CEILING_DIRECTORIES`, `GIT_DISCOVERY_ACROSS_FILESYSTEM`,
+`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` with every
+`GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>`, `GIT_EXEC_PATH`, `GIT_PREFIX` and
+the four pathspec switches, so an inherited value cannot point it at another
+repository. `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and
+`GIT_CONFIG_NOSYSTEM` pass through. It sets `GIT_OPTIONAL_LOCKS=0` and
+`GIT_TERMINAL_PROMPT=0`, the same environment [`wc worktree`](#nen-wc-worktree)
+uses. The last one means an HTTPS remote with no credential helper is not
+prompted for: the fetch or push fails at exit 1 naming git's error. Configure
+a credential helper, or use SSH.
+
 **Refused at exit 2:** a detached `HEAD` (no branch to push); the trunk —
 [`nen/workflow.json`](#nenworkflowjson)'s `branch.base`, and `main`/`master`
 whatever the policy says — because the trunk moves by merging a pull request,
@@ -5465,13 +5482,21 @@ looks like a refspec or a force on the command line: a positional, a `+`, a
 `:`, and `--force`, which the strict parser already refuses as an unknown
 option; a `--remote` shaped like an option, a refspec or a path, one `git
 remote` does not list, or one that contradicts a same-name upstream without
-`--set-upstream` (rule 2); and an upstream whose branch name is not the
-current branch's, without `--set-upstream` (#271, above). The branch the
+`--set-upstream` (rule 2); an upstream whose branch name is not the
+current branch's, without `--set-upstream` (#271, above); a
+`branch.<b>.pushRemote`/`branch.<b>.remote` naming another remote than
+`origin` on a first publish without `--remote` (rule 1); and configured
+tracking git cannot resolve — `branch.<b>.merge` is set but
+`%(upstream:short)` is empty — named by its cause: `branch.<b>.remote` is
+unset, or that remote's fetch mapping does not cover the branch. Either way
+the refusal names `git branch --unset-upstream` as the other way out, and
+nothing is pushed or rewritten. The branch the
 upstream tracks passes the same two checks before it is fetched, and the
 fetch is `git fetch --end-of-options <remote>
 refs/heads/<branch>:refs/remotes/<remote>/<branch>`, from the upstream's own
-remote. **Exit 1, nothing
-pushed:** any other fetch failure, including a missing ref on a kept upstream;
+remote. A missing ref on a same-name upstream, or on one `--set-upstream` is
+replacing, is `ahead: null` and said so, not a failure (rule 1). **Exit 1, nothing
+pushed:** any other fetch failure;
 and the ref the push moves exists and the local branch is not a
 fast-forward of it (fetched first, then `git merge-base --is-ancestor <ref>
 HEAD` — the upstream, or `<remote>/<branch>` when `--set-upstream` is
