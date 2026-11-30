@@ -40,6 +40,16 @@ describe("read-only changed lane selection", () => {
     const result = await select([pattern], { stdout: "src/two/exact.ts\0" });
     expect(result.report?.["selected"]).toContainEqual({ lane: "one", paths: ["src/two/exact.ts"] });
   });
+  it.each([["src/one/?.ts", "src/one/\u{1F600}.ts"], ["src/one/a?b.ts", "src/one/a\u{10348}b.ts"], ["src/one/??.ts", "src/one/é\u{1F600}.ts"]])("matches one supplementary code point per ? in %s", async (pattern, path) => {
+    const result = await select([pattern], { stdout: `${path}\0` });
+    expect(result.report?.["selected"]).toEqual([{ lane: "one", paths: [path] }]);
+    expect(result.report?.["uncovered"]).toEqual([]);
+  });
+  it("does not let one ? span two supplementary code points", async () => {
+    const result = await select(["src/one/?.ts"], { stdout: "src/one/\u{1F600}\u{1F600}.ts\0" });
+    expect(result.report?.["selected"]).toEqual([]);
+    expect(result.report?.["uncovered"]).toEqual(["src/one/\u{1F600}\u{1F600}.ts"]);
+  });
   it("scrubs repository/config redirects and disables lazy fetch and optional locks", async () => {
     const result = await select();
     expect(result.code).toBe(0);

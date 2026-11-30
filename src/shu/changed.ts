@@ -30,7 +30,9 @@ export function changedLanes(context: CommandContext, root: string): number {
   const declared = Object.values(project.lanes).filter(lane => lane.paths?.length);
   const selected = declared.flatMap(lane => {
     // Git paths may contain line breaks; globstar still means every character.
-    const rules = lane.paths!.map(pattern => new RegExp(globToRegExp(pattern.split("/").filter((part, index, parts) => part !== "**" || parts[index - 1] !== "**").join("/")).source, "s"));
+    // Unicode mode makes `?` one code point, so an astral character such as an
+    // emoji is one `?`, never two UTF-16 halves (NN#500/AC-1).
+    const rules = lane.paths!.map(pattern => new RegExp(globToRegExp(pattern.split("/").filter((part, index, parts) => part !== "**" || parts[index - 1] !== "**").join("/")).source, "su"));
     const matched = paths.filter(path => rules.some(rule => rule.test(path)));
     return matched.length ? [{ lane: lane.name, paths: matched }] : [];
   });
