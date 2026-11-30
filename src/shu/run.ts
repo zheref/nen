@@ -440,12 +440,17 @@ function kindWidth(preconditions: readonly AssertedPrecondition[]): number {
 /** Shared prerequisite detail for direct execution and delegated warmup reports. */
 export function describePrecondition(entry: AssertedPrecondition, width: number): string {
   const mark = entry.satisfied === true ? "ok  " : entry.satisfied === false ? "FAIL" : "????";
-  const value = Array.isArray(entry.value) ? entry.value.join(" ") : String(entry.value);
+  // EVERY DECLARED STRING IS SANITIZED HERE, not only `why` (Feitan F2 on
+  // zheref/nen#620): this line reaches stderr through `shu warmup`'s refusal
+  // too, and a declaration's value or kind carrying an escape sequence must
+  // not rewrite the terminal it is read on. The --json report keeps the bytes.
+  const value = plainLine(Array.isArray(entry.value) ? entry.value.join(" ") : String(entry.value));
+  const kind = plainLine(entry.kind);
   // THE DIRECTION IS PRINTED BESIDE THE VALUE, not only in the failure tail: a
   // row reading `ok   port 3000` says nothing about which state was wanted, and
   // a reader checking a table before they let a build run is checking exactly
   // that.
-  const asked = entry.expect === null ? "" : ` (expect ${entry.expect})`;
+  const asked = entry.expect === null ? "" : ` (expect ${plainLine(entry.expect)})`;
   const tail =
     entry.satisfied === true
       ? ""
@@ -462,10 +467,10 @@ export function describePrecondition(entry: AssertedPrecondition, width: number)
             // dropped SYN, a loaded host, a listener that accepted and went
             // quiet. Reported where every other unassertable row is reported.
             ` -- the connection to 127.0.0.1:${String(entry.value)} neither completed nor was refused within ${PORT_PROBE_TIMEOUT_MS}ms, so nen cannot say whether it is ${entry.expect === "free" ? "free" : "listening"}. An unperformed check is never reported as a clean one`
-          : ` -- nen cannot assert a precondition of kind '${entry.kind}'${
+          : ` -- nen cannot assert a precondition of kind '${kind}'${
               Array.isArray(entry.value) ? " stated as a LIST of values" : ""
             } in this release (it asserts: ${ASSERTABLE_KINDS.join(", ")} -- 'path' and 'env' as one string, 'port' as one number). An unperformed check is never reported as a clean one`;
-  return `  ${mark}  ${entry.kind.padEnd(width)} ${value}${asked}${tail}${entry.satisfied !== true && entry.why ? ` -- ${plainLine(entry.why)}` : ""}`;
+  return `  ${mark}  ${kind.padEnd(width)} ${value}${asked}${tail}${entry.satisfied !== true && entry.why ? ` -- ${plainLine(entry.why)}` : ""}`;
 }
 
 /**

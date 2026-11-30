@@ -73,6 +73,7 @@ import {
   XCODE_WORKSPACE,
 } from "./fixtures/paths.js";
 import { shuCommand } from "./command.js";
+import { scrubbedGitEnv } from "../wc/worktree.js";
 import { ASSERTABLE_KINDS, TARGETED_VERBS } from "./render.js";
 
 /**
@@ -89,12 +90,14 @@ function detect(repo: string, platform: NodeJS.Platform = "linux"): ReturnType<t
 }
 
 const HAVE_GIT = spawnSync("git", ["--version"], { encoding: "utf8" }).status === 0;
+/** An inherited GIT_DIR or GIT_CONFIG_* must not point the fixture commands at another repository (Nobunaga N6). */
+const GIT_ENV = { ...process.env, ...scrubbedGitEnv(process.env) };
 
 describe("linked checkout boundaries (NN533)", () => {
   it.skipIf(!HAVE_GIT)("finds one lane beside three real linked worktrees and scans a requested worktree normally", () => {
     const root = makeTempDir("nen-detect-worktrees-");
     const git = (...argv: string[]): void => {
-      execFileSync("git", ["-C", root, ...argv], { stdio: "pipe" });
+      execFileSync("git", ["-C", root, ...argv], { stdio: "pipe", env: GIT_ENV });
     };
     try {
       cpSync(NEXTJS_SINGLE, root, { recursive: true });
@@ -119,7 +122,7 @@ describe("linked checkout boundaries (NN533)", () => {
   it.skipIf(!HAVE_GIT)("keeps dot-prefixed workspace members when the requested root is linked", () => {
     const root = makeTempDir("nen-detect-worktree-workspace-");
     const git = (...argv: string[]): void => {
-      execFileSync("git", ["-C", root, ...argv], { stdio: "pipe" });
+      execFileSync("git", ["-C", root, ...argv], { stdio: "pipe", env: GIT_ENV });
     };
     try {
       cpSync(NEXTJS_SINGLE, root, { recursive: true });

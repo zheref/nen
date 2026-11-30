@@ -28,7 +28,7 @@ import { ScriptedSeams, type ScriptedCall } from "../seam/scripted.js";
 import { PORT_PROBE_TIMEOUT_MS, type PortVerdict } from "../seam/exec.js";
 import { SHU_REPO } from "../schema/fixtures/paths.js";
 import { shuCommand } from "./command.js";
-import { assertPreconditions, DEFAULT_HEARTBEAT_MS, heartbeatLine, INTERACTIVE_VERBS, pollEvery, runVerb } from "./run.js";
+import { assertPreconditions, DEFAULT_HEARTBEAT_MS, describePrecondition, heartbeatLine, INTERACTIVE_VERBS, pollEvery, runVerb } from "./run.js";
 import {
   LAUNCHING_VERBS,
   renderArgv,
@@ -532,6 +532,21 @@ describe("preconditions -- asserted and never performed", () => {
       expect(result.out.join("\n")).toContain("missing-dependency -- not present");
       if (why) expect(result.out.join("\n")).toContain(why);
     }
+  });
+
+  it("prints a declared value, kind and reason with their escape sequences removed, and --json keeps the bytes (Feitan F2)", async () => {
+    const esc = "\u001b[2J\u001b]0;owned\u0007";
+    const value = `missing${esc}-dependency`;
+    const line = describePrecondition({ kind: `path${esc}`, value, expect: `present${esc}`, why: `npm ci${esc}`, satisfied: false }, 4);
+    expect(line).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f]/);
+    expect(line).toContain("missing[2J]0;owned-dependency");
+    const human = await withDeclaration(oneLane({ preconditions: { only: [{ kind: "path", value, why: `npm ci${esc}` }] } }), ["build"]);
+    expect(human.code).toBe(2);
+    expect(human.out.join("\n")).not.toContain("\u001b");
+    expect(spawned(human.seams)).toEqual([]);
+    const json = await withDeclaration(oneLane({ preconditions: { only: [{ kind: "path", value, why: `npm ci${esc}` }] } }), ["build", "--json"]);
+    const report = JSON.parse(json.out.join("\n")) as { preconditions: readonly { value: string; why: string }[] };
+    expect(report.preconditions[0]).toMatchObject({ value, why: `npm ci${esc}` });
   });
 
   it("reports a satisfied path and a satisfied env, and runs", async () => {
