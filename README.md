@@ -477,6 +477,20 @@ runs only while the repository variable `NEN_WINDOWS_RUNNER` is `online`,
 and is skipped otherwise — a job queued on a pool with no runner never fails,
 it stays pending and holds every pull request's checks with it.
 
+### Release notification to the Bankai site
+
+`.github/workflows/notify-site.yml` runs on GitHub-hosted Ubuntu when a
+release is published (never for a draft or a prerelease) and sends a
+`source-released` dispatch to `zheref/bankai-site`, whose sources refresh
+then starts at once instead of at its next poll
+([#660](https://github.com/zheref/nen/issues/660)). It needs, provisioned by
+the maintainer (ruling R-2026-11-17-03): the Jiraiya GitHub App (Contents:
+read and write only, installed on `zheref/bankai-site` only), this
+repository's secrets `JIRAIYA_APP_ID` and `JIRAIYA_APP_PRIVATE_KEY`, and on the
+site the variable `SOURCE_RELEASE_ACTOR` set to the App's bot login
+(`<app-slug>[bot]`). Until then a published release fails that run, saying the
+site was not notified; the release itself is never touched.
+
 ## The verb surface
 
 `nen --help` lists every command family (51); each
