@@ -59,6 +59,11 @@ function usableGit(): boolean {
 
 const HAVE_GIT = usableGit();
 
+// NN#712: the shared Windows pool took 5.2–5.6s for the fork case's
+// sequential local Git operations. Keep a finite per-test budget here;
+// other platforms inherit the runner timeout and explicit cases keep their limits.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+
 function pin(repo: string): void {
   mustGit(repo, ["config", "core.autocrlf", "false"]);
   mustGit(repo, ["config", "user.name", "nen test"]);
@@ -138,7 +143,7 @@ afterAll(() => {
   }
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", () => {
+describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
   it("REBASE conflict: `ours` is this branch's side even though git holds it in stage 3, and a staged resolution resumes", async () => {
     const work = branchWith("rebase-conflict", { "README.md": "branch side\n" });
     advanceMain({ "README.md": "main side\n" }, "docs: main side");
@@ -304,7 +309,7 @@ const releaseEdits = (dir: string, version: string, extra: Readonly<Record<strin
   ...extra,
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the real git (#326)", () => {
+describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the real git (#326)", REAL_GIT_SUITE_OPTIONS, () => {
   it("a MIXED stop: every path classed and counted, the mechanical commands printed, and still exit 1 because one path is 'other'", async () => {
     seedCase("mixed");
     const work = branchWith("mixed-classes", releaseEdits("mixed", "0.2.0", { "mixed/src.ts": "export const x = 2;\n" }));
@@ -348,6 +353,9 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
     mustGit(work, ["merge", "--abort"]);
   }, GIT_CASE_MS);
 
+  // An explicit budget (zheref/nen#598): this test spawns real programs synchronously and runs
+  // about 3.4 s on the Windows runners. vitest 4, unlike vitest 2, fails a test that returns after
+  // the 5 s default even if it never yielded.
   it("an ALL-MECHANICAL merge stop exits 3 with the declared regenerate argv; following the steps and re-running continues and pushes nothing", async () => {
     seedCase("allmech");
     const work = branchWith("allmech-merge", releaseEdits("allmech", "0.2.0"));
@@ -472,7 +480,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
   }, GIT_CASE_MS);
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", () => {
+describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
   it("pushes the branch as refs/heads/<b>:refs/heads/<b>, and -u sets the upstream", async () => {
     const work = branchWith("plain-push", { "push.txt": "push\n" });
     const sha = mustGit(work, ["rev-parse", "HEAD"]);
@@ -489,7 +497,7 @@ describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", () => {
     expect(more.code).toBe(0);
     expect(more.doc).toMatchObject({ upstreamBefore: "origin/plain-push", ahead: 1, pushed: true });
     expect(mustGit(work, ["ls-remote", "origin", "refs/heads/plain-push"]).split(/\s+/)[0]).toBe(mustGit(work, ["rev-parse", "HEAD"]));
-  });
+  }, 30_000);
 
   it("refuses a branch git holds as `+main` -- the argv that would have force-pushed main -- and pushes nothing (S1)", async () => {
     const work = branchWith("+main", { "sneaky.txt": "sneaky\n" });
