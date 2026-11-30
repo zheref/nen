@@ -5,7 +5,7 @@
   "project": {
     "lanes": {
       "nen": { "stack": "bun-cli", "cwd": "." },
-      "cleanup-verification": {"stack": "bun-cli", "cwd": ".", "$comment": "Bounded PR632 verification for cleanup/classification/public adapters and the #391 label/loop proof. Exactly one Vitest worker; only the named suites, no focused-retention or full-suite selection. Separate LCOV/JUnit artifacts; ordinary nen test/select declarations stay unchanged."},
+      "cleanup-verification": {"stack": "bun-cli", "cwd": ".", "$comment": "Cleanup verification: the wc cleanup and classification suites, their public adapters, and the label/loop behaviour they share a ledger with. One Vitest worker, only the named suites. Separate LCOV/JUnit artifacts; the ordinary nen test/select declarations stay unchanged."},
       "device-records": { "stack": "bun-cli", "cwd": "." },
       "release-guard": {
         "stack": "bun-cli",
@@ -66,7 +66,7 @@
             ".nen/cleanup-verification.junit.xml",
             ".nen/cleanup-verification-coverage/lcov.info"
           ],
-          "why": "Refresh impacted proof for the complete PR632 diff: classification and all public wc adapters, disposable cleanup safety, existing #391 label batch/ledger/loop behaviors, usage catalogue and this contract schema. Named suites only, one worker, instrument changed production files; no full regression or #585 retention selection."
+          "why": "Impacted proof for wc cleanup and classification: all public wc adapters, disposable cleanup safety, the label batch/ledger and loop-release behaviour, the usage catalogue and this contract schema. Named suites only, one worker, instrumenting the three cleanup production files; not a full regression run."
         },
         "coverage": {
           "exe": "bun",
@@ -77,7 +77,7 @@
           "artifacts": [
             ".nen/cleanup-verification-coverage/lcov.info"
           ],
-          "why": "Verify the lane-specific instrumented capture exists and parse it; this row never runs tests. Exact-tree capture provenance and unchanged touched-file 80/85/90 ladder still apply."
+          "why": "Check that the lane's LCOV capture exists and is non-empty; this row neither parses it nor runs tests. Exact-tree capture provenance and the unchanged touched-file 80/85/90 ladder still apply."
         }
       },
       "nen": {
