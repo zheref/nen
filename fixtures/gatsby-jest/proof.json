@@ -1,7 +1,7 @@
 {
   "recorded": "2026-11-03",
   "host": "darwin-arm64",
-  "runtime": "Node24.16.0",
+  "runtime": "Node 24.16.0",
   "dependencies": "Exact direct pins in package.json; installed in a temporary directory with lifecycle scripts disabled.",
   "green": {
     "test": {

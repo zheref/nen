@@ -52,8 +52,8 @@
       "artifacts": [
         "jest-results.json"
       ],
-      "why": "Recommended adoption recipe, not an observed anonymoussite command. Requires repository-local Jest29+, babel-jest, babel-preset-gatsby, React Testing Library, jest-environment-jsdom and the fixture-backed jest.config.cjs/preprocessor/setup/mocks. Executes the local pinned Jest entrypoint without npx or implicit installation. Consumer declarations remain the sole execution authority.",
-      "source": "https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby5/React18/Jest29 proof)"
+      "why": "Recommended adoption recipe, not an observed anonymoussite command. Requires repository-local Jest 29+, babel-jest, babel-preset-gatsby, React Testing Library, jest-environment-jsdom and the fixture-backed jest.config.cjs/preprocessor/setup/mocks. Executes the local pinned Jest entrypoint without npx or implicit installation. Consumer declarations remain the sole execution authority.",
+      "source": "https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby 5/React 18/Jest 29 proof)"
     },
     "ui-test": {
       "unsupported": "No UI or E2E runner of any kind.",
@@ -136,7 +136,7 @@
         "coverage/lcov.info"
       ],
       "why": "The same adopted Jest suite writes LCOV readable by nen shu coverage. collectCoverageFrom must name the consumer source set, including untested files. Missing reports refuse; threshold.met and touched-file ladder bands report unmet policy without inventing verification or changing runner exit semantics.",
-      "source": "https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby5/React18/Jest29 proof)"
+      "source": "https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby 5/React 18/Jest 29 proof)"
     },
     "tools": {
       "declaredOnly": "All verify-only. Node -- verify-only, >= 18, CI pins 20. npm -- the repository uses npm rather than pnpm and ships NO `packageManager` field, so there is no corepack pin to activate: this is the one JS repository in the inventory where nen's single installable class does not apply. A local browser -- verify-only, and the most interesting row in the stack: `archive` and `deploy` need an installed Chrome/Chromium/Edge, which the PDF builder probes for BY PATH rather than downloading. nen probes the same way and reports; installing a browser is not something a build CLI does.",
@@ -190,7 +190,7 @@
     "$comment": "ADVISORY ONLY, and the one thing `nen shu coverage` may say about a report location it was not given. That verb parses the report a DECLARATION names under the coverage verb's `artifacts`; when a repository names none, this path (or this reason) is quoted in the refusal and NEVER opened. `path: null` is the honest answer for a stack whose report location does not exist or is not conventional.",
     "path": "coverage/lcov.info",
     "why": "Recommended root-lane LCOV location for the adopted Jest coverage recipe. Advisory only: execution reads only the consumer declaration artifacts, never this profile default.",
-    "source": "https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby5/React18/Jest29 proof)"
+    "source": "https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby 5/React 18/Jest 29 proof)"
   },
   "deployDefault": {
     "target": null,
@@ -243,6 +243,34 @@
         }
       ],
       "why": "Adopt the documented Gatsby/Jest configuration: this lane has no setup-test-env.cjs; no test or coverage command is inferred."
+    },
+    {
+      "verbs": [
+        "test",
+        "coverage"
+      ],
+      "markers": [
+        {
+          "pattern": "package.json",
+          "contains": "\"jest\"",
+          "why": "The recipe runs the repository-local node_modules/jest/bin/jest.js, so the lane's own manifest must declare Jest as a dependency."
+        }
+      ],
+      "why": "Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no \"jest\" dependency, so node_modules/jest/bin/jest.js would not exist; no test or coverage command is inferred."
+    },
+    {
+      "verbs": [
+        "test",
+        "coverage"
+      ],
+      "markers": [
+        {
+          "pattern": "package.json",
+          "contains": "\"babel-preset-gatsby\"",
+          "why": "The fixture's jest-preprocess.cjs transforms sources with babel-preset-gatsby, so the lane's own manifest must declare it."
+        }
+      ],
+      "why": "Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no \"babel-preset-gatsby\" dependency, which the recipe's preprocessor needs; no test or coverage command is inferred."
     }
   ]
 }

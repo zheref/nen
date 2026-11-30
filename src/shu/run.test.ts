@@ -1558,8 +1558,12 @@ describe("nen shu deploy -- the seat, the destination, and which answers first",
   });
 
   it("prints a declared-unsupported document only for explicit verb seats under --json", async () => {
+    // The default lane SEATS `deploy` as unsupported: that one is a result,
+    // printed as the declared-unsupported document. Every other row is a
+    // refusal about the command line or the destination, and prints nothing.
+    const seated: readonly string[] = ["deploy", "--json"];
     const refusals: readonly (readonly string[])[] = [
-      ["deploy", "--json"],
+      seated,
       ["deploy", "--lane", "pages", "--json"],
       ["deploy", "--lane", "pages", "--target", "anything", "--json"],
       ["deploy", "--lane", "pages", "--target", "provider-integration", "--json"],
@@ -1567,8 +1571,18 @@ describe("nen shu deploy -- the seat, the destination, and which answers first",
     for (const argv of refusals) {
       const result = await capture(argv);
       expect(result.code, argv.join(" ")).not.toBe(0);
-      if (argv.length === 2) expect(JSON.parse(result.out.join("\n"))).toMatchObject({verdict:"declared-unsupported",executed:false,verified:false,exitCode:4});
-      else expect(result.out, argv.join(" ")).toEqual([]);
+      if (argv === seated) {
+        expect(JSON.parse(result.out.join("\n")), argv.join(" ")).toMatchObject({
+          contract: "nen.shu.unsupported/v0.1",
+          verdict: "declared-unsupported",
+          verb: "deploy",
+          executed: false,
+          verified: false,
+          exitCode: 4,
+        });
+      } else {
+        expect(result.out, argv.join(" ")).toEqual([]);
+      }
     }
   });
 });
@@ -3111,6 +3125,7 @@ describe("the target's own verb answers before the lane's seat", () => {
     const result = await capture(["run", "--target", "farm"]);
     expect(result.code).toBe(4);
     expect(result.err.join("\n")).toContain("device farm's own web console");
+    expect(result.out).toEqual([]);
   });
 
   it("leaves an UNDECLARED target's exit 2 speaking about the caller's lane", async () => {

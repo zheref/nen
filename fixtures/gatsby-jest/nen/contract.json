@@ -23,7 +23,7 @@
           "artifacts": [
             "jest-results.json"
           ],
-          "why": "Recommended adoption recipe, not an observed anonymoussite command. Requires repository-local Jest29+, babel-jest, babel-preset-gatsby, React Testing Library, jest-environment-jsdom and the fixture-backed jest.config.cjs/preprocessor/setup/mocks. Executes the local pinned Jest entrypoint without npx or implicit installation. Consumer declarations remain the sole execution authority."
+          "why": "Recommended adoption recipe, not an observed anonymoussite command. Requires repository-local Jest 29+, babel-jest, babel-preset-gatsby, React Testing Library, jest-environment-jsdom and the fixture-backed jest.config.cjs/preprocessor/setup/mocks. Executes the local pinned Jest entrypoint without npx or implicit installation. Consumer declarations remain the sole execution authority."
         },
         "coverage": {
           "exe": "node",

@@ -288,7 +288,7 @@ What nen has been *tested* against, never what it installs: the pin an install w
 
 **Scaffold template:** `full` -- a static-site skeleton a template can carry end to end.
 
-**Coverage report (advisory, never opened):** `coverage/lcov.info` -- Recommended root-lane LCOV location for the adopted Jest coverage recipe. Advisory only: execution reads only the consumer declaration artifacts, never this profile default. (https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby5/React18/Jest29 proof))
+**Coverage report (advisory, never opened):** `coverage/lcov.info` -- Recommended root-lane LCOV location for the adopted Jest coverage recipe. Advisory only: execution reads only the consumer declaration artifacts, never this profile default. (https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby 5/React 18/Jest 29 proof))
 
 **Default deploy target (proposed only where declared nonProduction):** none recorded -- The one observed deploy publishes the live site to the `gh-pages` branch -- a production destination, which a default must never name. No non-production destination is observed. (this profile's own `deploy` row (anonymoussite/package.json:14))
 
@@ -298,7 +298,7 @@ What nen has been *tested* against, never what it installs: the pin an install w
 | --- | --- | --- |
 | `detect` | declared-only | Detection is a marker match, not a spawned command: `gatsby-config.{js,ts}`. *(source: markers)* |
 | `build` | `gatsby build` | The repository's own build script. Its CI profile differs by one flag: `npx gatsby build --prefix-paths` when `PREFIX_PATHS=true`, else `npx gatsby build` -- a profile the declaration states, not a second row here. *(source: anonymoussite/package.json:11 (ci profile: .github/workflows/deploy.yml:36-37))* |
-| `test` | `node node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand --json --outputFile=jest-results.json` | Recommended adoption recipe, not an observed anonymoussite command. Requires repository-local Jest29+, babel-jest, babel-preset-gatsby, React Testing Library, jest-environment-jsdom and the fixture-backed jest.config.cjs/preprocessor/setup/mocks. Executes the local pinned Jest entrypoint without npx or implicit installation. Consumer declarations remain the sole execution authority. *(source: https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby5/React18/Jest29 proof))* |
+| `test` | `node node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand --json --outputFile=jest-results.json` | Recommended adoption recipe, not an observed anonymoussite command. Requires repository-local Jest 29+, babel-jest, babel-preset-gatsby, React Testing Library, jest-environment-jsdom and the fixture-backed jest.config.cjs/preprocessor/setup/mocks. Executes the local pinned Jest entrypoint without npx or implicit installation. Consumer declarations remain the sole execution authority. *(source: https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby 5/React 18/Jest 29 proof))* |
 | `ui-test` | unsupported | No UI or E2E runner of any kind. *(source: anonymoussite (inventory sweep))* |
 | `lint` | unsupported | NO LINTER OF ANY KIND EXISTS IN THIS REPOSITORY. *(source: anonymoussite (inventory sweep))* |
 | `typecheck` | unsupported | No TypeScript anywhere in the repository: no tsconfig.json, no `typescript` dependency, no checker of any kind. *(source: anonymoussite (inventory sweep))* |
@@ -307,7 +307,7 @@ What nen has been *tested* against, never what it installs: the pin an install w
 | `dev` | `gatsby develop` | Scripts `develop` and `start` are the same command; the repository's launch configuration adds a port (`npx gatsby develop -p 8000`), which is the declaration's argument to add. *(source: anonymoussite/package.json:9, :10)* |
 | `run` | `gatsby serve` | Serves the PRODUCTION build on port 9000, so it requires a prior `build` exactly as every other `run` row in this pack does. *(source: anonymoussite/package.json:12)* |
 | `deploy` | `node {archiveScript}` then `gh-pages -d public -b gh-pages --dotfiles` | Cited verbatim as `npm run resume:pdf && gh-pages -d public -b gh-pages --dotfiles`: the first half IS this profile's own `archive` row, which is why it is spelled the same way here. `public` is Gatsby's own output directory and the branch name is the host's convention, so both are carried literally. THE CI PROFILE HAS NO COMMAND AT ALL -- the site is uploaded by one action and published by another (`.github/workflows/deploy.yml:41-43`, `:53`), which is a deploy with no command line for nen to run. *(source: anonymoussite/package.json:14 (ci profile: .github/workflows/deploy.yml:41-43, :53))* |
-| `coverage` | `node node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand --coverage --coverageReporters=lcov --coverageDirectory=coverage` | The same adopted Jest suite writes LCOV readable by nen shu coverage. collectCoverageFrom must name the consumer source set, including untested files. Missing reports refuse; threshold.met and touched-file ladder bands report unmet policy without inventing verification or changing runner exit semantics. *(source: https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby5/React18/Jest29 proof))* |
+| `coverage` | `node node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand --coverage --coverageReporters=lcov --coverageDirectory=coverage` | The same adopted Jest suite writes LCOV readable by nen shu coverage. collectCoverageFrom must name the consumer source set, including untested files. Missing reports refuse; threshold.met and touched-file ladder bands report unmet policy without inventing verification or changing runner exit semantics. *(source: https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby 5/React 18/Jest 29 proof))* |
 | `tools` | declared-only | All verify-only. Node -- verify-only, >= 18, CI pins 20. npm -- the repository uses npm rather than pnpm and ships NO `packageManager` field, so there is no corepack pin to activate: this is the one JS repository in the inventory where nen's single installable class does not apply. A local browser -- verify-only, and the most interesting row in the stack: `archive` and `deploy` need an installed Chrome/Chromium/Edge, which the PDF builder probes for BY PATH rather than downloading. nen probes the same way and reports; installing a browser is not something a build CLI does. *(source: anonymoussite/package.json; scripts/build-resume-pdf.mjs:38-44)* |
 | `warmup` | delegates to `build` | Git steps are stack-independent; build verification delegates to build. Optional test uses the adopted Jest declaration where present, otherwise reports declared unsupported. *(source: this profile build/test rows; consumer declaration decides adoption)* |
 
@@ -347,6 +347,22 @@ Adopt the documented Gatsby/Jest configuration: this lane has no setup-test-env.
 | pattern | must contain | why |
 | --- | --- | --- |
 | `setup-test-env.cjs` |  | Required adoption configuration from the documented Gatsby/Jest fixture. |
+
+### Cross-checks for `test`, `coverage`
+
+Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no "jest" dependency, so node_modules/jest/bin/jest.js would not exist; no test or coverage command is inferred. Any ONE of the following matching in the lane's tree is the evidence; without it the row is withheld with this reason.
+
+| pattern | must contain | why |
+| --- | --- | --- |
+| `package.json` | `"jest"` | The recipe runs the repository-local node_modules/jest/bin/jest.js, so the lane's own manifest must declare Jest as a dependency. |
+
+### Cross-checks for `test`, `coverage`
+
+Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no "babel-preset-gatsby" dependency, which the recipe's preprocessor needs; no test or coverage command is inferred. Any ONE of the following matching in the lane's tree is the evidence; without it the row is withheld with this reason.
+
+| pattern | must contain | why |
+| --- | --- | --- |
+| `package.json` | `"babel-preset-gatsby"` | The fixture's jest-preprocess.cjs transforms sources with babel-preset-gatsby, so the lane's own manifest must declare it. |
 
 ### Toolchain minimums (advisory)
 

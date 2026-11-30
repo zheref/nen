@@ -1426,13 +1426,13 @@ describe("nen shu detect -- the gatsby lane, end to end", () => {
     const verbs = detect(GATSBY_SITE).lanes[0]?.verbs;
     const seat = (verb: string, packReason: string): string =>
       `PROPOSED SEAT -- replace it. nen shu detect wrote this row because the reference pack proposes no command for '${verb}' on gatsby; nen never invents one. The pack's own reason: ${packReason}`;
-    expect(reasonOf(verbs, "test")).toMatch(/Adopt the documented Gatsby\/Jest configuration/);
+    expect(reasonOf(verbs, "test")).toMatch(/Adopt the documented Gatsby\/Jest (configuration|dependencies)/);
     expect(reasonOf(verbs, "lint")).toBe(
       seat("lint", "NO LINTER OF ANY KIND EXISTS IN THIS REPOSITORY."),
     );
     expect(reasonOf(verbs, "ui-test")).toBe(seat("ui-test", "No UI or E2E runner of any kind."));
     expect(reasonOf(verbs, "release")).toBe(seat("release", "No release lane of any kind."));
-    expect(reasonOf(verbs, "coverage")).toMatch(/Adopt the documented Gatsby\/Jest configuration/);
+    expect(reasonOf(verbs, "coverage")).toMatch(/Adopt the documented Gatsby\/Jest (configuration|dependencies)/);
     // THE STACK IS NAMED, not just the verb: the same seat on two stacks has
     // two different reasons behind it, and a reader who cannot see which stack
     // this row came from cannot check the claim.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdirSync, cpSync, readFileSync, unlinkSync } from "node:fs";
+import { mkdirSync, cpSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeTempDir } from "../testing/tempdir.js";
 import { detect } from "../shu/detect.js";
@@ -37,6 +37,38 @@ describe("Gatsby recommended Jest adoption (#530)", () => {
       const lane = detect(root, "linux").lanes.find((entry) => entry.stack === "gatsby");
       expect(lane?.verbs.test).toMatchObject({ unsupported: expect.stringContaining(file) });
       expect(lane?.verbs.coverage).toMatchObject({ unsupported: expect.stringContaining(file) });
+    });
+  }
+
+  function withoutDevDependencies(names: readonly string[] | "all"): string {
+    const root = fixture();
+    const manifestPath = join(root, "package.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+      devDependencies?: Record<string, string>;
+    };
+    if (names === "all") delete manifest.devDependencies;
+    else for (const name of names) delete manifest.devDependencies?.[name];
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+    return root;
+  }
+
+  it("keeps test/coverage as seats when the lane's package.json declares no devDependencies", () => {
+    const root = withoutDevDependencies("all");
+    const lane = detect(root, "linux").lanes.find((entry) => entry.stack === "gatsby");
+    for (const verb of ["test", "coverage"] as const) {
+      expect(lane?.verbs[verb], verb).toMatchObject({
+        unsupported: expect.stringContaining("Adopt the documented Gatsby/Jest dependencies"),
+      });
+      expect(lane?.verbs[verb], verb).not.toHaveProperty("exe");
+    }
+  });
+
+  for (const dependency of ["jest", "babel-preset-gatsby"]) {
+    it(`keeps test/coverage as seats when package.json does not declare ${dependency}`, () => {
+      const root = withoutDevDependencies([dependency]);
+      const lane = detect(root, "linux").lanes.find((entry) => entry.stack === "gatsby");
+      expect(lane?.verbs.test).toMatchObject({ unsupported: expect.stringContaining(`declares no "${dependency}"`) });
+      expect(lane?.verbs.coverage).toMatchObject({ unsupported: expect.stringContaining(`declares no "${dependency}"`) });
     });
   }
 

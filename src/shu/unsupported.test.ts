@@ -32,7 +32,7 @@ function fixture(verbs: Record<string, unknown>): string {
 
 describe("explicit seats are declared unsupported, not failed test results (#530)", () => {
   for (const verb of ["test", "ui-test", "coverage"]) {
-    it(`${verb} reports nonverification at unchanged exit4 without spawning or changing policy`, async () => {
+    it(`${verb} reports nonverification at unchanged exit 4 without spawning or changing policy`, async () => {
       const root = fixture({ [verb]: { unsupported: "Adoption pending" } });
       const policy = readFileSync(join(root, "nen/workflow.json"), "utf8");
       const out: string[] = [];
@@ -95,7 +95,7 @@ describe("explicit seats are declared unsupported, not failed test results (#530
     expect(err.join(" ")).toContain("declares no 'test'");
   });
 
-  it("a real test command failure remains failed exit1, not unsupported", async () => {
+  it("a real test command failure remains failed exit 1, not unsupported", async () => {
     const root = fixture({ test: { exe: "fixture-jest", argv: ["run"] } });
     const out: string[] = [];
     const seams = new ScriptedSeams([
