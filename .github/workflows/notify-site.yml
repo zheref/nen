@@ -68,7 +68,7 @@ jobs:
           [ "$HAS_APP_ID" = true ] || missing="JIRAIYA_APP_ID"
           [ "$HAS_APP_PRIVATE_KEY" = true ] || missing="${missing:+$missing and }JIRAIYA_APP_PRIVATE_KEY"
           if [ -n "$missing" ]; then
-            echo "::error title=Bankai site not notified::The repository secret $missing is not set, so the Bankai site was NOT notified of this release. The release itself stays published."
+            echo "::error title=Bankai site not notified::Not set in this repository: $missing. So the Bankai site was NOT notified of this release; the release itself stays published."
             exit 1
           fi
           echo "JIRAIYA_APP_ID and JIRAIYA_APP_PRIVATE_KEY are set."
