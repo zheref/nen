@@ -374,10 +374,11 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", () => {
 // Windows CI: on the shared self-hosted Windows pool these real-git cases
 // time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
 // 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
-// wc worktree; other platforms keep 5s, and explicit per-test limits still win.
-const REAL_GIT_TEST_MS = process.platform === "win32" ? 15_000 : 5_000;
+// wc worktree; other platforms inherit the runner timeout, as before, and
+// explicit per-test limits still win.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 
-describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", { timeout: REAL_GIT_TEST_MS }, () => {
+describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", REAL_GIT_SUITE_OPTIONS, () => {
   it("a record with a malformed optional field is refused (1), never coerced to null", async () => {
     const record = join(C, ".git", STATE_FILE);
     writeFileSync(record, JSON.stringify({ contract: "nen.wc.swap.state/v0.1", target: W, branch: "feat", mode: "view", home: "main", homeSha: headOf(C), parked: 123 }));

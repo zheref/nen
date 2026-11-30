@@ -102,12 +102,13 @@ function buckets(run: Run): Omit<Doc, "read"> {
 // Windows CI: on the shared self-hosted Windows pool these real-git cases
 // time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
 // 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
-// wc worktree; other platforms keep 5s, and explicit per-test limits still win.
-const REAL_GIT_TEST_MS = process.platform === "win32" ? 15_000 : 5_000;
+// wc worktree; other platforms inherit the runner timeout, as before, and
+// explicit per-test limits still win.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 // Its beforeAll builds the whole range fixture and timed out at the 10s hook default.
-const REAL_GIT_HOOK_MS = process.platform === "win32" ? 30_000 : 10_000;
+const REAL_GIT_HOOK_MS = process.platform === "win32" ? 30_000 : undefined;
 
-describe.skipIf(!HAVE_GIT)("nen stage triage --range, against the real git (zheref/nen#337)", { timeout: REAL_GIT_TEST_MS }, () => {
+describe.skipIf(!HAVE_GIT)("nen stage triage --range, against the real git (zheref/nen#337)", REAL_GIT_SUITE_OPTIONS, () => {
   let root = "";
   let repo = "";
   let init = "";

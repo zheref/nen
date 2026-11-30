@@ -323,7 +323,12 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- main's argument handling", () => {
   });
 });
 
-describe("nen bootstrap -- the TypeScript wrapper", () => {
+// Windows CI: these cases run the real bootstrap script through bash and timed
+// out at the 5s default on the shared Windows pool (2026-11-30). A finite
+// Windows budget; other platforms inherit the runner timeout, as before.
+const SHELL_E2E_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+
+describe("nen bootstrap -- the TypeScript wrapper", SHELL_E2E_SUITE_OPTIONS, () => {
   it("restates the script's exit codes accurately", () => {
     // The codes are a published contract callers branch on, so the restatement
     // in bootstrap.ts is checked against the script's own text rather than
@@ -432,12 +437,7 @@ describe("nen bootstrap -- the TypeScript wrapper", () => {
 // shell FILES IN THIS REPOSITORY -- of which there is exactly one, bootstrap/
 // nen.sh. This stub is a string written into a temporary directory at test time
 // by the TypeScript harness, and it exists for exactly as long as the case does.
-// Windows CI: these cases run the real bootstrap script through bash and timed
-// out at the 5s default on the shared Windows pool (2026-11-30). A finite
-// Windows budget; other platforms keep 5s.
-const SHELL_E2E_TEST_MS = process.platform === "win32" ? 15_000 : 5_000;
-
-describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", { timeout: SHELL_E2E_TEST_MS }, () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", SHELL_E2E_SUITE_OPTIONS, () => {
   interface Release {
     readonly dir: string;
     readonly binDir: string;
@@ -573,7 +573,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", { ti
   });
 });
 
-describe("nen bootstrap -- corrections from review", () => {
+describe("nen bootstrap -- corrections from review", SHELL_E2E_SUITE_OPTIONS, () => {
   it("honors $NEN_BOOTSTRAP_SH from the ambient environment, not just from options", () => {
     // The error message offers `$NEN_BOOTSTRAP_SH` as one of two ways out, but
     // resolveScript only ever read `options.env` -- which src/index.ts does not
