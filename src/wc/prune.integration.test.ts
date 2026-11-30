@@ -11,12 +11,6 @@ import { wcCommand } from "./command.js";
 import { parsePrunePlan, quoteAlternate, securedBaseEndpoint, type PruneReport } from "./prune.js";
 import { scrubbedGitEnv } from "./worktree.js";
 
-// NN#712 (#713) for this suite: every case drives several real Git processes,
-// and the private base fetch (#409) adds one more per judged base. On the
-// shared Windows pool 67 cases took 227s, and 14 crossed 5s. Give win32 the
-// same bounded 15s margin catch-up and worktree carry; other platforms keep
-// the runner timeout.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 const env = { ...process.env, ...scrubbedGitEnv(process.env) };
@@ -48,6 +42,13 @@ const base = "refs/remotes/origin/main";
 const local = { kind: "local-branch", ref: "refs/heads/topic", base };
 const remoteItem = { kind: "remote-branch", remote: "origin", ref: "refs/heads/topic", base };
 const tracking = { kind: "remote-ref", remote: "origin", ref: "refs/remotes/origin/topic", base };
+
+// Windows CI: on the shared self-hosted Windows pool these real-git cases
+// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
+// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
+// wc worktree; other platforms inherit the runner timeout, as before, and
+// explicit per-test limits still win.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 
 describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_SUITE_OPTIONS, () => {
   it("honestly refuses unsupported local removals in the default dry run without writes", async () => {
