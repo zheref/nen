@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -26,23 +26,47 @@ const REFUSED = step("Say the site was not notified when the token was refused")
 const RELEASE_GUARD = "github.event.release.draft == false && github.event.release.prerelease == false";
 
 const HAVE_JQ = process.platform !== "win32" && spawnSync("jq", ["--version"]).status === 0;
-function bash(script: string, env: Record<string, string>, path?: string): { status: number | null; out: string } {
+function bash(script: string, env: Record<string, string>, path?: string, cwd?: string): { status: number | null; out: string } {
   const result = spawnSync("bash", ["-c", script], {
     encoding: "utf8",
+    ...(cwd ? { cwd } : {}),
     env: { ...process.env, ...env, ...(path ? { PATH: `${path}:${process.env.PATH ?? ""}` } : {}) },
   });
   return { status: result.status, out: `${result.stdout}${result.stderr}` };
 }
 
-/** A fake `gh` that records its argv and stdin, then exits with `code`. */
+/**
+ * A fake `gh` that APPENDS one line to `calls` per invocation and keeps each
+ * call's argv and stdin in its own numbered file, then exits with `code`, so a
+ * second send is a second record, never an overwrite (Nobunaga N2).
+ */
 function fakeGh(code: number): string {
   const dir = makeTempDir("nen-notify-site-");
   writeFileSync(
     join(dir, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${dir}/argv"\ncat > "${dir}/stdin"\n[ ${code} -eq 0 ] || echo 'gh: Resource not accessible by integration (HTTP 403)' >&2\nexit ${code}\n`,
+    [
+      "#!/usr/bin/env bash",
+      `rec="${dir}"`,
+      'n=1; [ -f "$rec/calls" ] && n=$(( $(wc -l < "$rec/calls") + 1 ))',
+      'echo call >> "$rec/calls"',
+      "printf '%s\\n' \"$@\" > \"$rec/call-$n.argv\"",
+      'cat > "$rec/call-$n.stdin"',
+      `[ ${code} -eq 0 ] || echo 'gh: Resource not accessible by integration (HTTP 403)' >&2`,
+      `exit ${code}`,
+      "",
+    ].join("\n"),
   );
   chmodSync(join(dir, "gh"), 0o755);
   return dir;
+}
+
+/** How many times the fake `gh` in `dir` was called. */
+function calls(dir: string): number {
+  try {
+    return readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean).length;
+  } catch {
+    return 0;
+  }
 }
 
 describe("notify-site.yml (zheref/nen#660)", () => {
@@ -113,27 +137,36 @@ describe("notify-site.yml (zheref/nen#660)", () => {
     expect(bash(String(CREDENTIAL.run), { HAS_APP_ID: "true", HAS_APP_PRIVATE_KEY: "true" }).status).toBe(0);
   });
 
-  it.skipIf(!HAVE_JQ)("AC-1: sends one source-released dispatch to the site, the tag passed as inert data", () => {
+  it.skipIf(!HAVE_JQ)("AC-1: sends exactly one source-released dispatch to the site, the tag passed as inert data", () => {
     const dir = fakeGh(0);
-    const tag = 'v1.2.3$(touch pwned)`id`"';
-    const run = bash(String(DISPATCH.run), { GH_TOKEN: "t", SOURCE_REPOSITORY: "zheref/nen", RELEASE_TAG: tag }, dir);
+    // The script runs in an empty directory of its own: an injected command
+    // would leave a file there, and nothing may.
+    const work = makeTempDir("nen-notify-site-work-");
+    const tag = 'v1.2.3$(touch pwned)`touch pwned`"\'';
+    const run = bash(String(DISPATCH.run), { GH_TOKEN: "t", SOURCE_REPOSITORY: "zheref/nen", RELEASE_TAG: tag }, dir, work);
     expect(run.status).toBe(0);
-    expect(readFileSync(join(dir, "argv"), "utf8").split("\n").slice(0, 5)).toEqual([
+    expect(calls(dir)).toBe(1);
+    expect(readdirSync(work)).toEqual([]);
+    expect(readFileSync(join(dir, "call-1.argv"), "utf8").split("\n")).toEqual([
       "api",
       "--method",
       "POST",
       "repos/zheref/bankai-site/dispatches",
       "--input",
+      "-",
+      "",
     ]);
-    expect(JSON.parse(readFileSync(join(dir, "stdin"), "utf8"))).toEqual({
+    expect(JSON.parse(readFileSync(join(dir, "call-1.stdin"), "utf8"))).toEqual({
       event_type: "source-released",
       client_payload: { repository: "zheref/nen", tag },
     });
   });
 
   it.skipIf(!HAVE_JQ)("AC-3: a refused dispatch fails the run saying the site was not notified", () => {
-    const run = bash(String(DISPATCH.run), { GH_TOKEN: "t", SOURCE_REPOSITORY: "zheref/nen", RELEASE_TAG: "v1.2.3" }, fakeGh(1));
+    const dir = fakeGh(1);
+    const run = bash(String(DISPATCH.run), { GH_TOKEN: "t", SOURCE_REPOSITORY: "zheref/nen", RELEASE_TAG: "v1.2.3" }, dir, makeTempDir("nen-notify-site-work-"));
     expect(run.status).toBe(1);
+    expect(calls(dir)).toBe(1);
     expect(run.out).toContain("::error title=Bankai site not notified::zheref/bankai-site refused the source-released dispatch");
     expect(run.out).toContain("HTTP 403");
   });

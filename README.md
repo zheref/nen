@@ -480,16 +480,36 @@ it stays pending and holds every pull request's checks with it.
 ### Release notification to the Bankai site
 
 `.github/workflows/notify-site.yml` runs on GitHub-hosted Ubuntu when a
-release is published (never for a draft or a prerelease) and sends a
-`source-released` dispatch to `zheref/bankai-site`, whose sources refresh
-then starts at once instead of at its next poll
-([#660](https://github.com/zheref/nen/issues/660)). It needs, provisioned by
-the maintainer (ruling R-2026-11-17-03): the Jiraiya GitHub App (Contents:
-read and write only, installed on `zheref/bankai-site` only), this
-repository's secrets `JIRAIYA_APP_ID` and `JIRAIYA_APP_PRIVATE_KEY`, and on the
-site the variable `SOURCE_RELEASE_ACTOR` set to the App's bot login
-(`<app-slug>[bot]`). Until then a published release fails that run, saying the
-site was not notified; the release itself is never touched.
+release is published and sends one `source-released` dispatch to
+`zheref/bankai-site`, whose sources refresh then starts at once instead of at
+its next poll ([#660](https://github.com/zheref/nen/issues/660)). It never
+sends for a draft or a prerelease, and a prerelease promoted later to a full
+release is not notified either: promotion fires `released`, not `published`,
+so the site's daily poll picks it up.
+
+The maintainer provisions it (ruling R-2026-11-17-03), and until then a
+published release fails that run, saying the site was not notified; the
+release itself is never touched:
+
+1. Create the Jiraiya GitHub App with repository permission Contents: read
+   and write, nothing else.
+2. Install it on `zheref/bankai-site` only.
+3. Add this repository's secrets `JIRAIYA_APP_ID` and
+   `JIRAIYA_APP_PRIVATE_KEY`.
+4. On the site, set the variable `SOURCE_RELEASE_ACTOR` to the App's bot login
+   (`<app-slug>[bot]`).
+5. Re-run the last red `notify-site` run, or publish the next release, and
+   confirm one `repository_dispatch` run of the site's sources refresh.
+
+**Risk while the key is a repository secret.** A repository secret is
+readable by any workflow run in this repository, including one added on any
+pushed branch, not only by this release workflow. The App key mints
+`contents: write` tokens on `zheref/bankai-site` for as long as it is valid,
+and the site's default branch is unprotected and deploys on push, so a leaked
+key is a direct deploy of the site that skips the maintainer's merge. Keeping
+the two secrets in a GitHub Environment restricted to release tags, and a
+ruleset on the site's default branch with no bypass for the App, would close
+that; both are open questions on NN-PR-#714.
 
 ## The verb surface
 
