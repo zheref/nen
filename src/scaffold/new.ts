@@ -112,7 +112,7 @@ export function postStepDir(dir: string): string {
 
 export interface ScaffoldNewResult {
   readonly nativeExecution?: NativeExecution;
-  readonly path?: "template" | "native-handoff" | "refused";
+  readonly path?: "template" | "native-handoff" | "refused" | "native-failed";
   readonly contract: string;
   readonly stack: string;
   readonly name: string;

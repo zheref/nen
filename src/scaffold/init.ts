@@ -588,7 +588,6 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
     }
   }
 
-
   // ── 1b. the policy, resolved BEFORE the first write too ────────────────────
   //
   // BOTH GENERATED HOOKS ARE MADE OUT OF IT -- the commit-msg guard bakes in

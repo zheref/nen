@@ -75,7 +75,8 @@ function freshTreeLines(): string {
   return [
     `  'new' writes a tree for:      ${list(support.freshTree)}`,
     `  'init' only (no fresh tree):  ${list(support.initOnly)}`,
-    `  native handoff / --run-native where supported: ${list(nativeHandoffStacks())}`,
+    `  native generator (--run-native): ${list(nativeHandoffStacks("generator"))}`,
+    `  manual IDE handoff (printed):    ${list(nativeHandoffStacks("manual"))}`,
     `  no template at all:           ${list(support.noTemplate)} -- 'init' adds no workflow and says so`,
   ].join("\n");
 }
@@ -93,7 +94,7 @@ usage:
                     [--lint-argv '["tool","argument"]'] [--nen-ref vX.Y.Z] [--install-tools] [--dry-run] [--json]
 
   nen scaffold init --repo <path> --hook-only --marker-env <VAR> [--agent-trailer <key>]
-                    [--hook-path <path>] [--force] [--dry-run] [--json]
+                    [--run-trailer <key>] [--hook-path <dir>/commit-msg] [--force] [--dry-run] [--json]
 
   nen scaffold new --stack <id> --name <project> --dir <path>
                    [--marker-env <VAR> [--agent-trailer <key>] [--run-trailer <key>]]
@@ -555,7 +556,7 @@ function runNew(context: CommandContext): number {
       writes: result.writes,
       migrated: result.migrated,
       tools: result.tools,
-      ...(execution === null ? {} : { generatorExitCode: execution.generatorExitCode }),
+      ...(execution === null ? {} : { generatorExitCode: execution.generatorExitCode, generatorSignal: execution.generatorSignal }),
       exitCode: result.exitCode,
     },
     renderNew(result),
@@ -566,7 +567,13 @@ function runNew(context: CommandContext): number {
     ...result.postSteps.map((step, index): string => `  ${index + 1}. ${step}`),
   ]);
   if (result.exitCode !== 0) {
-    context.io.err(result.path === "refused" ? "nen: scaffold new refused this plan -- see the report above" : "nen: a write was refused -- see the report above");
+    context.io.err(
+      result.path === "native-failed"
+        ? `nen: the native generator ran and failed -- '${result.dir}' may hold a partial tree; see the report above`
+        : result.path === "refused"
+          ? "nen: scaffold new refused this plan -- nothing was written and no process started; see the report above"
+          : "nen: a write was refused -- see the report above",
+    );
   }
   return result.exitCode;
 }

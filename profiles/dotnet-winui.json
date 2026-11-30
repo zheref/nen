@@ -247,7 +247,7 @@
       "{{dir}}",
       "--no-restore"
     ],
-    "handoff": "On Windows, install the official Microsoft.WindowsAppSDK.WinUI.CSharp.Templates template pack yourself, then use dotnet new winui -n <name> -o <dir> --no-restore. Nen never installs the SDK or template pack.",
+    "handoff": "On Windows, install the official Microsoft.WindowsAppSDK.WinUI.CSharp.Templates template pack yourself, then use dotnet new winui -n <name> -o <dir>. That template offers no --no-restore: after generating it restores packages and pins package versions on its own. Nen never installs the SDK or template pack.",
     "source": "https://github.com/microsoft/WindowsAppSDK/blob/main/dev/Templates/Dotnet/README.md"
   }
 }

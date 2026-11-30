@@ -1,7 +1,7 @@
 import { makeTempDir } from "../testing/tempdir.js";
 import { describe, expect, it } from "vitest";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { runFamily } from "../index.js";
 import { defaultSeams, type Seams } from "../seam/exec.js";
 import { checkTaxonomy } from "../schema/taxonomy.js";
@@ -10,7 +10,7 @@ import { detect } from "../shu/detect.js";
 import { scaffoldCommand } from "./command.js";
 import { scaffoldMigrate } from "./migrate.js";
 import { scaffoldHookOnly, scaffoldInit } from "./init.js";
-import { executeNative, resolveNativeTool } from "./native-exec.js";
+import { executeNative, GENERATOR_TIMEOUT_MS, PROBE_TIMEOUT_MS, resolveNativeTool, stderrTail } from "./native-exec.js";
 import { scaffoldNew } from "./new.js";
 
 const hook = { agentTrailer: "Fixture-Agent", runTrailer: null, markerEnvVar: "FIXTURE_AUTOMATED" };
@@ -124,10 +124,12 @@ describe("declared native handoffs", () => {
     expect(result.postSteps[1]).toContain("scaffold init");
     expect(result.postSteps[0]).toContain(dir); expect(existsSync(dir)).toBe(false);
   });
-  it("prints the complete WinUI generator command in the default handoff", () => {
+  it("prints the WinUI command the official template accepts, and says what it does after generating", () => {
     const dir = join(temp(), "project space");
     const result = scaffoldNew({ stack: "dotnet-winui", name: "Fixture", dir, platform: "win32", dryRun: true });
-    expect(result.postSteps[0]).toContain(`dotnet new winui -n 'Fixture' -o '${dir}' --no-restore`);
+    expect(result.postSteps[0]).toContain(`dotnet new winui -n 'Fixture' -o '${dir}'. That template offers no --no-restore`);
+    expect(result.postSteps[0]).not.toMatch(/-o '[^']*' --no-restore/);
+    expect(result.postSteps[0]).toMatch(/restores packages and pins package versions/);
   });
   it("probes capabilities then runs only explicitly selected Android generator", () => {
     const calls: string[][] = []; const dir = join(temp(), "project"); const tool = fakeTool("android");
@@ -175,8 +177,8 @@ describe("scaffold new --run-native through the public command", () => {
     const code = await runFamily(scaffoldCommand, ["scaffold", "new", "--stack", stack, "--name", "Fixture", "--dir", dir, "--run-native", "--json"], null, true, { out: line => out.push(line), err: line => err.push(line) }, seams);
     return { code, report: JSON.parse(out.join("\n")) as Record<string, unknown>, err: err.join("\n") };
   }
-  function scripted(tool: { path: string; seams: Pick<Seams, "env" | "platform"> }, help: string, generatorCode: number, calls: string[][]): Seams {
-    return { ...noSpawn(), ...tool.seams, run: (exe, args): ReturnType<Seams["run"]> => { calls.push([exe, ...args]); return args.includes("--help") ? { code: 0, stdout: help, stderr: "", spawnFailed: false } : { code: generatorCode, stdout: "", stderr: "", spawnFailed: false }; } };
+  function scripted(tool: { path: string; seams: Pick<Seams, "env" | "platform"> }, help: string, generatorCode: number, calls: string[][], generator: Partial<ReturnType<Seams["run"]>> = {}, timeouts: (number | undefined)[] = []): Seams {
+    return { ...noSpawn(), ...tool.seams, run: (exe, args, options): ReturnType<Seams["run"]> => { calls.push([exe, ...args]); timeouts.push(options?.timeoutMs); return args.includes("--help") ? { code: 0, stdout: help, stderr: "", spawnFailed: false } : { code: generatorCode, stdout: "", stderr: "", spawnFailed: false, ...generator }; } };
   }
   it("runs the probed generator by absolute path, then prints only the init step", async () => {
     const calls: string[][] = []; const tool = fakeTool("android"); const dir = join(temp(), "project");
@@ -195,19 +197,59 @@ describe("scaffold new --run-native through the public command", () => {
     expect((result.report["notes"] as string[]).join("\n")).toContain("--no-restore");
     expect(result.report["postSteps"]).toHaveLength(2); expect(calls).toHaveLength(1);
   });
-  it("maps a failing generator to exit 1 and reports its own code separately", async () => {
+  it("reports a generator that ran and failed as native-failed at exit 1, with its code and stderr tail", async () => {
     for (const generatorCode of [2, 4, 77]) {
-      const calls: string[][] = [];
-      const result = await runNative("gradle-android", scripted(fakeTool("android"), "--name --output", generatorCode, calls));
+      const calls: string[][] = []; const timeouts: (number | undefined)[] = [];
+      const stderr = `${Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\n")}\n\u001b[31mfatal: SDK component missing\u001b[0m\n`;
+      const result = await runNative("gradle-android", scripted(fakeTool("android"), "--name --output", generatorCode, calls, { stderr }, timeouts));
       expect(result.code, String(generatorCode)).toBe(1);
-      expect(result.report).toMatchObject({ path: "refused", generatorExitCode: generatorCode, exitCode: 1 });
+      expect(result.report).toMatchObject({ path: "native-failed", generatorExitCode: generatorCode, generatorSignal: null, exitCode: 1 });
+      const notes = (result.report["notes"] as string[]).join("\n");
+      expect(notes).toContain("fatal: SDK component missing"); expect(notes).not.toContain("\u001b"); expect(notes).not.toMatch(/line 10\b/); expect(notes).toMatch(/partial tree/);
+      expect(result.err).toMatch(/ran and failed/); expect(result.err).not.toMatch(/no process started/);
       expect(result.report["postSteps"]).toHaveLength(2); expect(calls).toHaveLength(2);
+      expect(timeouts).toEqual([PROBE_TIMEOUT_MS, GENERATOR_TIMEOUT_MS]);
     }
   });
-  it("never resolves a tool from the working directory or a relative PATH entry", () => {
-    const cwdTool = fakeTool("android");
-    expect(resolveNativeTool("android", { platform: "win32", env: { PATH: `.;relative-bin;` } })).toHaveProperty("refusal");
-    expect(resolveNativeTool("android", { platform: "win32", env: { Path: cwdTool.seams.env["PATH"] } })).toEqual({ path: cwdTool.path });
+  it.each([
+    [{ signal: "SIGTERM", code: 1 }, null, "SIGTERM", /killed by SIGTERM/],
+    [{ spawnFailed: true, code: -1, stderr: "spawnSync android ETIMEDOUT" }, null, "SIGKILL", /15-minute limit/],
+    [{ spawnFailed: true, code: -1, stderr: "spawnSync android ENOBUFS" }, null, null, /more output than nen captures/],
+  ] as const)("tells a killed, timed-out or overflowing generator apart from one that never started (%j)", async (generator, code, signal, note) => {
+    const result = await runNative("gradle-android", scripted(fakeTool("android"), "--name --output", 0, [], generator));
+    expect(result.code).toBe(1);
+    expect(result.report).toMatchObject({ path: "native-failed", generatorExitCode: code, generatorSignal: signal });
+    expect((result.report["notes"] as string[]).join("\n")).toMatch(note);
+  });
+  it("reports a generator that could not be started at all as exit 5, not a failed run", async () => {
+    const result = await runNative("gradle-android", scripted(fakeTool("android"), "--name --output", 0, [], { spawnFailed: true, code: -1, stderr: "spawnSync android EACCES" }));
+    expect(result.code).toBe(5); expect(result.report).toMatchObject({ path: "refused", generatorExitCode: null });
+  });
+  it.skipIf(isAbsolute(relative(process.cwd(), makeTempDir("nen-consumer-rel-"))))("refuses a relative PATH entry even when it really holds the tool", () => {
+    const tool = fakeTool("android"); const bin = dirname(tool.path); const rel = relative(process.cwd(), bin);
+    expect(existsSync(join(rel, "android.exe"))).toBe(true);
+    expect(resolveNativeTool("android", { platform: "win32", env: { PATH: rel } })).toHaveProperty("refusal");
+    expect(resolveNativeTool("android", { platform: "win32", env: { Path: bin } })).toEqual({ path: tool.path });
+  });
+  it.skipIf(process.platform === "win32")("on a POSIX host splits PATH on ':' and skips a file that is not executable", () => {
+    const empty = temp(); const bin = temp(); const path = join(bin, "android"); writeFileSync(path, ""); chmodSync(path, 0o644);
+    const seams = { platform: "linux" as const, env: { PATH: `${empty}:${bin}` } };
+    expect(resolveNativeTool("android", seams)).toHaveProperty("refusal");
+    chmodSync(path, 0o755);
+    expect(resolveNativeTool("android", seams)).toEqual({ path });
+  });
+  it.each([
+    ["xcode-ios", "darwin", "refused", 2],
+    ["dotnet-winui", "linux", "refused", 3],
+    ["gradle-android", "linux", "native-handoff", 0],
+  ] as const)("applies spawn-free --run-native refusals under --dry-run too (%s on %s)", (stack, platform, path, exitCode) => {
+    const result = scaffoldNew({ stack, name: "Fixture", dir: join(temp(), "project"), platform, runNative: true, dryRun: true });
+    expect(result).toMatchObject({ path, exitCode }); expect(result.nativeExecution).toBeUndefined();
+  });
+  it("bounds the stderr tail in lines and characters", () => {
+    expect(stderrTail("")).toBeNull();
+    const long = stderrTail(Array.from({ length: 50 }, () => "x".repeat(500)).join("\n"));
+    expect(long?.length).toBeLessThanOrEqual(2_001); expect(long?.startsWith("…")).toBe(true);
   });
   it("refuses a Windows batch shim by name instead of starting it", async () => {
     const calls: string[][] = []; const shim = fakeTool("android", ".cmd");

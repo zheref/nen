@@ -86,7 +86,6 @@ interface BundledTemplate {
 }
 
 // Sorted, so this list and `templates/index.json` read in the same order.
-
 const BUNDLED: readonly BundledTemplate[] = [
   { directory: "full", document: fullTemplate },
   { directory: "minimal", document: minimalTemplate },
@@ -667,6 +666,10 @@ export function unsupportedDocumentationSeats(stack: string): Record<string, unk
   return Object.fromEntries(Object.entries(profileById(loadProfilesPack(), stack).verbs).map(([verb, cell]) => [verb, { unsupported: cell.kind === "unsupported" && cell.invocation.kind === "unsupported" ? cell.invocation.reason : "Declare this command explicitly." }]));
 }
 
-export function nativeHandoffStacks(): readonly string[] {
-  return knownStacks().filter(stack => nativeSeat(stack) !== undefined);
+export function nativeHandoffStacks(mode?: "generator" | "manual"): readonly string[] {
+  return knownStacks().filter((stack): boolean => {
+    const seat = nativeSeat(stack);
+    if (seat === undefined) return false;
+    return mode === undefined || (typeof seat === "object" && seat !== null && (seat as Record<string, unknown>)["mode"] === mode);
+  });
 }
