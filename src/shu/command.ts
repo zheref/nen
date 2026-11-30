@@ -1003,6 +1003,17 @@ flags:
                    under that suite in first-seen order. An empty rows/suites
                    pair is a SUCCESSFUL, exit-0 document -- a branch that
                    changed no evidence, not an error.
+                   On a verb the lane SEATS as unsupported ({ "unsupported":
+                   "<why>" }, on any verb, 'deploy', 'run' and 'archive'
+                   included) it is 'nen.shu.unsupported/v0.1', keys in order:
+                   { contract, verdict, verb, lane, stack, reason, executed,
+                     verified, exitCode },
+                   where 'verdict' is always 'declared-unsupported', 'reason'
+                   is the declaration's own sentence, 'executed' and
+                   'verified' are always false and 'exitCode' is 4. Nothing
+                   ran, and any evidence a policy requires of that verb stays
+                   unmet. A lane that declares NO such verb at all is not this
+                   document: it is the exit-4 line on stderr, stdout empty.
 
 exit codes:
   0  the tool ran and succeeded, or a dry run rendered
@@ -1067,6 +1078,10 @@ exit codes:
   3  unsupported host -- the verb is real, this machine cannot run it
   4  unsupported verb for THIS LANE -- the declaration says so, in its own
      words. The invocation was correct; the answer is a fact about the repo.
+     A verb the lane SEATS as unsupported prints on stdout, not stderr:
+     'declared unsupported: ...', or with --json the
+     'nen.shu.unsupported/v0.1' document. A lane declaring no such verb, or a
+     target seated as unsupported, is still a line on stderr, stdout empty.
      'warmup' passes this through from the build (or test) it delegates
   5  the declared program could not be started at all -- and, on 'tools', the
      CHECK verdict for a host where anything is missing or is not the pinned
@@ -1625,7 +1640,22 @@ export const shuCommand: Command = {
  */
 function shuRefusalCode(context: CommandContext, subcommand: string, error: unknown): number {
   if (error instanceof DeclaredUnsupported) {
-    emit(context.io, context.json, {contract:"nen.shu.unsupported/v0.1",verdict:"declared-unsupported",verb:error.verb,lane:error.lane,stack:error.stack,reason:error.reason,executed:false,verified:false,exitCode:error.code}, [plainLine(`declared unsupported: ${error.message} Not executed or verified; any required evidence remains unmet.`)]);
+    emit(
+      context.io,
+      context.json,
+      {
+        contract: "nen.shu.unsupported/v0.1",
+        verdict: "declared-unsupported",
+        verb: error.verb,
+        lane: error.lane,
+        stack: error.stack,
+        reason: error.reason,
+        executed: false,
+        verified: false,
+        exitCode: error.code,
+      },
+      [plainLine(`declared unsupported: ${error.message} Not executed or verified; any required evidence remains unmet.`)],
+    );
     return error.code;
   }
   if (error instanceof ShuRefusal) {

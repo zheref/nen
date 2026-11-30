@@ -39,7 +39,7 @@
           "artifacts": [
             "coverage/lcov.info"
           ],
-          "why": "The same adopted Jest suite writes LCOV readable by nen shu coverage. collectCoverageFrom must name the consumer source set, including untested files. Nen retains the declared coverage ladder; missing reports or unmet thresholds refuse rather than claim verification."
+          "why": "The same adopted Jest suite writes LCOV readable by nen shu coverage. collectCoverageFrom must name the consumer source set, including untested files. Missing reports refuse; threshold.met and touched-file ladder bands report unmet policy without inventing verification or changing runner exit semantics."
         }
       }
     }

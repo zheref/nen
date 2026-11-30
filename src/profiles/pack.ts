@@ -1194,6 +1194,34 @@ function refuseStrayFormKeys(
   );
 }
 
+/**
+ * A recipe's `artifacts` are LANE-RELATIVE OUTPUT PATHS, and ../shu/detect.ts
+ * rewrites each one under the lane's directory into the proposed declaration.
+ * A non-string, an absolute path or a `..` segment would escape that lane --
+ * or the repository -- in a proposal a human is about to trust, so the pack
+ * refuses it here, by pointer, rather than letting detect coerce it.
+ */
+function checkRecipeArtifacts(path: string, pointer: string, value: unknown): void {
+  if (value === undefined) return;
+  const entries = requireArray(path, `${pointer}.artifacts`, value);
+  entries.forEach((entry, index): void => {
+    const at = `${pointer}.artifacts[${index}]`;
+    const artifact = requireString(path, at, entry);
+    const slashed = artifact.replace(/\\/g, "/");
+    if (
+      slashed.startsWith("/") ||
+      /^[A-Za-z]:/.test(slashed) ||
+      slashed.split("/").includes("..")
+    ) {
+      throw new SchemaError(
+        path,
+        at,
+        `'${artifact}' is not a lane-relative output path. A recipe's artifacts are written inside the lane that runs it: name a relative path with no '..' segment and no root or drive`,
+      );
+    }
+  });
+}
+
 function parseVerb(
   path: string,
   pointer: string,
@@ -1261,6 +1289,7 @@ function parseVerb(
     return { kind: "unsupported", invocation, summary: requireSummary(path, pointer, raw), source };
   }
   checkInvocationPlaceholders(path, pointer, invocation);
+  checkRecipeArtifacts(path, pointer, raw["artifacts"]);
   // EVERY COMMAND CELL CARRIES ITS `why`, and the declaration's reader makes it
   // optional. That is the one rule this loader tightens rather than borrows: a
   // catalogue row is READ BY A HUMAN DECIDING WHAT TO DECLARE, and a command

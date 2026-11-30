@@ -14443,6 +14443,11 @@ and to importing no subprocess seam at all.
 and it **proposes**: it writes nothing without `--write`, and never overwrites
 a declaration at all.
 
+A verb the lane seats as `{ "unsupported": "<why>" }` — on any stack, any verb
+— is a **declared unsupported** result on stdout (`nen.shu.unsupported/v0.1`
+with `--json`) at exit 4; see
+[Gatsby Jest adoption and declared unsupported results](#gatsby-jest-adoption-and-declared-unsupported-results).
+
 <a id="family-shu"></a>
 
 **`nen shu`**
@@ -15856,7 +15861,14 @@ text rendering, in a refusal, or in a log line.
 declaration or the command line — rows 1 through 13 — prints **no document at
 all** on stdout, as everywhere else in this CLI: exit 2, 3 or 4 is a line on
 stderr and an empty stdout, so a `--json` reader never has to tell a report from
-an error object. Row 14 is the exception, and deliberately so: an unsatisfied
+an error object. The one carve-out is row 5's **seated** case: a lane that
+declares `deploy` as `{ "unsupported": "<why>" }` is a declared-unsupported
+result, not a refusal, and prints on stdout — `declared unsupported: …` as text,
+and with `--json` the `nen.shu.unsupported/v0.1` document — at the same exit 4
+(see [Gatsby Jest adoption and declared unsupported results](#gatsby-jest-adoption-and-declared-unsupported-results)).
+A lane that declares no `deploy` at all, and row 10's seated target, are still a
+stderr line with an empty stdout. Row 14 is the other exception, and
+deliberately so: an unsatisfied
 precondition prints the report **with the failing rows in it**, because a caller
 debugging *why this will not run* needs the table more there than anywhere.
 "Was anything executed" is still told the way it is told everywhere in this

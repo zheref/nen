@@ -361,6 +361,48 @@ describe("a malformed pack file is refused, naming the file and the field", () =
     expect(error.message).toContain("read as 'other'");
   });
 
+  it("refuses a recipe artifact that is not a lane-relative string (#530)", () => {
+    for (const [bad, expected] of [
+      [7, "expected a non-empty string"],
+      ["/tmp/results.json", "is not a lane-relative output path"],
+      ["C:\\results.json", "is not a lane-relative output path"],
+      ["../results.json", "is not a lane-relative output path"],
+      ["reports/../../results.json", "is not a lane-relative output path"],
+    ] as const) {
+      const error = refusal(() =>
+        parseProfile(
+          AT,
+          "example",
+          VERBS,
+          profile({
+            verbs: {
+              build: { exe: "example", argv: ["build"], artifacts: ["ok.json", bad], why: "the repository's own", source: "a/b.md:1" },
+              test: { unsupported: "no runner", summary: "no runner", source: "a/b.md:2" },
+            },
+          }),
+        ),
+      );
+      expect(error.pointer).toBe("verbs.build.artifacts[1]");
+      expect(error.message).toContain(expected);
+    }
+  });
+
+  it("accepts lane-relative recipe artifacts", () => {
+    expect(() =>
+      parseProfile(
+        AT,
+        "example",
+        VERBS,
+        profile({
+          verbs: {
+            build: { exe: "example", argv: ["build"], artifacts: ["coverage/lcov.info"], why: "the repository's own", source: "a/b.md:1" },
+            test: { unsupported: "no runner", summary: "no runner", source: "a/b.md:2" },
+          },
+        }),
+      ),
+    ).not.toThrow();
+  });
+
   it("refuses a profile with no marker", () => {
     const error = refusal(() => parseProfile(AT, "example", VERBS, profile({ markers: [] })));
     expect(error.pointer).toBe("markers");

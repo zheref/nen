@@ -6095,10 +6095,17 @@ function proposeVerbs(
     const why = packWhy;
     // A catalogue recipe writes in its lane cwd. Declarations name artifacts
     // relative to the repository root, including when this lane is nested.
+    // ../profiles/pack.ts has already refused a non-string, absolute or `..`
+    // entry by pointer, so every entry here stays inside its lane.
     const rawArtifacts = cell.invocation.raw["artifacts"];
-    const artifactFields = Array.isArray(rawArtifacts) && rawArtifacts.length > 0
-      ? { artifacts: rawArtifacts.map((path): string => relative(repoRoot, join(laneDirectory, String(path))).split(sep).join("/")) }
-      : {};
+    const artifactFields =
+      Array.isArray(rawArtifacts) && rawArtifacts.length > 0
+        ? {
+            artifacts: rawArtifacts
+              .filter((path): path is string => typeof path === "string")
+              .map((path): string => relative(repoRoot, join(laneDirectory, path)).split(sep).join("/")),
+          }
+        : {};
     verbs[verb] =
       steps.length === 1
         ? { exe: first.exe, argv: first.argv, why, ...artifactFields }

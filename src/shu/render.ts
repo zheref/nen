@@ -1,4 +1,3 @@
-import { DeclaredUnsupported } from "./exit.js";
 // src/shu/render.ts -- turn a DECLARATION into the exact steps a verb would
 // run. Pure: no seam, no filesystem, no clock, no network.
 //
@@ -29,7 +28,7 @@ import { DeclaredUnsupported } from "./exit.js";
 import { VerbUsageError } from "../cli/command.js";
 import { pointerSegment, visibleKey } from "../schema/gates.js";
 import { plainLine } from "../cli/plain.js";
-import { EXIT_UNSUPPORTED_HOST, EXIT_UNSUPPORTED_VERB, ShuRefusal } from "./exit.js";
+import { DeclaredUnsupported, EXIT_UNSUPPORTED_HOST, EXIT_UNSUPPORTED_VERB, ShuRefusal } from "./exit.js";
 import {
   LAUNCH_VERBS,
   SELECTABLE_VERB,
