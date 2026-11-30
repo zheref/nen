@@ -19,13 +19,15 @@ export const NEXTJS_WORKSPACES = join(FIXTURES, "nextjs-workspaces");
 export const NEXTJS_UNTOOLED = join(FIXTURES, "nextjs-untooled");
 export const GATSBY_SITE = join(FIXTURES, "gatsby-site");
 export const EXPO_BARE = join(FIXTURES, "expo-bare");
+/** A MANAGED Expo lane shaped like the `apps/mobile` lane of Market, the maintainer's private Next.js + Expo monorepo: every row the pack seats is evidenced. */
+export const EXPO_MANAGED = join(FIXTURES, "expo-managed");
 export const WINUI_APP = join(FIXTURES, "winui-app");
 export const WINUI_LINKED = join(FIXTURES, "winui-linked");
 /** A `dotnet-winui` lane that is NOT the repository root, and an XML solution. */
 export const WINUI_NESTED = join(FIXTURES, "winui-nested");
 export const EMPTY_TREE = join(FIXTURES, "empty-tree");
 /** Two separate Gradle builds in one tree, the shape the inventory found. */
-export const KRO_SHAPED = join(FIXTURES, "kro-shaped");
+export const FIXTUREAPP_SHAPED = join(FIXTURES, "fixture-app-shaped");
 
 /** One `.xcodeproj`, one shared scheme whose test target exists. */
 export const XCODE_PROJECT = join(FIXTURES, "xcode-project");

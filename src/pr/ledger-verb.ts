@@ -1,3 +1,4 @@
+import { readLedgerSlice } from "./ledger-read.js";
 // src/pr/ledger-verb.ts -- `nen pr ledger post|read` (zheref/nen#510), the verb
 // half of ./ledger.ts.
 //
@@ -28,13 +29,14 @@ import { guardPrivateNames, PRIVATE_NAME_FLAGS, readIgnoreFlag } from "../issue/
 import { assertEffortId } from "../ledger/effort.js";
 import { legacyLine, locateEffortLedger, resolveEffortHome } from "../ledger/home.js";
 import { PHASE_CONTRACT, readLedger, withLedgerLock, writeLedger, type PhaseEntry } from "../phase/ledger.js";
-import { scanContentSecrets } from "../security/secrets.js";
+import { scanContentSecrets, scanEvidenceNoteSecrets } from "../security/secrets.js";
 import { resolveRepoRoot } from "../repo/root.js";
 import { UnsupportedSchemaError, validateJsonSchema } from "../schema/jsonschema.js";
 import { totalsOf } from "../usage/command.js";
 import { readUsageLedger } from "../usage/ledger.js";
 import {
   GITHUB_COMMENT_LIMIT,
+  ledgerParts, ledgerIndex, assembleLedger, supersededParts, deleteComment,
   isMarkedFor,
   isOwn,
   LedgerReadError,
@@ -182,7 +184,7 @@ function callerFields(slice: LedgerSlice): readonly { field: string; text: strin
 
 /** Every credential shape in the caller's text, by field (../security/secrets.ts's scanner). */
 function secretHits(slice: LedgerSlice): readonly { field: string; shapes: readonly string[] }[] {
-  return callerFields(slice).map(({ field, text }) => ({ field, shapes: scanContentSecrets(text) })).filter((hit): boolean => hit.shapes.length > 0);
+  return callerFields(slice).map(({ field, text }) => ({ field, shapes: /^phases\[\d+\]\.note$/.test(field) ? scanEvidenceNoteSecrets(text) : scanContentSecrets(text) })).filter((hit): boolean => hit.shapes.length > 0);
 }
 
 /** Step argv and notes with the repository root spelt `.` (SEC-8): the comment names no machine's layout. */
@@ -226,11 +228,13 @@ function post(context: CommandContext, target: Target, pr: number, effort: strin
   const usage = readUsageLedger(usageLocated.path, effort);
   let head: string;
   let login: string;
+  let allPostComments: ReturnType<typeof listComments> = [];
   let existing: { id: number; body: string; url: string } | null;
   try {
     head = readPrHead(context.seams, target, pr);
     login = loginFor(context);
-    const mine = listComments(context.seams, target, pr).filter((comment): boolean => isMarkedFor(comment.body, effort) && comment.login === login);
+    allPostComments = listComments(context.seams, target, pr);
+    const mine = allPostComments.filter((comment): boolean => isMarkedFor(comment.body, effort) && comment.login === login);
     const tampered = mine.filter((comment): boolean => !isOwn(comment, login));
     if (tampered.length > 0) {
       throw new LedgerReadError(`${tampered.map((c): string => c.url).join(", ")}: this login's ledger comment for effort '${effort}' was last edited by ${tampered.map((c): string => c.editor ?? "?").join(", ")}; nen will not edit over another login's edit. Delete it and post again.`);
@@ -257,18 +261,13 @@ function post(context: CommandContext, target: Target, pr: number, effort: strin
   };
   const body = renderComment(slice);
   const size = body.length;
-  if (size > GITHUB_COMMENT_LIMIT) {
-    context.io.err(`nen pr ledger post: the slice renders to ${size} characters, over GitHub's ${GITHUB_COMMENT_LIMIT}-character comment limit; it is never truncated, so nothing was posted. Post fewer --proof files or a smaller findings file.`);
-    emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict: "too-large", posted: false, size, limit: GITHUB_COMMENT_LIMIT }, []);
-    return 1;
-  }
   // NO CREDENTIAL'S SHAPE REACHES THE PR (Feitan on #518, SEC-1): the findings,
   // every phase note and step argv, and the proof paths are scanned, and a hit
   // refuses the post naming the shape and the field -- never the value.
   const secrets = secretHits(slice);
   if (secrets.length > 0) {
-    context.io.err(`nen pr ledger post: the slice carries a credential's shape (${secrets.map((hit): string => `${hit.field}: ${hit.shapes.join(", ")}`).join("; ")}; values redacted); it would be posted to the PR, so nothing was posted.`);
-    emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict: "secret-shape", posted: false, secrets }, []);
+    context.io.err(`nen pr ledger post: the slice carries a credential's shape (${secrets.map((hit): string => `${hit.field}: ${hit.shapes.join(", ")}`).join("; ")}; values redacted); it would be posted to the PR, so nothing was posted. Inspect the named field locally and rerun --dry-run after resolving it; retain the original evidence, and never paste a suspected value into a report.`);
+    emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict: "secret-shape", posted: false, secrets, nextStep: "Inspect the named field locally; preserve original evidence, resolve the suspected credential and rerun --dry-run. Never paste suspected values into reports." }, []);
     return 1;
   }
   const guard = guardPrivateNames(context, target, callerFields(slice), ignore, "nen pr ledger post");
@@ -279,57 +278,88 @@ function post(context: CommandContext, target: Target, pr: number, effort: strin
   // UNCHANGED BY DIGEST, not by raw bytes: GitHub may normalise a body's line
   // endings or trailing whitespace, and the marker's sha256 is of the document
   // itself -- the same marker line, on a comment that still parses, is the same slice.
-  const unchanged = existing !== null && existing.body.replace(/\r\n/g, "\n").split("\n", 1)[0] === body.split("\n", 1)[0] && parseComment(existing.body, effort, target.slug, pr).ok;
+  let existingBody = existing?.body ?? "";
+  try { existingBody = assembleLedger(existingBody, effort, allPostComments, login); } catch { /* A damaged record is replaced, never read as complete. */ }
+  const unchanged = existing !== null && existingBody.replace(/\r\n/g, "\n").split("\n", 1)[0] === body.split("\n", 1)[0] && parseComment(existingBody, effort, target.slug, pr).ok;
   const argv = writeArgv(target, pr, existing?.id ?? null);
+  // THE TRANSPORT IS PLANNED BEFORE THE DRY RUN decides what to print (Copilot on
+  // #614): an oversized slice previews every bounded part write and the index it
+  // would publish, with `<part N url>` standing for the URL GitHub assigns, so the
+  // preview names the writes a live post makes. A slice that fits keeps the
+  // single-comment preview unchanged.
+  const parts = size > GITHUB_COMMENT_LIMIT ? ledgerParts(body, effort) : null;
+  const transport = { transport: parts === null ? "single" : "multipart", parts: parts?.length ?? 1 };
   if (unchanged || dryRun) {
     const verdict = unchanged ? "unchanged" : "dry-run";
+    const where = existing === null ? "a new comment" : `editing ${existing.url}`;
     const lines = unchanged
       ? [`unchanged: ${existing?.url ?? ""} already holds effort '${effort}''s slice at head ${head.slice(0, 12)}.`]
-      : [`would run: gh ${argv.join(" ")}  (body on stdin, ${size} characters, ${existing === null ? "a new comment" : `editing ${existing.url}`})`, body];
-    emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict, posted: false, url: existing?.url ?? null, size, slice, privateNameCheck: guard }, lines);
+      : parts === null
+        ? [`would run: gh ${argv.join(" ")}  (body on stdin, ${size} characters, ${where})`, body]
+        : [
+            ...parts.map((part, i): string => `would run: gh ${writeArgv(target, pr, null).join(" ")}  (part ${i + 1} of ${parts.length} on stdin, ${part.length} characters, a new comment)`),
+            `would run: gh ${argv.join(" ")}  (the multipart index on stdin, ${where}; <part N url> stands for the URL GitHub assigns to part N)`,
+            ledgerIndex(body, effort, parts.map((_, i): string => `<part ${i + 1} url>`)),
+            body,
+          ];
+    emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict, posted: false, url: existing?.url ?? null, size, ...transport, slice, privateNameCheck: guard }, lines);
     return 0;
   }
   let url: string;
+  let partUrls: readonly string[] = [];
   try {
-    url = writeComment(context.seams, target, pr, existing?.id ?? null, body);
+    let publishedBody = body;
+    if (parts !== null) {
+      partUrls = parts.map((part): string => {
+        const partUrl = writeComment(context.seams, target, pr, null, part);
+        if (!partUrl) throw new LedgerReadError("part publication returned no URL; the old index remains current");
+        return partUrl;
+      });
+      if (new Set(partUrls).size !== partUrls.length) throw new LedgerReadError("part publication returned duplicate URLs; the old index remains current");
+      publishedBody = ledgerIndex(body, effort, partUrls);
+      if (publishedBody.length > GITHUB_COMMENT_LIMIT) throw new LedgerReadError("multipart index exceeds the comment limit; parts remain inactive, nothing was committed");
+    }
+    url = writeComment(context.seams, target, pr, existing?.id ?? null, publishedBody);
   } catch (error) {
     if (!(error instanceof LedgerReadError)) throw error;
     context.io.err(`nen pr ledger post: ${error.message}`);
     return 1;
   }
+  // SUPERSEDED PARTS ARE RECLAIMED AFTER THE INDEX IS CURRENT, never before: until
+  // the write above returned, the previous index and its parts WERE the record.
+  // A reclaim that fails leaves one unreferenced part behind -- reported on
+  // stderr and in the JSON, never a failed post, because the record is already
+  // current. Without this, every re-publication would add parts for good, and
+  // listComments' 10,000-comment read would one day stop short of the index
+  // (Copilot on #614).
+  const superseded = existing === null ? [] : supersededParts(existing.body, effort, allPostComments, login).filter((part): boolean => !partUrls.includes(part.url));
+  const failed: string[] = [];
+  for (const part of superseded) {
+    try { deleteComment(context.seams, target, part.id); }
+    catch (error) {
+      if (!(error instanceof LedgerReadError)) throw error;
+      failed.push(`${part.url}: ${error.message}`);
+    }
+  }
+  if (failed.length > 0) context.io.err(`nen pr ledger post: ${failed.length} superseded part comment(s) could not be reclaimed and remain on the PR, unreferenced by the current index: ${failed.join("; ")}`);
   const verdict = existing === null ? "posted" : "updated";
-  emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict, posted: true, url, size, slice, privateNameCheck: guard }, [`${verdict}: ${url} -- effort '${effort}', head ${head.slice(0, 12)}, ${phases.length} phase entr${phases.length === 1 ? "y" : "ies"}, ${proof.length} proof file(s)`]);
+  const reclaimed = { deleted: superseded.length - failed.length, failed: failed.length };
+  emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict, posted: true, url, size, ...transport, reclaimed, slice, privateNameCheck: guard }, [
+    `${verdict}: ${url} -- effort '${effort}', head ${head.slice(0, 12)}, ${phases.length} phase entr${phases.length === 1 ? "y" : "ies"}, ${proof.length} proof file(s)`,
+    ...(superseded.length === 0 ? [] : [`reclaimed ${reclaimed.deleted} of ${superseded.length} superseded part comment(s)`]),
+  ]);
   return 0;
 }
 
 function read(context: CommandContext, target: Target, pr: number, effort: string): number {
   const restore = context.args.booleans.has("restore");
-  const refuse = (reason: string, extra: Record<string, unknown> = {}): number => {
-    emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict: "could-not-read" satisfies ReadVerdict, reason, ...extra }, [`could-not-read: ${reason}`]);
+  const result = readLedgerSlice(context.seams, target, pr, effort, (): string => loginFor(context));
+  const lines = [result.evidence.line];
+  if (!result.ok) {
+    emit(context.io, context.json, result.report, lines);
     return 1;
-  };
-  let head: string;
-  let login: string;
-  let marked;
-  try {
-    head = readPrHead(context.seams, target, pr);
-    login = loginFor(context);
-    marked = listComments(context.seams, target, pr).filter((comment): boolean => isMarkedFor(comment.body, effort));
-  } catch (error) {
-    if (!(error instanceof LedgerReadError)) throw error;
-    return refuse(error.message);
   }
-  const mine = marked.filter((comment): boolean => isOwn(comment, login));
-  const foreign = marked.length - mine.length;
-  if (mine.length === 0) return refuse(`${target.slug}#${pr} carries no ledger comment for effort '${effort}' by ${login}${foreign === 0 ? "" : ` (${foreign} by another login, not read)`}.`, { login, foreign });
-  if (mine.length > 1) return refuse(`${target.slug}#${pr} carries ${mine.length} ledger comments for effort '${effort}' by ${login}; nen will not choose which is the record.`, { login, foreign });
-  const comment = mine[0]!;
-  const parsed = parseComment(comment.body, effort, target.slug, pr);
-  if (!parsed.ok) return refuse(`${comment.url}: ${parsed.reason}.`, { login, foreign, url: comment.url });
-  const verdict: ReadVerdict = parsed.slice.head.toLowerCase() === head.toLowerCase() ? "ok" : "stale";
-  const lines = [
-    `${verdict}: ${comment.url} by ${login} -- effort '${effort}', ${parsed.slice.phases.length} phase entr${parsed.slice.phases.length === 1 ? "y" : "ies"}, recorded at head ${parsed.slice.head.slice(0, 12)}${verdict === "stale" ? `, the PR is now at ${head.slice(0, 12)}` : ""}; foreign: ${foreign}`,
-  ];
+  const { verdict, login, foreign, url, slice } = result;
   let restored: { path: string; outcome: "restored" | "unchanged" } | null = null;
   if (restore) {
     const root = resolveRepoRoot({ repoFlag: context.repoFlag });
@@ -339,20 +369,20 @@ function read(context: CommandContext, target: Target, pr: number, effort: strin
     if (moved !== null) context.io.err(`nen pr ledger read: ${moved}`);
     const outcome = withLedgerLock(located.path, (): "restored" | "unchanged" | string => {
       if (!existsSync(located.path)) {
-        writeLedger(located.path, { contract: PHASE_CONTRACT, effort, phases: parsed.slice.phases });
+        writeLedger(located.path, { contract: PHASE_CONTRACT, effort, phases: slice.phases });
         return "restored";
       }
       const local = readLedger(located.path, effort);
-      return JSON.stringify(local.phases) === JSON.stringify(parsed.slice.phases) ? "unchanged" : `the local phase ledger ${located.path} (${local.phases.length} entr${local.phases.length === 1 ? "y" : "ies"}) disagrees with the slice at ${comment.url} (${parsed.slice.phases.length}); nothing was overwritten. Reconcile them by hand, or move the local ledger aside to restore.`;
+      return JSON.stringify(local.phases) === JSON.stringify(slice.phases) ? "unchanged" : `the local phase ledger ${located.path} (${local.phases.length} entr${local.phases.length === 1 ? "y" : "ies"}) disagrees with the slice at ${url} (${slice.phases.length}); nothing was overwritten. Reconcile them by hand, or move the local ledger aside to restore.`;
     });
     if (outcome !== "restored" && outcome !== "unchanged") {
       context.io.err(`nen pr ledger read: ${outcome}`);
-      emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict, login, foreign, url: comment.url, slice: parsed.slice, restored: null }, lines);
+      emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict, login, foreign, url, slice, restored: null }, lines);
       return 1;
     }
     restored = { path: located.path, outcome };
     lines.push(`${outcome}: ${located.path}${verdict === "stale" ? " (from a STALE slice: the phases were restored, and the exit is 1 because the PR moved on since they were posted)" : ""}`);
   }
-  emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict, login, foreign, url: comment.url, slice: parsed.slice, restored }, lines);
+  emit(context.io, context.json, { contract: PR_LEDGER_CONTRACT, verdict, login, foreign, url, slice, restored }, lines);
   return verdict === "ok" ? 0 : 1;
 }
