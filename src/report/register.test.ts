@@ -650,7 +650,9 @@ describe("references across repositories (N1)", () => {
       [{ ...DESK, rows: { "HA-IS-#87": {} }, gates: [DESK.gates[1]] }, /names 'HA-IS-#87', but HA-PR-#87 is a pull request/],
       [{ ...DESK, rows: { "ZZ-PR-#87": {} }, gates: [DESK.gates[1]] }, /'ZZ' is not a product code in nen\/repos.json/],
       [{ ...DESK, rows: { "HA-PR-#87": {}, "zheref/hatsu#87": {} }, gates: [DESK.gates[1]] }, /two rows for HA-PR-#87/],
-      [{ ...DESK, rows: {}, gates: [{ gate: "G2", label: "m", asks: [{ ...DESK.gates[0]?.asks[1], pr: "HA-IS-#85" }] }] }, /invalid 'pr', not a pull-request reference/],
+      [{ ...DESK, rows: {}, gates: [{ gate: "G2", label: "m", asks: [{ ...DESK.gates[0]?.asks[1], pr: "HA-IS-#85" }] }] }, /'pr' that names HA-IS-#85, which is an issue; a readiness verdict is a statement about a pull request/],
+      [{ ...DESK, rows: {}, gates: [{ gate: "G2", label: "m", asks: [{ ...DESK.gates[0]?.asks[1], pr: "issue#5" }] }] }, /'pr' that names issue#5, which is an issue; a readiness verdict is a statement about a pull request/],
+      [{ ...DESK, rows: {}, gates: [{ gate: "G2", label: "m", asks: [{ ...DESK.gates[0]?.asks[1], pr: "nonsense" }] }] }, /invalid 'pr', not a pull-request reference \(a number, notation 'HA-PR-#87', bare 'pr#<n>' or '#<n>', or '<owner>\/<name>#<n>'\)/],
     ];
     for (const [desk, message] of cases) {
       const { captured } = await run(desk);

@@ -5,7 +5,7 @@ import { runFamily } from "../index.js";
 import { ScriptedSeams } from "../seam/scripted.js";
 import { makeTempDir } from "../testing/tempdir.js";
 import { reportCommand } from "./command.js";
-import { assembleRegister, parseDesk } from "./register.js";
+import { assembleRegister, DESK_ERRORS_SHOWN, DESK_KEYS_SHOWN, parseDesk } from "./register.js";
 
 async function capture(args: string[], repo: string | null = null): Promise<{code: number; out: string; err: string}> {
   const out: string[] = [], err: string[] = [];
@@ -52,7 +52,16 @@ describe("report desk starter (#638)", () => {
     const document = JSON.parse(result.out);
     expect(document.rows["pr#1"]).toEqual({marks: "", gate: "", gateClass: "", needs: "", session: "", lane: "", thought: ""});
     expect(() => parseDesk(document, "starter")).not.toThrow();
-    expect((await capture(["desk", "--row", "bad reference"])).code).toBe(2);
+    const bad = await capture(["desk", "--row", "bad reference"]);
+    expect(bad.code).toBe(2);
+    expect(bad.out).toBe("");
+    expect(bad.err).toMatch(/--row 'bad reference' is not an object reference/);
+    expect(bad.err).not.toMatch(/Start with 'nen report desk'/);
+  });
+  it("accepts and ignores the global --repo", async () => {
+    const result = await capture(["desk"], "/nonexistent/nen-desk-repo");
+    expect(result.code, result.err).toBe(0);
+    expect(() => parseDesk(JSON.parse(result.out), "starter")).not.toThrow();
   });
   it("names the starter in family help (AC-4)", () => expect(reportCommand.usage).toContain("nen report desk"));
   it.each([["desk", "extra"], ["desk", "--out", "x"], ["desk", "--base", "main"]])("refuses unused input %j", async (...args) => {
@@ -127,4 +136,30 @@ it("reports invalid reference numbers and a definite excess of stars despite a m
     expect(message).toContain("stars 2 options");
     expect(message).toContain("options[2]");
   }
+});
+
+describe("desk refusal flood guard", () => {
+  function refusal(document: unknown): string {
+    try { parseDesk(document, "flood.json"); } catch (error) { return String(error); }
+    return "";
+  }
+  it("lists the first errors and counts the rest instead of printing every one", () => {
+    const message = refusal({ ...desk(), efforts: Array.from({ length: 200_000 }, () => false) });
+    expect(message).toContain(`efforts[${DESK_ERRORS_SHOWN - 1}]`);
+    expect(message).not.toContain(`efforts[${DESK_ERRORS_SHOWN}]`);
+    expect(message).toContain(`…and ${200_000 - DESK_ERRORS_SHOWN} more.`);
+    expect(message.length).toBeLessThan(20_000);
+  });
+  it("names the first unknown keys of one record and counts the rest", () => {
+    const extra = Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [`extra${index}`, true]));
+    const message = refusal({ ...desk(), ...extra });
+    expect(message).toContain(`'extra${DESK_KEYS_SHOWN - 1}'`);
+    expect(message).not.toContain(`'extra${DESK_KEYS_SHOWN}'`);
+    expect(message).toContain(`…and ${1000 - DESK_KEYS_SHOWN} more`);
+  });
+  it("still lists every error of an ordinary desk with no count line", () => {
+    const message = refusal({ ...desk(), efforts: Array.from({ length: DESK_ERRORS_SHOWN }, () => false) });
+    expect(message).toContain(`efforts[${DESK_ERRORS_SHOWN - 1}]`);
+    expect(message).not.toContain("more.");
+  });
 });

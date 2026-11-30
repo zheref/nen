@@ -18408,7 +18408,7 @@ no coverage bar is applied, no readiness is computed, nothing is published.
 
 **`nen report`**
 
-`data` gathers what is on a branch against a base — commits, changed files, the artifacts a run left under `.nen/`, the coverage report the lane's declaration names — into one document; `render` fills a template with that document and writes the result. They are two verbs and not one for the same reason [`board build`](#nen-board-build) and [`board render`](#nen-board-render) are: a verb that gathered AND filled would be a verb whose facts exist only inside the rendering that consumed them, so you could neither diff them, store them beside the report, nor re-render from them. `render` takes any JSON, so a caller who assembles their own facts is not locked out of the templating. [`check`](#nen-report-check) renders every variant `reports.sections` declares, in Markdown and HTML, from the example data, and refuses when the two renders do not hold the declared blocks, the desk or the escaping.
+`data` gathers what is on a branch against a base — commits, changed files, the artifacts a run left under `.nen/`, the coverage report the lane's declaration names — into one document; `render` fills a template with that document and writes the result. They are two verbs and not one for the same reason [`board build`](#nen-board-build) and [`board render`](#nen-board-render) are: a verb that gathered AND filled would be a verb whose facts exist only inside the rendering that consumed them, so you could neither diff them, store them beside the report, nor re-render from them. `render` takes any JSON, so a caller who assembles their own facts is not locked out of the templating. [`check`](#nen-report-check) renders every variant `reports.sections` declares, in Markdown and HTML, from the example data, and refuses when the two renders do not hold the declared blocks, the desk or the escaping. [`desk`](#nen-report-desk) prints a valid starting desk -- the judgement half of a register -- to save, edit and pass to `data --register`.
 
 ### `nen report desk`
 
@@ -18417,7 +18417,7 @@ nen report desk > desk.json
 ```
 
 Print a schema-valid judgement document as JSON (also with `--json`). No repository,
-network or filesystem reads. Optional top-level fields are present; the example
+network or filesystem reads; the global `--repo` is accepted and ignored. Optional top-level fields are present; the example
 ask includes `pr: null`, an object with `label` and `url`, and a boolean `star`.
 `rows` and `spendNotes` start as empty objects; `efforts` is an empty list, so the
 starter does not name an object or ledger effort that might not exist. Row notes,
@@ -18430,10 +18430,14 @@ Use the saved document with `report data --register desk.json`, then render that
 document with `report render`. The unmodified starter assembles even with no
 objects in scope. Replace its example judgement before sharing it. Every reachable
 field error in a malformed desk is reported in one refusal at exit 2; an invalid
-container is named once, without guessing the fields it might have contained.
+container is named once, without guessing the fields it might have contained. As
+a flood guard, one refusal lists the first 50 errors and then counts the rest
+(`…and N more.`), and one unknown-keys error names the first 20 keys the same way.
 Readiness and other facts still come only from the report's object reads.
 
-Exit 0 prints the starter; exit 2 refuses extra arguments or unsupported flags.
+Exit 0 prints the starter; exit 2 refuses extra arguments, unsupported flags, a
+`--row` that is not an object reference, and a `--row` carrying terminal control
+or invisible characters.
 
 ### `nen report data`
 

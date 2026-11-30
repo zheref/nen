@@ -44,7 +44,7 @@ import { assembleContext, deriveClock, type PrLookup, type ReportContext } from 
 import { assembleObjects, filterEfforts, renderObjects, type ReportObject } from "./objects.js";
 import { assertEffortId } from "../ledger/effort.js";
 import { describeFilter, effortPasses, FILTER_LIST_FLAGS, FILTER_VALUE_FLAGS, readEffortFilter } from "../backlog/filter.js";
-import { assembleRegister, parseDesk, renderRegister, type Desk, type NotationSource } from "./register.js";
+import { assembleRegister, parseDesk, parseReference, renderRegister, type Desk, type NotationSource } from "./register.js";
 import { openTaxonomy } from "../schema/taxonomy.js";
 import { codeFor as productCodeFor, recordedRepoFor } from "../repo/resolve.js";
 import { graphInjection, graphToMermaid, parseGraph, type GraphDocument } from "./graph.js";
@@ -62,11 +62,13 @@ usage:
   nen report desk [--row <object-ref>] [--json]
 
 desk      Print a valid starting desk as JSON to stdout, with optional top-level
-          fields present. No repository or network reads. Save it and pass it
-          to data --register; rows and spendNotes start empty to avoid inventing
-          object identities or ledger efforts. --row <object-ref> includes all
-          seven optional row-note strings for that caller-named object. Field
-          refusals list all errors.
+          fields present. No repository or network reads; the global --repo is
+          accepted and ignored. Save it and pass it to data --register; rows
+          and spendNotes start empty to avoid inventing object identities or
+          ledger efforts. --row <object-ref> includes all seven optional
+          row-note strings for that caller-named object, and is refused at exit
+          2 when it is not an object reference. Field refusals list all errors
+          (the first 50, then a count of the rest).
 
 data      One document describing this branch against --base: the commits, the
           changed files (with a tier from --tiers, or null), the evidence rows
@@ -972,6 +974,11 @@ export const reportCommand: Command = {
       refuseExtraPositionals(context.args, 2);
       const row = context.args.values["row"];
       if (row !== undefined && plainLine(row) !== row) throw new VerbUsageError("--row must not contain terminal control or invisible characters");
+      if (row !== undefined && parseReference(row) === null) {
+        throw new VerbUsageError(
+          `--row '${row}' is not an object reference -- notation ('HA-PR-#87'), '<owner>/<name>#87', or bare ('pr#87', 'issue#85', '87').`,
+        );
+      }
       const document = deskStarter(row);
       parseDesk(document, "report desk starter");
       emit(context.io, true, document, []);

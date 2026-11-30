@@ -138,41 +138,50 @@ function kindOf(value: unknown): string {
   return `a ${typeof value}`;
 }
 
+/** How many desk errors one refusal lists before it counts the rest (a flood guard, not a filter). */
+export const DESK_ERRORS_SHOWN = 50;
+/** How many unknown keys one desk error names before it counts the rest. */
+export const DESK_KEYS_SHOWN = 20;
+
 /** Validate every reachable field; a malformed parent is one error, not invented children. */
 export function parseDesk(document: unknown, display: string): Desk {
   const errors: string[] = [];
-  function refuseDesk(_display: string, where: string, what: string): void {
+  function refuseDesk(where: string, what: string): void {
     errors.push(`${where} ${what}.`);
   }
   function finish(): void {
-    if (errors.length > 0) throw new VerbUsageError(
-      `'${plainLine(display)}': ${errors.map((error) => plainLine(error)).join("\n")} The desk is the judgement half of the register -- ${DESK_SHAPE}. Every fact (readiness, counts, notation, tallies, spend) is nen's to fill, so a desk that cannot be read is refused whole rather than rendered with a hole in it. Start with 'nen report desk'.`,
+    if (errors.length === 0) return;
+    // EVERY ERROR, UP TO A FLOOD GUARD: a desk with 200k bad efforts must not
+    // print megabytes to stderr. A desk a person wrote never reaches the cap.
+    const shown = errors.slice(0, DESK_ERRORS_SHOWN).map((error): string => plainLine(error));
+    if (errors.length > DESK_ERRORS_SHOWN) shown.push(`…and ${errors.length - DESK_ERRORS_SHOWN} more.`);
+    throw new VerbUsageError(
+      `'${plainLine(display)}': ${shown.join("\n")} The desk is the judgement half of the register -- ${DESK_SHAPE}. Every fact (readiness, counts, notation, tallies, spend) is nen's to fill, so a desk that cannot be read is refused whole rather than rendered with a hole in it. Start with 'nen report desk'.`,
     );
   }
-  function str(record: Record<string, unknown>, key: string, display: string, where: string, required: boolean): string {
+  function str(record: Record<string, unknown>, key: string, where: string, required: boolean): string {
     const value = record[key];
     if (value === undefined && !required) return "";
     if (typeof value !== "string") {
-      refuseDesk(display, where, `has '${key}' of ${kindOf(value)}, not a string`);
+      refuseDesk(where, `has '${key}' of ${kindOf(value)}, not a string`);
       return "";
     }
     return value;
   }
 
-  function list(record: Record<string, unknown>, key: string, display: string, where: string, required: boolean): unknown[] {
+  function list(record: Record<string, unknown>, key: string, where: string, required: boolean): unknown[] {
     const value = record[key];
     if (value === undefined && !required) return [];
     if (!Array.isArray(value)) {
-      refuseDesk(display, where, `has '${key}' of ${kindOf(value)}, not a list`);
+      refuseDesk(where, `has '${key}' of ${kindOf(value)}, not a list`);
       return [];
     }
     return value;
   }
 
-  function url(value: string, display: string, where: string): string {
+  function url(value: string, where: string): string {
     if (!SAFE_URL.test(value)) {
       refuseDesk(
-        display,
         where,
         "has a 'url' which does not start with https://, http://, mailto:, # or / -- escaping makes a 'javascript:' href harmless as text and harmless as nothing else",
       );
@@ -189,10 +198,9 @@ export function parseDesk(document: unknown, display: string): Desk {
    * `{{verdict}}` token the next. So `verdict` is refused by name with the
    * reason, and anything else unknown is refused naming what IS read there.
    */
-  function allowKeys(record: Record<string, unknown>, allowed: readonly string[], display: string, where: string): void {
+  function allowKeys(record: Record<string, unknown>, allowed: readonly string[], where: string): void {
     if (Object.hasOwn(record, "verdict")) {
       refuseDesk(
-        display,
         where,
         "carries a 'verdict'. A readiness verdict is QUOTED from the object's own readiness, never written -- name the pull request with 'pr' on an ask and nen quotes that row's verdict verbatim",
       );
@@ -200,179 +208,179 @@ export function parseDesk(document: unknown, display: string): Desk {
     const unknown = Object.keys(record).filter((key): boolean => !allowed.includes(key));
     if (unknown.length > 0) {
       refuseDesk(
-        display,
         where,
-        `names ${unknown.map((key): string => `'${key}'`).join(", ")}, which the desk does not write there -- it reads ${allowed.join(", ")}`,
+        `names ${unknown.slice(0, DESK_KEYS_SHOWN).map((key): string => `'${key}'`).join(", ")}${unknown.length > DESK_KEYS_SHOWN ? ` …and ${unknown.length - DESK_KEYS_SHOWN} more` : ""}, which the desk does not write there -- it reads ${allowed.join(", ")}`,
       );
     }
   }
 
-  function parseOption(entry: unknown, display: string, where: string): DeskOption {
+  function parseOption(entry: unknown, where: string): DeskOption {
     if (!isRecord(entry)) {
-      refuseDesk(display, where, `is ${kindOf(entry)}, not an option object`);
+      refuseDesk(where, `is ${kindOf(entry)}, not an option object`);
       return { letter: "", label: "", command: "", consequence: "", star: false };
     }
-    allowKeys(entry, ["letter", "label", "command", "consequence", "star"], display, where);
+    allowKeys(entry, ["letter", "label", "command", "consequence", "star"], where);
     const star = entry["star"];
     if (star !== undefined && typeof star !== "boolean") {
-      refuseDesk(display, where, `has 'star' of ${kindOf(star)}; it is true on the recommended option and absent or false elsewhere`);
+      refuseDesk(where, `has 'star' of ${kindOf(star)}; it is true on the recommended option and absent or false elsewhere`);
     }
-    const letter = str(entry, "letter", display, where, true);
-    if (typeof entry["letter"] === "string" && letter.trim() === "") refuseDesk(display, where, "has an empty 'letter'");
+    const letter = str(entry, "letter", where, true);
+    if (typeof entry["letter"] === "string" && letter.trim() === "") refuseDesk(where, "has an empty 'letter'");
     return {
       letter,
-      label: str(entry, "label", display, where, true),
-      command: str(entry, "command", display, where, true),
-      consequence: str(entry, "consequence", display, where, true),
+      label: str(entry, "label", where, true),
+      command: str(entry, "command", where, true),
+      consequence: str(entry, "consequence", where, true),
       star: star === true,
     };
   }
 
-  function parseAsk(entry: unknown, display: string, where: string): DeskAsk {
+  function parseAsk(entry: unknown, where: string): DeskAsk {
     if (!isRecord(entry)) {
-      refuseDesk(display, where, `is ${kindOf(entry)}, not an ask object`);
+      refuseDesk(where, `is ${kindOf(entry)}, not an ask object`);
       return { kind: "", rank: 0, title: "", why: "", pr: null, options: [], objects: [] };
     }
-    allowKeys(entry, ["kind", "rank", "title", "why", "pr", "options", "objects"], display, where);
-    const kind = str(entry, "kind", display, where, true);
+    allowKeys(entry, ["kind", "rank", "title", "why", "pr", "options", "objects"], where);
+    const kind = str(entry, "kind", where, true);
     if (typeof entry["kind"] === "string" && !ASK_KINDS.includes(kind)) {
-      refuseDesk(display, where, `has an invalid 'kind'; an ask opens ${ASK_KINDS.join(", ")}`);
+      refuseDesk(where, `has an invalid 'kind'; an ask opens ${ASK_KINDS.join(", ")}`);
     }
     const rank = entry["rank"];
     if (typeof rank !== "number" || !Number.isInteger(rank) || rank <= 0) {
-      refuseDesk(display, where, `has 'rank' of ${kindOf(rank)}, not a positive whole number (1 unblocks the most)`);
+      refuseDesk(where, `has 'rank' of ${kindOf(rank)}, not a positive whole number (1 unblocks the most)`);
     }
     const pr = entry["pr"];
     if (pr !== undefined && pr !== null) {
       const reference = typeof pr === "string" || typeof pr === "number" ? parseReference(pr) : null;
-      if (reference === null || !Number.isSafeInteger(reference.number) || reference.number <= 0 || (reference.form !== "slug" && reference.kind === "issue")) {
-        refuseDesk(display, where, "has an invalid 'pr', not a pull-request reference (a number, notation, or owner/name#<n>)");
+      if (reference !== null && reference.form !== "slug" && reference.kind === "issue") {
+        refuseDesk(where, `has a 'pr' that names ${plainLine(String(pr).trim())}, which is an issue; a readiness verdict is a statement about a pull request`);
+      } else if (reference === null || !Number.isSafeInteger(reference.number) || reference.number <= 0) {
+        refuseDesk(where, "has an invalid 'pr', not a pull-request reference (a number, notation 'HA-PR-#87', bare 'pr#<n>' or '#<n>', or '<owner>/<name>#<n>')");
       }
     }
-    const options = list(entry, "options", display, where, true).map((option, index): DeskOption =>
-      parseOption(option, display, `${where}.options[${index}]`),
+    const options = list(entry, "options", where, true).map((option, index): DeskOption =>
+      parseOption(option, `${where}.options[${index}]`),
     );
     const seenLetters = new Set<string>();
     const optionsRaw = Array.isArray(entry["options"]) ? entry["options"] : [];
     for (const [index, option] of options.entries()) {
       const raw = optionsRaw[index];
       if (!isRecord(raw) || typeof raw["letter"] !== "string" || raw["letter"].trim() === "") continue;
-      if (seenLetters.has(option.letter)) refuseDesk(display, `${where}.options[${index}].letter`, "repeats an earlier option's letter; the picker cannot ask that");
+      if (seenLetters.has(option.letter)) refuseDesk(`${where}.options[${index}].letter`, "repeats an earlier option's letter; the picker cannot ask that");
       seenLetters.add(option.letter);
     }
     const stars = options.filter((option): boolean => option.star).length;
     const allStarsKnown = Array.isArray(entry["options"]) && entry["options"].every((option) => isRecord(option) && (option["star"] === undefined || typeof option["star"] === "boolean"));
     if (stars > 1 || (allStarsKnown && stars === 0)) {
-      refuseDesk(display, where, `stars ${stars} options; an ask recommends exactly one, the same one the surface's picker stars`);
+      refuseDesk(where, `stars ${stars} options; an ask recommends exactly one, the same one the surface's picker stars`);
     }
-    const objects = list(entry, "objects", display, where, false).map((object, index): { label: string; url: string } => {
+    const objects = list(entry, "objects", where, false).map((object, index): { label: string; url: string } => {
       const at = `${where}.objects[${index}]`;
       if (!isRecord(object)) {
-        refuseDesk(display, at, `is ${kindOf(object)}, not a { label, url } object`);
+        refuseDesk(at, `is ${kindOf(object)}, not a { label, url } object`);
         return { label: "", url: "" };
       }
-      allowKeys(object, ["label", "url"], display, at);
-      const label = str(object, "label", display, at, true);
-      const link = str(object, "url", display, at, true);
-      return { label, url: typeof object["url"] === "string" ? url(link, display, at) : "" };
+      allowKeys(object, ["label", "url"], at);
+      const label = str(object, "label", at, true);
+      const link = str(object, "url", at, true);
+      return { label, url: typeof object["url"] === "string" ? url(link, at) : "" };
     });
     return {
       kind,
       rank: typeof rank === "number" ? rank : 0,
-      title: str(entry, "title", display, where, true),
-      why: str(entry, "why", display, where, true),
+      title: str(entry, "title", where, true),
+      why: str(entry, "why", where, true),
       pr: typeof pr === "number" || typeof pr === "string" ? pr : null,
       options,
       objects,
     };
   }
 
-  function parseGate(entry: unknown, display: string, where: string): DeskGate {
+  function parseGate(entry: unknown, where: string): DeskGate {
     if (!isRecord(entry)) {
-      refuseDesk(display, where, `is ${kindOf(entry)}, not a gate object`);
+      refuseDesk(where, `is ${kindOf(entry)}, not a gate object`);
       return { gate: "", label: "", cleared: "", asks: [] };
     }
-    allowKeys(entry, ["gate", "label", "cleared", "asks"], display, where);
-    const gate = str(entry, "gate", display, where, true);
-    if (typeof entry["gate"] === "string" && gate.trim() === "") refuseDesk(display, where, "has an empty 'gate'");
-    const asks = list(entry, "asks", display, where, true).map((ask, index): DeskAsk =>
-      parseAsk(ask, display, `${where}.asks[${index}]`),
+    allowKeys(entry, ["gate", "label", "cleared", "asks"], where);
+    const gate = str(entry, "gate", where, true);
+    if (typeof entry["gate"] === "string" && gate.trim() === "") refuseDesk(where, "has an empty 'gate'");
+    const asks = list(entry, "asks", where, true).map((ask, index): DeskAsk =>
+      parseAsk(ask, `${where}.asks[${index}]`),
     );
-    const cleared = str(entry, "cleared", display, where, false);
+    const cleared = str(entry, "cleared", where, false);
     // A GATE WITH NOTHING OWED IS RENDERED CLEARED, NEVER OMITTED -- and a
     // cleared gate with nothing to say about why reads as a gate nobody checked.
     if (Array.isArray(entry["asks"]) && (entry["cleared"] === undefined || typeof entry["cleared"] === "string") && asks.length === 0 && cleared.trim() === "") {
-      refuseDesk(display, where, "has no asks and no 'cleared' line; a gate with nothing owed is shown cleared, with the line that says so");
+      refuseDesk(where, "has no asks and no 'cleared' line; a gate with nothing owed is shown cleared, with the line that says so");
     }
     if (asks.length > 0 && cleared !== "") {
-      refuseDesk(display, where, "has asks AND a 'cleared' line; a gate is cleared only when nothing on it is owed");
+      refuseDesk(where, "has asks AND a 'cleared' line; a gate is cleared only when nothing on it is owed");
     }
     // RANKED HERE, stably, so the desk's order is the rank and never the file's.
     const ranked = [...asks].sort((a, b): number => a.rank - b.rank);
-    return { gate, label: str(entry, "label", display, where, true), cleared, asks: ranked };
+    return { gate, label: str(entry, "label", where, true), cleared, asks: ranked };
   }
 
   const ROW_FIELDS: readonly (keyof DeskRow)[] = ["marks", "gate", "gateClass", "needs", "session", "lane", "thought"];
 
-  function parseRows(value: unknown, display: string): ReadonlyMap<string, DeskRow> {
+  function parseRows(value: unknown): ReadonlyMap<string, DeskRow> {
     const rows = new Map<string, DeskRow>();
     if (value === undefined) return rows;
     if (!isRecord(value)) {
-      refuseDesk(display, "'rows'", `is ${kindOf(value)}, not an object keyed 'pr#<n>' / 'issue#<n>'`);
+      refuseDesk("'rows'", `is ${kindOf(value)}, not an object keyed 'pr#<n>' / 'issue#<n>'`);
       return rows;
     }
     for (const [key, entry] of Object.entries(value)) {
       const where = `rows['${key}']`;
       if (parseReference(key) === null) {
-        refuseDesk(display, where, `is not keyed by an object reference -- ${REFERENCE_FORMS}`);
+        refuseDesk(where, `is not keyed by an object reference -- ${REFERENCE_FORMS}`);
       }
       if (!isRecord(entry)) {
-        refuseDesk(display, where, `is ${kindOf(entry)}, not an object`);
+        refuseDesk(where, `is ${kindOf(entry)}, not an object`);
         continue;
       }
-      allowKeys(entry, ROW_FIELDS, display, where);
+      allowKeys(entry, ROW_FIELDS, where);
       const row: Record<string, string> = {};
-      for (const field of ROW_FIELDS) row[field] = str(entry, field, display, where, false);
+      for (const field of ROW_FIELDS) row[field] = str(entry, field, where, false);
       rows.set(key, row as unknown as DeskRow);
     }
     return rows;
   }
 
   if (!isRecord(document)) {
-    refuseDesk(display, "the document", `is ${kindOf(document)}, not an object`);
+    refuseDesk("the document", `is ${kindOf(document)}, not an object`);
     finish();
     throw new Error("unreachable desk refusal");
   }
   allowKeys(
     document,
     ["variant", "title", "scope", "gate", "generatedAtLocal", "footerNote", "architectureCaption", "gates", "rows", "legendRows", "efforts", "spendNotes"],
-    display,
     "the document",
   );
-  const variant = str(document, "variant", display, "the document", true);
-  if (typeof document["variant"] === "string" && variant.trim() === "") refuseDesk(display, "the document", "has an empty 'variant'; it names the reports.sections variant this register renders as");
+  const variant = str(document, "variant", "the document", true);
+  if (typeof document["variant"] === "string" && variant.trim() === "") refuseDesk("the document", "has an empty 'variant'; it names the reports.sections variant this register renders as");
   const generatedAtLocal = document["generatedAtLocal"];
   if (generatedAtLocal !== undefined && typeof generatedAtLocal !== "string") {
-    refuseDesk(display, "the document", `has 'generatedAtLocal' of ${kindOf(generatedAtLocal)}, not a string`);
+    refuseDesk("the document", `has 'generatedAtLocal' of ${kindOf(generatedAtLocal)}, not a string`);
   }
-  const legendRows = list(document, "legendRows", display, "the document", false).map((entry, index) => {
+  const legendRows = list(document, "legendRows", "the document", false).map((entry, index) => {
     const where = `legendRows[${index}]`;
     if (!isRecord(entry)) {
-      refuseDesk(display, where, `is ${kindOf(entry)}, not a { mark, meaning } object`);
+      refuseDesk(where, `is ${kindOf(entry)}, not a { mark, meaning } object`);
       return { mark: "", meaning: "" };
     }
-    allowKeys(entry, ["mark", "meaning"], display, where);
-    return { mark: str(entry, "mark", display, where, true), meaning: str(entry, "meaning", display, where, true) };
+    allowKeys(entry, ["mark", "meaning"], where);
+    return { mark: str(entry, "mark", where, true), meaning: str(entry, "meaning", where, true) };
   });
   const effortsRaw = document["efforts"];
   let efforts: string[] | null = null;
   if (effortsRaw !== undefined) {
     if (!Array.isArray(effortsRaw)) {
-      refuseDesk(display, "'efforts'", "is not a list of effort names");
+      refuseDesk("'efforts'", "is not a list of effort names");
       efforts = [];
     } else {
       for (const [index, effort] of effortsRaw.entries()) {
-        if (typeof effort !== "string" || effort === "") refuseDesk(display, `efforts[${index}]`, "is not a non-empty effort name string");
+        if (typeof effort !== "string" || effort === "") refuseDesk(`efforts[${index}]`, "is not a non-empty effort name string");
       }
       efforts = [...new Set(effortsRaw.filter((entry): entry is string => typeof entry === "string"))];
     }
@@ -380,24 +388,24 @@ export function parseDesk(document: unknown, display: string): Desk {
   const notesRaw = document["spendNotes"];
   const spendNotes = new Map<string, string>();
   if (notesRaw !== undefined) {
-    if (!isRecord(notesRaw)) refuseDesk(display, "'spendNotes'", `is ${kindOf(notesRaw)}, not an object of effort to line`);
+    if (!isRecord(notesRaw)) refuseDesk("'spendNotes'", `is ${kindOf(notesRaw)}, not an object of effort to line`);
     for (const [effort, line] of Object.entries(isRecord(notesRaw) ? notesRaw : {})) {
-      if (typeof line !== "string") refuseDesk(display, `spendNotes['${effort}']`, `is ${kindOf(line)}, not a string`);
+      if (typeof line !== "string") refuseDesk(`spendNotes['${effort}']`, `is ${kindOf(line)}, not a string`);
       if (typeof line === "string") spendNotes.set(effort, line);
     }
   }
   const result: Desk = {
     variant,
-    title: str(document, "title", display, "the document", true),
-    scope: str(document, "scope", display, "the document", true),
-    gate: str(document, "gate", display, "the document", true),
+    title: str(document, "title", "the document", true),
+    scope: str(document, "scope", "the document", true),
+    gate: str(document, "gate", "the document", true),
     generatedAtLocal: typeof generatedAtLocal === "string" ? generatedAtLocal : null,
-    footerNote: str(document, "footerNote", display, "the document", false),
-    architectureCaption: str(document, "architectureCaption", display, "the document", false),
-    gates: list(document, "gates", display, "the document", true).map((gate, index): DeskGate =>
-      parseGate(gate, display, `gates[${index}]`),
+    footerNote: str(document, "footerNote", "the document", false),
+    architectureCaption: str(document, "architectureCaption", "the document", false),
+    gates: list(document, "gates", "the document", true).map((gate, index): DeskGate =>
+      parseGate(gate, `gates[${index}]`),
     ),
-    rows: parseRows(document["rows"], display),
+    rows: parseRows(document["rows"]),
     legendRows,
     efforts,
     spendNotes,
