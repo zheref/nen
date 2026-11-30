@@ -62,6 +62,20 @@ describe("release state (NN#652)", () => {
     const second=release({releaseAssets:{totalCount:3,nodes:[{...asset,id:"A2"}],pageInfo:{hasNextPage:true,endCursor:"x"}}});
     const r=await capture([{stdout:response(first)},{stdout:response(second)}]); expect(r.code).toBe(1); expect(r.seams.calls).toHaveLength(2);
   });
+  for (const change of [{id:"R2"}, {isDraft:true}, {updatedAt:"2026-01-02T00:00:00Z"}, {releaseAssets:{totalCount:3,nodes:[{...asset,id:"A2"}],pageInfo:{hasNextPage:false,endCursor:"y"}}}]) it("AC-2: a release snapshot that changes between pages is unknown", async () => {
+    const first=release({releaseAssets:{totalCount:2,nodes:[asset],pageInfo:{hasNextPage:true,endCursor:"x"}}});
+    const second=release({releaseAssets:{totalCount:2,nodes:[{...asset,id:"A2"}],pageInfo:{hasNextPage:false,endCursor:"y"}},...change});
+    const r=await capture([{stdout:response(first)},{stdout:response(second)}]); expect(r.code).toBe(1); expect(JSON.parse(r.out).reason).toContain("changed during asset pagination");
+  });
+  it("AC-2: partial data beside query errors never becomes absent", async () => {
+    const withErrors=JSON.stringify({...JSON.parse(response(null)),errors:[{message:"partial"}]});
+    const r=await capture([{stdout:withErrors}]); expect(r.code).toBe(1); expect(JSON.parse(r.out).reason).toContain("query errors"); expect(r.out).not.toContain('"absent"');
+  });
+  for (const [slug, tag] of <[string, string][]>[["o", "v1"], ["o/r/x", "v1"], ["o/..", "v1"], ["o/r", "v 1"], ["o/r", "v\u00071"], ["o/r", "v".repeat(1025)]]) it(`refuses a malformed destination (${slug.slice(0, 8)} ${tag.slice(0, 8)}) before tools`, async () => {
+    const seams = new ScriptedSeams([]), err: string[] = [];
+    const code = await runFamily(releaseCommand, ["release", "state", "--kind", "github", "--repo-slug", slug!, "--tag", tag!], null, false, {out: () => {}, err: line => void err.push(line)}, seams);
+    expect(code).toBe(2); expect(seams.calls).toHaveLength(0);
+  });
   it("AC-2: tool diagnostics cannot leak credentials into the report", async () => {
     const r=await capture([{code:1,stderr:"sensitive-value"}]); expect(r.out+r.err).not.toContain("sensitive-value");
   });

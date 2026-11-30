@@ -54,10 +54,10 @@
 //
 // THE WATCHED RUNNER DOES NOT KILL ANYTHING. The watcher is consulted and its
 // verdict is honoured; it never signals the watched child. Captured reads may
-// explicitly request a deadline through RunOptions.timeoutMs. What to do about a stalled process is the target repository's own
-// declared command (../shu/render.ts's `onStall`), spawned through `run` like
-// every other declared step, and this seam is only what makes the question
-// answerable.
+// explicitly request a deadline through RunOptions.timeoutMs. What to do
+// about a stalled process is the target repository's own declared command
+// (../shu/render.ts's `onStall`), spawned through `run` like every other
+// declared step, and this seam is only what makes the question answerable.
 //
 // THE HOST PLATFORM IS A SEAM FOR THE SAME REASON THE CLOCK IS. `nen shu` refuses
 // a verb whose declaration allows only `darwin` when it is running on `linux`

@@ -9502,16 +9502,19 @@ credential on github.com; no credential is printed or written.
 | `1` | Could not look: credential/tool/network/timeout failure, query errors, malformed response, incomplete or changing asset evidence; `state` and `assets` are null |
 | `2` | Invalid flags or an unsupported destination kind, named before any query |
 
-`--json` emits top-level keys: contract `nen.release.state/v0.1`, kind, repo, tag, state and assets;
-unknown state also carries a reason. The named-tag GraphQL query sees draft
-releases, unlike REST’s published-only by-tag endpoint. Asset pagination rejects
-repeated cursors, duplicates, missing items or changing release identity/state,
-update timestamp or total count. Totals above GitHub’s 1,000-asset limit, pages above 100 items and
-contradictory continuation evidence fail as unknown. A 1,000-page ceiling
-also fails as unknown. This is
-an observed read, not an atomic snapshot: a concurrent change that leaves those
-fields unchanged cannot be detected. The whole read has a 30-second deadline shared across captured queries; the
-current query child is terminated on expiry and the result is unknown.
+`--json` emits top-level keys: contract `nen.release.state/v0.1`, kind, repo,
+tag, state and assets; unknown state also carries a reason. The named-tag
+GraphQL query sees draft releases, unlike REST’s published-only by-tag
+endpoint. Asset pagination rejects repeated cursors, duplicates, missing items
+or changing release identity/state, update timestamp or total count. Totals
+above GitHub’s 1,000-asset limit, pages above 100 items, contradictory
+continuation evidence and a 1,000-page ceiling all fail as unknown. This is an
+observed read, not an atomic snapshot: a concurrent change that leaves those
+fields unchanged cannot be detected. GraphQL release assets carry no upload
+state, so a listed asset is one GitHub lists, not one proven fully uploaded;
+compare its size with the artifact you sent. The whole read has a 30-second
+deadline shared across captured queries; the current query child is terminated
+on expiry and the result is unknown.
 
 ### `nen release preflight`
 
