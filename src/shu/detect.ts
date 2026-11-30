@@ -51,6 +51,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { VerbUsageError } from "../cli/command.js";
+import { isLinkedCheckout } from "../repo/linked.js";
 import {
   loadProfilesPack,
   PLACEHOLDERS,
@@ -109,19 +110,6 @@ const SKIP = new Set([
   "Pods",
   "DerivedData",
 ]);
-
-/** Linked worktrees have a gitdir file and per-worktree commondir metadata. */
-function isLinkedCheckout(directory: string): boolean {
-  try {
-    const match = /^gitdir: ([^\r\n]+)\r?\n?$/.exec(readFileSync(join(directory, ".git"), "utf8"));
-    if (match?.[1] === undefined) return false;
-    // Submodules and separate-git-dir repositories also use gitdir files;
-    // without commondir they remain legitimate lane roots.
-    return readFileSync(join(resolve(directory, match[1]), "commondir"), "utf8").trim() !== "";
-  } catch {
-    return false;
-  }
-}
 
 /** Applied only to children: a requested worktree root is scanned normally. */
 function scanChild(directory: string, entry: Entry): boolean {

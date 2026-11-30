@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { renderCanonValuesTemplate, scaffoldInit } from "./init.js";
@@ -29,21 +29,51 @@ describe("scaffoldInit", () => {
     const result = scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, acceptDetected: true, dryRun: true });
     expect(result.notes.join("\n")).toContain("2 lanes were found, so defaultLane is null and --lane is required");
   });
-  it.each([false, true])("declines a linked checkout's default hook before any write (dryRun=%s)", (dryRun) => {
+  /** A checkout whose `.git` is a gitdir file; `linked` adds the `commondir` a linked worktree's git dir carries. */
+  function gitdirCheckout(linked: boolean): { root: string; gitFile: string } {
     const root = tempRoot();
-    const gitFile = "gitdir: /shared/repo/.git/worktrees/effort\n";
+    const gitDir = tempRoot();
+    if (linked) writeFileSync(join(gitDir, "commondir"), "../..\n");
+    const gitFile = `gitdir: ${gitDir}\n`;
     writeFileSync(join(root, ".git"), gitFile);
-    expect(() => scaffoldInit({ root, platform: "linux", directories: ["must-not-exist"], hook: HOOK, stack: STACK, dryRun })).toThrow(/main checkout.*shared hooks/);
-    expect(existsSync(join(root, "must-not-exist"))).toBe(false);
-    expect(existsSync(join(root, "nen"))).toBe(false);
-    expect(existsSync(join(root, ".github"))).toBe(false);
-    expect(existsSync(join(root, ".gitignore"))).toBe(false);
+    return { root, gitFile };
+  }
+
+  it.each([false, true])("declines only a linked worktree's default hook rows, names the main checkout, and writes the rest (dryRun=%s)", (dryRun) => {
+    const { root, gitFile } = gitdirCheckout(true);
+    const result = scaffoldInit({ root, platform: "linux", directories: ["src"], hook: HOOK, stack: STACK, dryRun });
+    expect(result.exitCode).toBe(1);
+    expect(result.hookOutcome).toBe("refused");
+    expect(result.preCommitOutcome).toBe("refused");
+    expect(result.hookError).toMatch(/linked worktree.*main checkout.*shared hooks/);
+    expect(result.preCommitError).toBe(result.hookError);
+    const hookRows = result.writes.filter((write) => write.path.startsWith(join(".git", "hooks")));
+    expect(hookRows.map((write) => write.action)).toEqual(["refused", "refused"]);
+    expect(result.writes.some((write) => write.path === join("nen", "contract.json") && write.action === (dryRun ? "would-create" : "created"))).toBe(true);
+    expect(existsSync(join(root, "src"))).toBe(!dryRun);
+    expect(existsSync(join(root, "nen", "contract.json"))).toBe(!dryRun);
     expect(readFileSync(join(root, ".git"), "utf8")).toBe(gitFile);
   });
 
-  it("preserves an explicit contained hook path in a linked checkout", () => {
+  it("words the refusal for a submodule or separate git dir without sending it to a main checkout", () => {
+    const { root } = gitdirCheckout(false);
+    const result = scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, stack: STACK, dryRun: true });
+    expect(result.hookOutcome).toBe("refused");
+    expect(result.hookError).toMatch(/submodule or a --separate-git-dir/);
+    expect(result.hookError).not.toMatch(/main checkout/);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses an explicit --hook-path whose directory is a symlink out of the repository, before any write", () => {
     const root = tempRoot();
-    writeFileSync(join(root, ".git"), "gitdir: /shared/repo/.git/worktrees/effort\n");
+    const outside = tempRoot();
+    symlinkSync(outside, join(root, ".githooks"));
+    expect(() => scaffoldInit({ root, platform: "linux", directories: ["must-not-exist"], hook: HOOK, stack: STACK, hookPath: ".githooks/commit-msg", force: true })).toThrow(/--hook-path: .*outside the repository/);
+    expect(readdirSync(outside)).toEqual([]);
+    expect(existsSync(join(root, "must-not-exist"))).toBe(false);
+  });
+
+  it("preserves an explicit contained hook path in a linked checkout", () => {
+    const { root } = gitdirCheckout(true);
     const result = scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, stack: STACK, hookPath: ".husky/commit-msg" });
     expect(result.hookWritten).toBe(join(root, ".husky", "commit-msg"));
     expect(result.hookOutcome).toBe("installed");

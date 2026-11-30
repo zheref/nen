@@ -26,10 +26,11 @@
 // module imports no seam and `--dry-run` cannot spawn even by accident: a dry
 // run never calls it.
 
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { VerbUsageError } from "../cli/command.js";
 import { containedPath, realContainment } from "../repo/contain.js";
+import { gitEntryKind } from "../repo/linked.js";
 import { loadContract } from "../schema/contract.js";
 import {
   CONTRACT_FILE,
@@ -491,6 +492,29 @@ function symlinkEscape(root: string, absolute: string, printed: string): string 
   return `'${printed}' would be written to '${check.real}', outside the repository at ${root}: '${check.link ?? absolute}' is a symlink pointing at '${check.target ?? check.real}'. nen writes what its report says it writes, so this write is refused rather than followed -- remove the link, or point --repo at the tree you meant.`;
 }
 
+/** True when `absolute` is the repository's `.git` entry or below it. */
+function isUnderDotGit(root: string, absolute: string): boolean {
+  const rel = relative(join(root, ".git"), absolute);
+  return rel === "" || !(rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith("../") || isAbsolute(rel));
+}
+
+/**
+ * Why the DEFAULT hook path cannot be written in this checkout, or null when
+ * it can. The recourse depends on the layout (Nobunaga N3 on zheref/nen#620):
+ * a linked worktree shares its hooks with the main checkout, while a submodule
+ * or a `--separate-git-dir` repository keeps them in its own git directory.
+ */
+function defaultHookRefusal(root: string): string | null {
+  const kind = gitEntryKind(root);
+  if (kind === "linked-worktree") {
+    return "this checkout is a linked worktree: its .git is a gitdir file, so there is no .git/hooks here, and git reads hooks from the main checkout's shared git directory. Run scaffold init from the main checkout to install the shared hooks, or pass --hook-path for a hooks path inside this checkout that core.hooksPath names. nen does not parse Git configuration; the hook was not written.";
+  }
+  if (kind === "gitdir-file") {
+    return "this checkout's .git is a gitdir file (a submodule or a --separate-git-dir repository), so there is no .git/hooks here: git reads this repository's hooks from the git directory that file names. Pass --hook-path for a hooks path inside this checkout that core.hooksPath names, or install the hook in that git directory yourself. nen does not parse Git configuration; the hook was not written.";
+  }
+  return null;
+}
+
 /** The errno a failed filesystem call carried, for a `refused` row. */
 function errnoOf(error: unknown): string {
   const code = (error as NodeJS.ErrnoException).code;
@@ -557,13 +581,22 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
   // refusal leaves the repository exactly as it was -- and so that `--hook-path`
   // and `--canon-values-path` are answered at exit 2 like every other usage
   // refusal rather than half-way through a report.
-  if (options.hookPath === undefined && existsSync(join(root, ".git")) && !statSync(join(root, ".git")).isDirectory()) {
-    throw new VerbUsageError(
-      "the default hook path cannot be installed from this checkout: .git is a gitdir file, not a directory. Run scaffold init from the main checkout to install the shared hooks; if core.hooksPath configures hooks inside this checkout, pass the matching --hook-path explicitly. Nen does not guess or parse Git configuration, and nothing was written.",
-    );
-  }
   const hookRelative = options.hookPath ?? join(".git", "hooks", "commit-msg");
   const hookPath = containFlag(root, hookRelative, "--hook-path");
+  // AN EXPLICIT --hook-path IS HELD TO THE REAL PATH TOO, unless it is under
+  // `.git/` (which is legitimately a symlink in some layouts): a symlinked
+  // `.githooks` would otherwise send an executable, and a `--force` backup,
+  // outside the tree while the report named a path inside it.
+  if (options.hookPath !== undefined && !isUnderDotGit(root, hookPath)) {
+    const escape = symlinkEscape(root, hookPath, options.hookPath);
+    if (escape !== null) throw new VerbUsageError(`--hook-path: ${escape}`);
+  }
+  // THE DEFAULT HOOK PATH NEEDS A `.git` DIRECTORY (zheref/nen#533 AC-3). In a
+  // checkout whose `.git` is a gitdir file there is no `.git/hooks` to write
+  // to, so the two hook rows are refused with the recourse for THIS layout,
+  // and every other step of the run still happens -- exactly as when the
+  // filesystem refuses a hook write. Decided here, before the first write.
+  const hookBlocked = options.hookPath === undefined ? defaultHookRefusal(root) : null;
   const canonValuesPath =
     options.canonValuesPath === undefined
       ? null
@@ -664,9 +697,11 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
     });
   }
 
-  step(dirname(hookPath), (): void => {
-    ensureDir(dirname(hookPath), createdDirectories, dry);
-  });
+  if (hookBlocked === null) {
+    step(dirname(hookPath), (): void => {
+      ensureDir(dirname(hookPath), createdDirectories, dry);
+    });
+  }
   /**
    * One generated hook, under the four outcomes this verb has.
    *
@@ -686,6 +721,10 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
     desired: string,
     what: string,
   ): { outcome: HookOutcome; error: string | null } => {
+    if (hookBlocked !== null) {
+      record(path, "refused", hookBlocked);
+      return { outcome: "refused", error: hookBlocked };
+    }
     const existing = existingText(path);
     if (existing !== null && existing === desired) {
       // Same content already installed -- nothing to do, nothing to back up.
