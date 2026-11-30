@@ -11,6 +11,12 @@ import { wcCommand } from "./command.js";
 import { parsePrunePlan, type PruneReport } from "./prune.js";
 import { scrubbedGitEnv } from "./worktree.js";
 
+// NN#712 (#713) for this suite: every case drives several real Git processes,
+// and the private base fetch (#409) adds one more per judged base. On the
+// shared Windows pool 67 cases took 227s, and 14 crossed 5s. Give win32 the
+// same bounded 15s margin catch-up and worktree carry; other platforms keep
+// the runner timeout.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 const env = { ...process.env, ...scrubbedGitEnv(process.env) };
@@ -43,7 +49,7 @@ const local = { kind: "local-branch", ref: "refs/heads/topic", base };
 const remoteItem = { kind: "remote-branch", remote: "origin", ref: "refs/heads/topic", base };
 const tracking = { kind: "remote-ref", remote: "origin", ref: "refs/remotes/origin/topic", base };
 
-describe("wc prune -- explicit targets, real disposable repositories", () => {
+describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_SUITE_OPTIONS, () => {
   it("honestly refuses unsupported local removals in the default dry run without writes", async () => {
     const w = world(); git(w.repo, "worktree", "add", w.tree, "topic");
     const before = git(w.repo, "show-ref"); const calls: string[][] = [];
@@ -507,7 +513,7 @@ describe("wc prune -- explicit targets, real disposable repositories", () => {
 
 });
 
-it("refuses an empty-plan invocation's ignored passthrough before cleanup", async () => {
+it("refuses an empty-plan invocation's ignored passthrough before cleanup", REAL_GIT_SUITE_OPTIONS, async () => {
   const w = world(); const before = git(w.repo, "show-ref");
   const result = await run(w, [], ["--", "unexpected"]);
   expect(result.code).toBe(2); expect(result.report).toBeNull();
@@ -515,7 +521,7 @@ it("refuses an empty-plan invocation's ignored passthrough before cleanup", asyn
   expect(git(w.repo, "show-ref")).toBe(before);
 });
 
-describe("prune immutable freshly fetched base proof (#409)",()=>{
+describe("prune immutable freshly fetched base proof (#409)",REAL_GIT_SUITE_OPTIONS,()=>{
   it("uses the fetched remote base even when local trunk and tracking base are behind",async()=>{
     const w=world();const old=git(w.repo,"rev-parse",base);git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"merged remotely\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","new topic");const merged=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");git(w.remote,"update-ref","refs/heads/main",merged);
     const result=await run(w,[remoteItem],["--run"]);expect(result.code,result.err).toBe(0);expect(result.report?.items[0]).toMatchObject({status:"removed",baseProof:{ref:base,remote:"origin",source:"refs/heads/main",commit:merged}});expect(git(w.repo,"rev-parse","refs/heads/main")).toBe(old);expect(git(w.repo,"rev-parse",base)).toBe(old);expect(git(w.remote,"for-each-ref","refs/heads/topic")).toBe("");
@@ -527,12 +533,12 @@ describe("prune immutable freshly fetched base proof (#409)",()=>{
   it("refuses a local-only base instead of treating it as fresh remote authority",async()=>{const w=world();const result=await run(w,[{...remoteItem,base:"refs/heads/main"}],["--run"]);expect(result.code).toBe(2);expect(result.report?.items[0]?.message).toContain("possibly stale local trunk");expect(git(w.remote,"show-ref","refs/heads/topic")).toContain("topic");});
 });
 
-it("the fetched base proof follows its frozen nonidentity fetch mapping",async()=>{
+it("the fetched base proof follows its frozen nonidentity fetch mapping",REAL_GIT_SUITE_OPTIONS,async()=>{
   const w=world();git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"merged to another source\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","topic");const tip=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");git(w.remote,"update-ref","refs/heads/accepted-base",tip);git(w.repo,"config","--unset-all","remote.origin.fetch");git(w.repo,"config","--add","remote.origin.fetch","+refs/heads/accepted-base:refs/remotes/origin/main");const result=await run(w,[remoteItem],["--run"]);expect(result.code,result.err).toBe(0);expect(result.report?.items[0]?.baseProof).toMatchObject({ref:base,source:"refs/heads/accepted-base",commit:tip});
 });
 
 
-describe("prune whole-plan fetched authority protection (#632 review)", () => {
+describe("prune whole-plan fetched authority protection (#632 review)", REAL_GIT_SUITE_OPTIONS, () => {
   it.each(["same-remote", "cross-remote", "file-url-alias", "worktree-alias", "git-dir-alias", "earlier-target"])("retains every row before fetch or deletion for %s overlap", async (mode) => {
     const w = world();
     git(w.repo, "branch", "keep"); git(w.repo, "push", "origin", "keep");
@@ -641,7 +647,7 @@ describe("prune whole-plan fetched authority protection (#632 review)", () => {
 });
 
 
-it("private promisor name never inherits caller routing and rebinds successive base endpoints", async () => {
+it("private promisor name never inherits caller routing and rebinds successive base endpoints", REAL_GIT_SUITE_OPTIONS, async () => {
   const w = world();
   const second = join(w.root, "second.git"); const poison = join(w.root, "poison.git");
   git(w.root, "init", "--bare", second); git(w.root, "init", "--bare", poison);
