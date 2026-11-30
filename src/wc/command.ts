@@ -111,12 +111,20 @@ nen wc overlap --efforts <a,b,...> --repo <path> [--base <ref>] [--always-overla
 nen wc prune --repo <path> --plan <file> [--dry-run | --run] [--json]
   An explicit JSON array, processed in order. Default: dry run, no caller deletion,
   global prune or GC. Bases are refreshed only in private scratch. --run acts ONLY on listed targets.
+  A dry run is still networked for remote-branch rows, by design: it reads the
+  push remote (ls-remote) and privately fetches each judged base, and either
+  may authenticate. A failed base fetch is a failed item (exit 1) naming the
+  base and its remote.
   Items: worktree{path,base}, local-branch{ref,base},
   remote-branch{remote,ref,base}, remote-ref{remote,ref,base}, host-link{path},
-  each with its named kind field. Refs and bases are full refs/heads/... or
-  refs/remotes/...; remote-ref means a stale LOCAL tracking ref, never HEAD.
-  Bases must name refs/remotes/<remote>/<branch>; their frozen fetch mappings
-  select one remote source, fetched privately and pinned to an immutable commit.
+  each with its named kind field. Refs are full refs/heads/... (local-branch,
+  remote-branch) or refs/remotes/... (remote-ref, a stale LOCAL tracking ref,
+  never HEAD). Every base must be refs/remotes/<remote>/<branch>; any other base
+  is a usage error (exit 2) before any Git work. Its frozen fetch mapping selects
+  one remote source, fetched privately and pinned to an immutable commit. Only
+  remote-branch rows fetch: worktree, local-branch and remote-ref rows cannot act
+  and refuse without contacting the base's remote. A base fetch must use a
+  filesystem, HTTPS or SSH URL; git:// and http:// refuse (exit 2).
   Local trunk/tracking refs are never refreshed or treated as fresh authority.
   Relative plan/worktree/link paths resolve against --repo. Host links are
   readlink-only, never removed. Current/primary, locked, dirty (ignored too),
@@ -165,13 +173,13 @@ existing commits is a judgement this verb hands you evidence for, never
 decides), on-branch-clean (nothing to commit), detached-clean, or detached-dirty
 (no branch selected; detachedAt identifies the commit). Exits 0 for these
 -- this is a report, not a guard. A git command that FAILS (a --base that
-does not resolve, an unreadable status) is never folded into one of the three
+does not resolve, an unreadable status) is never folded into one of the five
 cases as an empty/zero reading; it is reported as an error on stderr and
 exits non-zero instead, in both plain and --json invocations.
 
-A DETACHED HEAD IS CLASSIFIED LIKE ANY OTHER WORKING COPY, not refused: the
-classification is decided by trunk-or-not and dirty-or-not, and a detached
-HEAD answers both (it is standing on no branch, so it is never the trunk).
+A DETACHED HEAD HAS ITS OWN TWO CASES, not a refusal: detached-clean or
+detached-dirty, decided by dirty-or-not (it stands on no branch, so it is
+never the trunk and never must-move).
 'branch' is then null in --json and the text output reads
 'branch: (detached HEAD at <short sha>)'. A worktree added with --detach, a
 bisect and a rebase step are all ordinary working copies. The one refusal

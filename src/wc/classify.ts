@@ -76,7 +76,7 @@ export function describeHead(state: WcState): string {
 export function classifyWorkingCopy(state: WcState): WcClassification {
   if (state.branch === null) return {
     case: state.dirty ? "detached-dirty" : "detached-clean",
-    evidence: [`on ${describeHead(state)} with ${state.uncommittedPaths.length} uncommitted path(s) and ${state.aheadOfBase} commit(s) ahead of the configured base; no branch is selected. Cleanup must separately prove this exact commit is merged into its freshly fetched base.`],
+    evidence: [`on ${describeHead(state)} with ${state.uncommittedPaths.length} uncommitted path(s) and ${state.aheadOfBase} commit(s) ahead of the configured base; no branch is selected.`],
   };
   if (state.isTrunk) {
     if (!state.dirty) {
