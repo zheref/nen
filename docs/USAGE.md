@@ -5555,10 +5555,15 @@ refusal into a failure. The base fetch must use a filesystem path, file
 URL, HTTPS or SSH (including scp-like `host:path`); `git://` and `http://` are refused
 (exit 2), because an unencrypted base could be forged to make an unmerged branch look
 merged, and the base read disables `http://` and `git://` redirects. Before fetching, the
-base source is read with `ls-remote --symref`; a source the server advertises as a
-symbolic ref refuses (exit 2), because it could resolve to the very branch the plan
-deletes. Protocol v2 servers advertise every symbolic ref; a v0 server advertises only
-`HEAD`, so this check cannot see another symbolic ref there. A base fetch that fails is a `failed` item (exit 1) whose message names the base
+base source is read with `ls-remote --symref` over Git protocol v2, which is forced after any
+caller `protocol.version` setting (repository, global or system) because only v2 advertises
+every symbolic ref. A server that does not answer in v2 refuses (exit 2, fail closed), and so
+does a source it advertises as a symbolic ref, because it could resolve to the very branch the
+plan deletes. Independently, on any protocol, a fetched base whose tip **is** the commit being
+deleted refuses (exit 2): any alias or symbolic ref to the deleted branch has exactly that
+shape. The cost is in the safe direction: a branch fast-forward merged locally into a base that
+has not moved since is retained until the base moves on. Hosted merge, rebase and squash
+merges produce a different base commit, so they are unaffected. A base fetch that fails is a `failed` item (exit 1) whose message names the base
 and its remote; nothing is pushed. **A dry run is networked by design**: for `remote-branch`
 rows it reads the push remote and fetches each judged base, and either may authenticate.
 An outcome that reached ancestry judgment carries `baseProof` with `ref`, `remote`,

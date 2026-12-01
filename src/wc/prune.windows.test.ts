@@ -28,7 +28,8 @@ describe("isolated prune Git initialization portability", () => {
     git(repo, "config", "user.name", "fixture"); git(repo, "config", "user.email", "fixture@example.invalid");
     git(repo, "config", "commit.gpgsign", "false"); git(repo, "config", "core.hooksPath", "/dev/null");
     writeFileSync(join(repo, "seed"), "fixture"); git(repo, "add", "seed"); git(repo, "commit", "-m", "seed");
-    git(repo, "branch", "topic"); git(repo, "remote", "add", "origin", remote); git(repo, "push", "origin", "main", "topic");
+    git(repo, "branch", "topic"); writeFileSync(join(repo, "after"), "base moved past topic"); git(repo, "add", "after"); git(repo, "commit", "-m", "after topic");
+    git(repo, "remote", "add", "origin", remote); git(repo, "push", "origin", "main", "topic");
     const real = defaultSeams(); let incompatibleConfig = false;
     const report = prune({ ...real, platform: "win32", run: (command, args, options) => {
       if (command === "git" && args[0] === "init" && [options?.env?.["GIT_CONFIG_GLOBAL"], options?.env?.["GIT_CONFIG_SYSTEM"]].includes("\\\\.\\nul")) {

@@ -150,7 +150,8 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
   };
   const transportConfig = (key: string): boolean => /^(?:https?|credential|protocol|ssh)\./i.test(key) || ["core.sshcommand", "core.askpass", "core.gitproxy"].includes(key.toLowerCase());
   const fetchRemote = "nen-prune-base";
-  const transportGit = (args: readonly string[], rewrite: "insteadof" | "pushinsteadof" | null = null, fetchEndpoint: string | null = null, secureOnly = false): string => {
+  let lastPacketTrace = ""; // Client packet trace of the last traced call; never printed.
+  const transportGit = (args: readonly string[], rewrite: "insteadof" | "pushinsteadof" | null = null, fetchEndpoint: string | null = null, secureOnly = false, tracePackets = false): string => {
     const settings = readSnapshot();
     if (transportRoot === null) {
       transportRoot = mkdtempSync(join(tmpdir(), "nen-prune-transport-"));
@@ -174,12 +175,15 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
         [`remote.${fetchRemote}.partialclonefilter`, "blob:none"]);
     }
     // A base read must not be downgraded by an HTTPS redirect to http:// or a
-    // git:// hop. Appended last, so a caller's protocol.* allow cannot win.
-    if (secureOnly) entries.push(["protocol.http.allow", "never"], ["protocol.git.allow", "never"]);
+    // git:// hop, and must speak protocol v2, the only version that advertises
+    // every symbolic ref. Appended last, so a caller's protocol.* cannot win.
+    if (secureOnly) entries.push(["protocol.http.allow", "never"], ["protocol.git.allow", "never"], ["protocol.version", "2"]);
     const configEnv: Record<string, string | undefined> = { ...frozenEnv, GIT_CONFIG_COUNT: String(entries.length) };
     entries.forEach(([key, value], index) => { configEnv[`GIT_CONFIG_KEY_${index}`] = key; configEnv[`GIT_CONFIG_VALUE_${index}`] = value; });
+    if (tracePackets) configEnv["GIT_TRACE_PACKET"] = "1"; // To stderr; read below, never printed.
     const result = seams.run(GIT, [...args], { cwd: transportRoot, env: configEnv, bytes: true });
     if (result.spawnFailed || result.code !== 0) throw new Error(`isolated git ${args[0] ?? ""} failed (${result.code}); transport stderr withheld because authentication configuration may contain secrets`);
+    lastPacketTrace = tracePackets ? result.stderr : "";
     return rawStdout(result);
   };
   const endpoints = new Map<string, string>();
@@ -299,8 +303,11 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
     // A server-side symbolic ref can make the base resolve to the very branch
     // being deleted, so the branch would prove itself merged. Refuse a base
     // source the server advertises as symbolic, before any fetch or push.
-    // (Protocol v2 advertises every symref; a v0 server advertises HEAD only.)
-    const advertised = transportGit(["ls-remote", "--symref", "--", endpoint, source], null, null, true);
+    // Only protocol v2 advertises every symref, so v2 is forced and proven from
+    // the packet trace; a server that answers in v0/v1 fails closed. merged()
+    // also refuses a base whose tip IS the deleted commit, on any protocol.
+    const advertised = transportGit(["ls-remote", "--symref", "--", endpoint, source], null, null, true, true);
+    if (!/< version 2\s*$/m.test(lastPacketTrace)) throw new Refused(`cannot prove whether remote '${remote}' advertises ${source} as a symbolic ref: the server did not answer in Git protocol v2, so cleanup base '${base}' is not trusted and the plan item is retained`);
     if (advertised.split(/\r?\n/).some((row) => row.startsWith("ref: ") && row.split("\t")[1] === source)) throw new Refused(`cleanup base '${base}' names ${source}, which remote '${remote}' advertises as a symbolic ref; a symbolic base could resolve to a branch this plan deletes, so the plan item is retained`);
     const scratch=`refs/nen/prune-base-${scratchCounter++}`;
     // Keep complete commit ancestry; servers may ignore the blob filter, so
@@ -317,6 +324,10 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
   const merged = (sha: string, base: string): PruneBaseProof => {
     if (plan.some((item) => item.kind !== "worktree" && item.kind !== "host-link" && item.ref === base)) throw new Refused(`base '${base}' is itself listed for removal`);
     const proof=refreshedBase(base);
+    // A base whose tip IS the commit being deleted proves nothing: a symbolic
+    // or aliased base resolves to exactly this, on every protocol. The cost is
+    // that a local --ff-only merge whose base has not moved since is retained.
+    if (proof.commit === sha) throw new Refused(`freshly fetched '${base}' is at ${sha}, the very commit being deleted; a base that has not moved past the branch could be the branch itself under another name, so it is retained`);
     // The base lives in the private fetch store. Caller objects are read-only
     // alternates so unmerged local commits can be distinguished from missing data.
     objectStore ??= git(["rev-parse","--path-format=absolute","--git-path","objects"]);

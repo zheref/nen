@@ -125,8 +125,12 @@ nen wc prune --repo <path> --plan <file> [--dry-run | --run] [--json]
   remote-branch rows contact a remote: worktree, local-branch and remote-ref
   rows cannot act and refuse offline, without contacting any remote. A base
   fetch must use a filesystem, HTTPS or SSH URL; git:// and http:// refuse
-  (exit 2), and http:// or git:// redirects are disabled for it. A base source
-  the server advertises as a symbolic ref refuses (exit 2) before any push.
+  (exit 2), and http:// or git:// redirects are disabled for it. The base is
+  read over Git protocol v2, forced over any caller protocol.version; a server
+  that does not answer in v2, a base source it advertises as a symbolic ref,
+  and a fetched base whose tip IS the commit being deleted all refuse (exit 2)
+  before any push. The last retains a branch fast-forward merged into a base
+  that has not moved since; hosted merge, rebase and squash merges differ.
   Local trunk/tracking refs are never refreshed or treated as fresh authority.
   Relative plan/worktree/link paths resolve against --repo. Host links are
   readlink-only, never removed. Current/primary, locked, dirty (ignored too),

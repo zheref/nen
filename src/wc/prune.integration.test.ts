@@ -1,7 +1,7 @@
 // Every write/deletion here is inside a fresh throwaway clone and bare remote.
 import { afterEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,7 +29,14 @@ function world(prefix = "nen-prune-"): { root: string; repo: string; remote: str
   writeFileSync(join(repo, "seed.txt"), "seed\n"); git(repo, "add", "seed.txt"); git(repo, "commit", "-m", "seed");
   git(repo, "remote", "add", "origin", remote); git(repo, "push", "-u", "origin", "main");
   git(repo, "branch", "topic"); git(repo, "push", "origin", "topic");
+  // C1: main moves one commit past topic, so topic is merged but is not the
+  // base's own tip (a base AT the deleted tip is refused as possible self-proof).
+  writeFileSync(join(repo, "after.txt"), "after topic\n"); git(repo, "add", "after.txt"); git(repo, "commit", "-m", "after topic"); git(repo, "push", "origin", "main");
   return { root, repo, remote, tree };
+}
+/** C1: a commit on top of `tip` in `gitDir`, so a base is merged past a branch rather than AT its tip. */
+function ahead(gitDir: string, tip: string): string {
+  return git(gitDir, "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit-tree", `${tip}^{tree}`, "-p", tip, "-m", "base moved past the branch");
 }
 async function run(w: ReturnType<typeof world>, items: unknown, flags: string[] = [], seams: Seams = defaultSeams()): Promise<{ code: number; report: PruneReport | null; err: string }> {
   const file = join(w.root, "plan.json"); writeFileSync(file, JSON.stringify(items));
@@ -93,14 +100,14 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_
     expect(result.report?.freedBytes).toBe(0);
   });
   it("observes the actual push URL and retains an unmerged destination even when the fetch branch is merged", async () => {
-    const w = world(); const pushRemote = join(w.root, "push.git"); git(w.root, "init", "--bare", pushRemote);
+    const w = world(); const pushRemote = join(w.root, "push.git"); git(w.root, "init", "--bare", pushRemote); const fetchTopic = git(w.remote, "rev-parse", "refs/heads/topic");
     git(w.repo, "switch", "topic"); writeFileSync(join(w.repo, "new.txt"), "unmerged"); git(w.repo, "add", "new.txt"); git(w.repo, "commit", "-m", "unmerged destination");
     const tip = git(w.repo, "rev-parse", "HEAD"); git(w.repo, "push", pushRemote, "topic"); git(w.repo, "switch", "main");
     git(w.repo, "remote", "set-url", "--push", "origin", pushRemote);
     const result = await run(w, [remoteItem], ["--run"]);
     expect(result.code).toBe(2); expect(result.report?.items[0]?.message).toMatch(/not merged/);
     expect(git(pushRemote, "rev-parse", "refs/heads/topic")).toBe(tip);
-    expect(git(w.remote, "rev-parse", "refs/heads/topic")).toBe(git(w.repo, "rev-parse", "main"));
+    expect(git(w.remote, "rev-parse", "refs/heads/topic")).toBe(fetchTopic);
   });
   it("retains existing stale tracking refs as well as live refs and remote HEAD", async () => {
     // #632 review R2-2: a remote-ref row cannot act, so a live tracking ref is
@@ -309,7 +316,7 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_
     }
   });
   it("records supported remote failures per item and continues without claiming uncertain bytes", async () => {
-    const w = world(); git(w.repo, "branch", "keep"); git(w.repo, "push", "origin", "keep");
+    const w = world(); git(w.repo, "branch", "keep", "topic"); git(w.repo, "push", "origin", "keep");
     const real = defaultSeams(); const seams: Seams = { ...real, run: (command, args, options) => command === "git" && args[0] === "push" ? { code: 1, stdout: "", stderr: "refused", spawnFailed: false } : real.run(command, args, options) };
     const result = await run(w, [remoteItem, { ...remoteItem, ref: "refs/heads/keep" }], ["--run"], seams);
     expect(result.code).toBe(1); expect(result.report?.items.map((i) => i.status)).toEqual(["failed", "failed"]); expect(result.report?.freedBytes).toBeNull();
@@ -534,8 +541,8 @@ it("refuses an empty-plan invocation's ignored passthrough before cleanup", REAL
 
 describe("prune immutable freshly fetched base proof (#409)",REAL_GIT_SUITE_OPTIONS,()=>{
   it("uses the fetched remote base even when local trunk and tracking base are behind",async()=>{
-    const w=world();const old=git(w.repo,"rev-parse",base);git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"merged remotely\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","new topic");const merged=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");git(w.remote,"update-ref","refs/heads/main",merged);
-    const result=await run(w,[remoteItem],["--run"]);expect(result.code,result.err).toBe(0);expect(result.report?.items[0]).toMatchObject({status:"removed",baseProof:{ref:base,remote:"origin",source:"refs/heads/main",commit:merged}});expect(git(w.repo,"rev-parse","refs/heads/main")).toBe(old);expect(git(w.repo,"rev-parse",base)).toBe(old);expect(git(w.remote,"for-each-ref","refs/heads/topic")).toBe("");
+    const w=world();const old=git(w.repo,"rev-parse",base);git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"merged remotely\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","new topic");const merged=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");const head=ahead(w.remote,merged);git(w.remote,"update-ref","refs/heads/main",head);
+    const result=await run(w,[remoteItem],["--run"]);expect(result.code,result.err).toBe(0);expect(result.report?.items[0]).toMatchObject({status:"removed",baseProof:{ref:base,remote:"origin",source:"refs/heads/main",commit:head}});expect(git(w.repo,"rev-parse","refs/heads/main")).toBe(old);expect(git(w.repo,"rev-parse",base)).toBe(old);expect(git(w.remote,"for-each-ref","refs/heads/topic")).toBe("");
   });
   it("a stale tracking base cannot hide that the fetched remote base excludes the topic",async()=>{
     const w=world();const old=git(w.repo,"rev-parse","HEAD");git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"unmerged now\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","new topic");const tip=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");git(w.repo,"update-ref",base,tip);git(w.remote,"update-ref","refs/heads/main",old);
@@ -552,7 +559,7 @@ describe("prune immutable freshly fetched base proof (#409)",REAL_GIT_SUITE_OPTI
 });
 
 it("the fetched base proof follows its frozen nonidentity fetch mapping",REAL_GIT_SUITE_OPTIONS,async()=>{
-  const w=world();git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"merged to another source\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","topic");const tip=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");git(w.remote,"update-ref","refs/heads/accepted-base",tip);git(w.repo,"config","--unset-all","remote.origin.fetch");git(w.repo,"config","--add","remote.origin.fetch","+refs/heads/accepted-base:refs/remotes/origin/main");const result=await run(w,[remoteItem],["--run"]);expect(result.code,result.err).toBe(0);expect(result.report?.items[0]?.baseProof).toMatchObject({ref:base,source:"refs/heads/accepted-base",commit:tip});
+  const w=world();git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"merged to another source\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","topic");const tip=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");const accepted=ahead(w.remote,tip);git(w.remote,"update-ref","refs/heads/accepted-base",accepted);git(w.repo,"config","--unset-all","remote.origin.fetch");git(w.repo,"config","--add","remote.origin.fetch","+refs/heads/accepted-base:refs/remotes/origin/main");const result=await run(w,[remoteItem],["--run"]);expect(result.code,result.err).toBe(0);expect(result.report?.items[0]?.baseProof).toMatchObject({ref:base,source:"refs/heads/accepted-base",commit:accepted});
 });
 
 
@@ -631,7 +638,7 @@ describe("prune whole-plan fetched authority protection (#632 review)", REAL_GIT
     git(w.repo, "add", "history.txt"); git(w.repo, "commit", "-m", "topic descendant");
     const tip = git(w.repo, "rev-parse", "HEAD");
     git(w.repo, "push", "origin", "topic"); git(w.repo, "switch", "main");
-    git(w.remote, "update-ref", "refs/heads/main", tip);
+    const head = ahead(w.remote, tip); git(w.remote, "update-ref", "refs/heads/main", head);
     const beforeLocal = git(w.repo, "show-ref");
     const calls: string[][] = [];
     const fetchFailures: string[] = [];
@@ -650,7 +657,7 @@ describe("prune whole-plan fetched authority protection (#632 review)", REAL_GIT
     } };
     const result = await run(w, [remoteItem], ["--run"], seams);
     expect(result.code, `${result.err} ${JSON.stringify(result.report)} ${fetchFailures.join("\n")}`).toBe(0);
-    expect(result.report?.items[0]).toMatchObject({ status: "removed", baseProof: { commit: tip } });
+    expect(result.report?.items[0]).toMatchObject({ status: "removed", baseProof: { commit: head } });
     const fetches = calls.filter((args) => args[0] === "fetch");
     expect(fetches).toHaveLength(1);
     expect(fetches[0]).toContain("--filter=blob:none");
@@ -679,6 +686,7 @@ it("private promisor name never inherits caller routing and rebinds successive b
   git(w.repo, "add", "second-only.txt"); git(w.repo, "commit", "-m", "second remote descendant");
   const secondTip = git(w.repo, "rev-parse", "HEAD");
   git(w.repo, "push", "second", "HEAD:refs/heads/main", "HEAD:refs/heads/keep");
+  const secondBase = ahead(second, secondTip); git(second, "update-ref", "refs/heads/main", secondBase);
   git(w.repo, "switch", "main");
   const beforeLocal = git(w.repo, "show-ref");
   const beforeConfig = readFileSync(join(w.repo, ".git", "config"), "utf8");
@@ -700,7 +708,7 @@ it("private promisor name never inherits caller routing and rebinds successive b
   expect(result.code, JSON.stringify(result.report)).toBe(0);
   expect(fetchUrls).toEqual([w.remote, second]);
   expect(result.report?.items.map((item) => item.status)).toEqual(["removed", "removed"]);
-  expect(result.report?.items[1]?.baseProof?.commit).toBe(secondTip);
+  expect(result.report?.items[1]?.baseProof?.commit).toBe(secondBase);
   expect(git(poison, "for-each-ref")).toBe("");
   expect(git(w.repo, "show-ref")).toBe(beforeLocal);
   expect(readFileSync(join(w.repo, ".git", "config"), "utf8")).toBe(beforeConfig);
@@ -747,6 +755,45 @@ describe("prune base fetch boundaries (#632 review)", REAL_GIT_SUITE_OPTIONS, ()
     expect(result.report?.items[0]?.message).toMatch(/fetch-authority serialization/);
     // Only the offline URL resolution (--get-url) may run; nothing reaches the remote.
     expect(calls.some((a) => a[0] === "fetch" || a[0] === "push" || (a[0] === "ls-remote" && !a.includes("--get-url")))).toBe(false);
+  });
+  it.each(["repo-v0", "repo-v1", "global-v0"])("C1: a caller protocol.version (%s) cannot hide a symbolic base that IS the deleted branch", async (mode) => {
+    const w = world(); git(w.repo, "switch", "topic"); writeFileSync(join(w.repo, "new.txt"), "unmerged\n"); git(w.repo, "add", "new.txt"); git(w.repo, "commit", "-m", "unmerged");
+    git(w.repo, "push", "origin", "topic"); git(w.repo, "switch", "main");
+    const tip = git(w.remote, "rev-parse", "refs/heads/topic");
+    git(w.remote, "symbolic-ref", "refs/heads/alias", "refs/heads/topic"); git(w.repo, "fetch", "origin");
+    const real = defaultSeams(); let seams: Seams = real;
+    if (mode === "global-v0") {
+      const home = join(w.root, "home"); mkdirSync(home);
+      writeFileSync(join(home, ".gitconfig"), "[protocol]\n\tversion = 0\n");
+      seams = { ...real, env: { ...real.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config") } };
+    } else git(w.repo, "config", "protocol.version", mode === "repo-v0" ? "0" : "1");
+    const result = await run(w, [{ ...remoteItem, base: "refs/remotes/origin/alias" }], ["--run"], seams);
+    expect(result.code).toBe(2); expect(result.report?.items[0]?.status).toBe("refused");
+    expect(git(w.remote, "rev-parse", "refs/heads/topic")).toBe(tip);
+  });
+  it("C1: a base whose fetched tip IS the deleted commit is refused as possible self-proof", async () => {
+    // Any alias or symref to the deleted branch has exactly this shape on every
+    // protocol. The cost: an --ff-only merge whose base has not moved is retained.
+    const w = world(); const tip = git(w.repo, "rev-parse", "topic"); git(w.remote, "update-ref", "refs/heads/main", tip);
+    for (const flags of [[], ["--run"]]) {
+      const result = await run(w, [remoteItem], flags);
+      expect(result.code).toBe(2); expect(result.report?.items[0]?.message).toMatch(/the very commit being deleted/);
+    }
+    expect(git(w.remote, "rev-parse", "refs/heads/topic")).toBe(tip);
+  });
+  it("C1: fails closed when the base read cannot be proven to have used protocol v2", async () => {
+    const w = world(); const calls: string[][] = []; const real = defaultSeams();
+    const seams: Seams = { ...real, run: (command, args, options) => {
+      if (command === "git") calls.push([...args]);
+      const result = real.run(command, args, options);
+      // Model a server that only answers v0: the trace carries no version line.
+      if (command === "git" && args[0] === "ls-remote" && args.includes("--symref")) return { ...result, stderr: result.stderr.replace(/< version 2/g, "< version 0") };
+      return result;
+    } };
+    const result = await run(w, [remoteItem], ["--run"], seams);
+    expect(result.code).toBe(2); expect(result.report?.items[0]?.message).toMatch(/did not answer in Git protocol v2/);
+    expect(calls.some((a) => a[0] === "fetch" || a[0] === "push")).toBe(false);
+    expect(git(w.remote, "show-ref", "refs/heads/topic")).toContain("topic");
   });
   it("R2-1: a base the server advertises as a symbolic ref to the deleted branch cannot prove it merged", async () => {
     const w = world(); git(w.repo, "switch", "topic"); writeFileSync(join(w.repo, "new.txt"), "unmerged\n"); git(w.repo, "add", "new.txt"); git(w.repo, "commit", "-m", "unmerged");
