@@ -7,9 +7,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultSeams, type CommandResult, type RunOptions } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { scrubbedGitEnv } from "./worktree.js";
 import { prune } from "./prune.js";
-import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 vi.mock("node:os", async () => ({ ...await vi.importActual<typeof import("node:os")>("node:os"), devNull: "\\\\.\\nul" }));
 const roots: string[] = [];
@@ -22,9 +22,8 @@ const git = (cwd: string, ...args: string[]): string => {
 };
 const root = (): string => { const path = mkdtempSync(join(tmpdir(), "nen-prune-windows-")); roots.push(path); return path; };
 
-// Several real repositories per case, on the shared Windows pool that timed out
-// wc prune's other suite at 5s: the same finite Windows budget.
-// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
+// Several real repositories per case, on the pool that timed out wc prune's other
+// suite at 5s; the platform rule is in src/testing/suite-budget.ts.
 
 describe("isolated prune Git initialization portability", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("uses Git-compatible empty config paths even when Node exposes a native Windows device path", () => {

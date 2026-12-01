@@ -36,9 +36,9 @@ import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { samePath } from "../canon/paths.js";
 import { defaultSeams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
 import { KEY_FILE, MANIFEST_CONTRACT, MANIFEST_CONTRACT_V1, MANIFEST_FILE, WORKTREE_CONTRACT } from "./worktree.js";
-import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 const PINNED = ["-c", "core.autocrlf=false", "-c", "protocol.file.allow=always"];
 
@@ -80,11 +80,10 @@ function usableGit(): boolean {
 const HAVE_GIT = usableGit();
 
 // NN#712: multi-step cases on the shared Windows pool straddled 5s
-// (4.93s passing, 5.07–5.13s timing out). Allow bounded Git/filesystem
-// overhead here; other platforms inherit the runner timeout, as before. The
-// self-hosted macOS pool needs it too: "a copy no longer named is removed ..."
-// timed out at 5s there (run 46520638831, head 434a63fc).
-// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
+// (4.93s passing, 5.07–5.13s timing out), and on macOS "a copy no longer named is
+// removed ..." timed out at 5s (run 46520638831, head 434a63fc). The platform
+// rule is in src/testing/suite-budget.ts.
+
 /** A real symlink on disk needs a privilege on Windows that CI does not grant; those fixtures are POSIX-only. */
 const LINKS = process.platform !== "win32";
 

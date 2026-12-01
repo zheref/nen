@@ -19,9 +19,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFamily, type Io } from "../index.js";
 import { defaultSeams, type Seams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { CHECKOUT_CONTRACT } from "./checkout.js";
 import { canonCommand } from "./command.js";
-import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 function git(cwd: string, args: readonly string[]): string {
   const result = spawnSync("git", ["-c", "user.name=nen test", "-c", "user.email=nen@example.invalid", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args], {

@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultSeams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { commit, MEMBER_SLUG, memberRepo, numbered } from "./member.testkit.js";
 import { fixtureCopy, spec, type Captured } from "./testkit.testkit.js";
-import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 interface World {
   readonly spec: string;

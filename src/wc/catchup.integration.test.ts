@@ -30,9 +30,9 @@ import { join } from "node:path";
 import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
 import { renderCommand, shellWord } from "./mechanical.js";
-import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 const WHO = ["-c", "user.name=nen test", "-c", "user.email=nen@example.invalid", "-c", "commit.gpgsign=false"];
 const PINNED = ["-c", "core.autocrlf=false", "-c", "protocol.file.allow=always"];
@@ -61,11 +61,9 @@ function usableGit(): boolean {
 const HAVE_GIT = usableGit();
 
 // NN#712: the shared Windows pool took 5.2–5.6s for the fork case's
-// sequential local Git operations. Keep a finite per-test budget here;
-// other platforms inherit the runner timeout and explicit cases keep their limits.
-// The self-hosted macOS pool needs it too: "REBASE conflict: `ours` is this
-// branch's side" timed out at 5s there (run 46529019356, head 5b6ff904).
-// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
+// sequential local Git operations, and the macOS pool timed out "REBASE conflict:
+// `ours` is this branch's side" at 5s (run 46529019356, head 5b6ff904). The
+// platform rule is in src/testing/suite-budget.ts; explicit cases keep their limits.
 
 function pin(repo: string): void {
   mustGit(repo, ["config", "core.autocrlf", "false"]);

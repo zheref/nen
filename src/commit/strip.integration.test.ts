@@ -31,8 +31,8 @@ import type { Command } from "../cli/command.js";
 import { renderCommitMsgHook } from "../scaffold/hook.js";
 import { parseWorkflow, refusedTrailerKeys, trailerAdmitted } from "../schema/workflow.js";
 import { makeTempDir } from "../testing/tempdir.js";
-import { commitCommand } from "./command.js";
 import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
+import { commitCommand } from "./command.js";
 
 function git(cwd: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env): { code: number; stdout: string; stderr: string } {
   const result = spawnSync("git", [...args], { cwd, encoding: "utf8", env: { ...env, GIT_TERMINAL_PROMPT: "0" } });
@@ -195,12 +195,9 @@ const sidecar = (repo: string): string => join(repo, ".git", `nen-stripped-trail
 /** Every strip sidecar under the repository's git dir, whatever run wrote it. */
 const sidecars = (repo: string): string[] => readdirSync(join(repo, ".git")).filter((name): boolean => name.startsWith("nen-stripped-trailers"));
 
-// Windows CI: on the shared self-hosted Windows pool these real-git cases
-// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
-// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
-// wc worktree; other platforms inherit the runner timeout, as before, and
-// explicit per-test limits still win.
-// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
+// These real-git cases timed out at the 5s default on the shared Windows pool
+// (failed runs on main 8ec2f186 and on PR heads, 2026-11-30); the platform rule
+// and the evidence are in src/testing/suite-budget.ts.
 
 describe.skipIf(!HAVE_GIT)("commits.stripInjected through the real hooks (zheref/nen#594)", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("(a) opt-in + nen commit write: the commit lands WITHOUT the injected key, the composed trailers intact, exit 4 (AC-1)", async () => {

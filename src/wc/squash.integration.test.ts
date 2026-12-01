@@ -31,8 +31,8 @@ import { join } from "node:path";
 import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
-import { wcCommand } from "./command.js";
 import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
+import { wcCommand } from "./command.js";
 
 /** The identity every commit below is made with. Nobody's, and never read back. */
 const WHO = ["-c", "user.name=nen test", "-c", "user.email=nen@example.invalid", "-c", "commit.gpgsign=false"];
@@ -156,12 +156,9 @@ function messageFile(content: string): string {
   return path;
 }
 
-// Windows CI: on the shared self-hosted Windows pool these real-git cases
-// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
-// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
-// wc worktree; other platforms inherit the runner timeout, as before, and
-// explicit per-test limits still win.
-// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
+// These real-git cases timed out at the 5s default on the shared Windows pool
+// (failed runs on main 8ec2f186 and on PR heads, 2026-11-30); the platform rule
+// and the evidence are in src/testing/suite-budget.ts.
 
 describe.skipIf(!HAVE_GIT)("nen wc squash, against the real git", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("refuses a missing agent trailer before changing branch, index or worktree, then accepts it", async () => {

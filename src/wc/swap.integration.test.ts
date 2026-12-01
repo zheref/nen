@@ -25,9 +25,9 @@ import { join } from "node:path";
 import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
 import { PARK_REF, STATE_FILE, SWAP_CONTRACT, WORKTREES_CONTRACT } from "./swap.js";
-import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 const PINNED = ["-c", "core.autocrlf=false", "-c", "protocol.file.allow=always"];
 
@@ -127,12 +127,9 @@ if (!HAVE_GIT) {
   it.skip("SKIPPED: no git >= 2.31 on PATH -- the swap fixtures need a real git", () => undefined);
 }
 
-// Windows CI: on the shared self-hosted Windows pool these real-git cases
-// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
-// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
-// wc worktree; other platforms inherit the runner timeout, as before, and
-// explicit per-test limits still win.
-// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
+// These real-git cases timed out at the 5s default on the shared Windows pool
+// (failed runs on main 8ec2f186 and on PR heads, 2026-11-30); the platform rule
+// and the evidence are in src/testing/suite-budget.ts.
 
 describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, ported in order", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("01 return with no swap is refused (2)", async () => {
@@ -378,7 +375,6 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", REAL_PROCESS_SUI
 });
 
 // ── Copilot's review on #242: one regression per finding ─────────────────────
-
 
 describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("a record with a malformed optional field is refused (1), never coerced to null", async () => {

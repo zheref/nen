@@ -31,6 +31,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BOOTSTRAP_USAGE } from "../index.js";
 import { makeTempDir } from "../testing/tempdir.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import {
   bootstrapArgv,
   BootstrapExit,
@@ -39,7 +40,6 @@ import {
   resolveScript,
   runBootstrap,
 } from "./bootstrap.js";
-import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 const REPO_ROOT = process.cwd();
 const SCRIPT = join(REPO_ROOT, ...BOOTSTRAP_SCRIPT.split("/"));
@@ -434,7 +434,7 @@ describe("nen bootstrap -- the TypeScript wrapper", REAL_PROCESS_SUITE_OPTIONS, 
   });
 
   it.skipIf(!BASH)("relays the script's exit code and stderr, and prints no path on failure", () => {
-    // A ref that cannot resolve to a release: the manifest fetch fails, which is
+    // A transport that cannot reach any release (see unreachableTransportEnv): the manifest fetch fails, which is
     // EXIT_MANIFEST and not a retryable download failure. stdout must stay
     // EMPTY -- the one thing this must never do is hand back a path to a binary
     // that was not verified.
