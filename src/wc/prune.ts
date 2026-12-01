@@ -2,7 +2,7 @@ import { refuseExtraPositionals } from "../cli/command.js";
 // Explicit-plan cleanup only. No discovery grants permission to remove a target.
 // Dry runs never mutate caller resources; transport uses private scratch only.
 // Base refreshes use private scratch only; no caller refs, global prune, reset or GC.
-import { lstatSync, mkdtempSync, readlinkSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,6 +75,20 @@ export function securedBaseEndpoint(endpoint: string, absolute: boolean): boolea
   if (/^(?:https|ssh):\/\//i.test(endpoint)) return true;
   if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(endpoint)) return false;
   return /^(?:[^@/:]+@)?[^/:]+:/.test(endpoint);
+}
+
+/**
+ * True when the FIRST packet the client received, in Git's own packet-trace
+ * format, is the protocol v2 greeting. Only the trace file is read; anything
+ * a server or SSH layer writes to stderr never reaches it.
+ */
+export function answeredV2(trace: string): boolean {
+  for (const line of trace.split(/\r?\n/)) {
+    const received = /\bpacket:\s+(\S+)< (.*)$/.exec(line);
+    if (received === null) continue;
+    return received[2] === "version 2";
+  }
+  return false;
 }
 
 /** Reject malformed/unknown rows whole, before any operation can remove anything. */
@@ -150,7 +164,8 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
   };
   const transportConfig = (key: string): boolean => /^(?:https?|credential|protocol|ssh)\./i.test(key) || ["core.sshcommand", "core.askpass", "core.gitproxy"].includes(key.toLowerCase());
   const fetchRemote = "nen-prune-base";
-  let lastPacketTrace = ""; // Client packet trace of the last traced call; never printed.
+  let lastPacketTrace = ""; // Packet trace of the last traced call, from a private file; never printed.
+  let traceCounter = 0;
   const transportGit = (args: readonly string[], rewrite: "insteadof" | "pushinsteadof" | null = null, fetchEndpoint: string | null = null, secureOnly = false, tracePackets = false): string => {
     const settings = readSnapshot();
     if (transportRoot === null) {
@@ -180,10 +195,20 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
     if (secureOnly) entries.push(["protocol.http.allow", "never"], ["protocol.git.allow", "never"], ["protocol.version", "2"]);
     const configEnv: Record<string, string | undefined> = { ...frozenEnv, GIT_CONFIG_COUNT: String(entries.length) };
     entries.forEach(([key, value], index) => { configEnv[`GIT_CONFIG_KEY_${index}`] = key; configEnv[`GIT_CONFIG_VALUE_${index}`] = value; });
-    if (tracePackets) configEnv["GIT_TRACE_PACKET"] = "1"; // To stderr; read below, never printed.
+    // The trace goes to a fresh file inside the private transport context, not
+    // to stderr, which an SSH banner, a ProxyCommand or the server can write to.
+    const tracePath = tracePackets ? join(transportRoot, `packet-trace-${traceCounter++}`) : null;
+    if (tracePath !== null) {
+      if (existsSync(tracePath)) throw new Refused("private packet trace path already exists");
+      configEnv["GIT_TRACE_PACKET"] = tracePath;
+    }
     const result = seams.run(GIT, [...args], { cwd: transportRoot, env: configEnv, bytes: true });
+    lastPacketTrace = "";
+    if (tracePath !== null) {
+      try { lastPacketTrace = readFileSync(tracePath, "utf8"); } catch { lastPacketTrace = ""; }
+      rmSync(tracePath, { force: true });
+    }
     if (result.spawnFailed || result.code !== 0) throw new Error(`isolated git ${args[0] ?? ""} failed (${result.code}); transport stderr withheld because authentication configuration may contain secrets`);
-    lastPacketTrace = tracePackets ? result.stderr : "";
     return rawStdout(result);
   };
   const endpoints = new Map<string, string>();
@@ -307,7 +332,7 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
     // the packet trace; a server that answers in v0/v1 fails closed. merged()
     // also refuses a base whose tip IS the deleted commit, on any protocol.
     const advertised = transportGit(["ls-remote", "--symref", "--", endpoint, source], null, null, true, true);
-    if (!/< version 2\s*$/m.test(lastPacketTrace)) throw new Refused(`cannot prove whether remote '${remote}' advertises ${source} as a symbolic ref: the server did not answer in Git protocol v2, so cleanup base '${base}' is not trusted and the plan item is retained`);
+    if (!answeredV2(lastPacketTrace)) throw new Refused(`cannot prove whether remote '${remote}' advertises ${source} as a symbolic ref: the server did not answer in Git protocol v2, so cleanup base '${base}' is not trusted and the plan item is retained`);
     if (advertised.split(/\r?\n/).some((row) => row.startsWith("ref: ") && row.split("\t")[1] === source)) throw new Refused(`cleanup base '${base}' names ${source}, which remote '${remote}' advertises as a symbolic ref; a symbolic base could resolve to a branch this plan deletes, so the plan item is retained`);
     const scratch=`refs/nen/prune-base-${scratchCounter++}`;
     // Keep complete commit ancestry; servers may ignore the blob filter, so

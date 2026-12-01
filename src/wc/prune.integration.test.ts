@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { runFamily, type Io } from "../index.js";
 import { defaultSeams, type Seams } from "../seam/exec.js";
 import { wcCommand } from "./command.js";
-import { parsePrunePlan, quoteAlternate, securedBaseEndpoint, type PruneReport } from "./prune.js";
+import { answeredV2, parsePrunePlan, quoteAlternate, securedBaseEndpoint, type PruneReport } from "./prune.js";
 import { scrubbedGitEnv } from "./worktree.js";
 
 const roots: string[] = [];
@@ -781,13 +781,39 @@ describe("prune base fetch boundaries (#632 review)", REAL_GIT_SUITE_OPTIONS, ()
     }
     expect(git(w.remote, "rev-parse", "refs/heads/topic")).toBe(tip);
   });
+  it.skipIf(process.platform === "win32")("D1: a stderr line that imitates the v2 greeting cannot stand in for the packet trace", async () => {
+    // A v0-only SSH server whose transport also prints a fake "< version 2"
+    // banner on stderr. Only the private trace file may prove v2.
+    const w = world(); git(w.repo, "switch", "topic"); writeFileSync(join(w.repo, "new.txt"), "unmerged\n"); git(w.repo, "add", "new.txt"); git(w.repo, "commit", "-m", "unmerged");
+    git(w.repo, "push", "origin", "topic"); git(w.repo, "switch", "main");
+    const tip = git(w.remote, "rev-parse", "refs/heads/topic");
+    git(w.remote, "symbolic-ref", "refs/heads/alias", "refs/heads/topic");
+    const fakeSsh = join(w.root, "fake-ssh"); const real = realpathSync(w.remote);
+    writeFileSync(fakeSsh, '#!/bin/sh\necho "packet:          git< version 2" >&2\necho "banner < version 2" >&2\nfor last; do :; done\nunset GIT_PROTOCOL\nexec sh -c "$last"\n', { mode: 0o755 });
+    git(w.repo, "config", "core.sshCommand", fakeSsh); git(w.repo, "config", "ssh.variant", "ssh");
+    git(w.repo, "remote", "set-url", "origin", `fixture-host:${real}`); git(w.repo, "fetch", "origin");
+    const result = await run(w, [{ ...remoteItem, base: "refs/remotes/origin/alias" }], ["--run"]);
+    expect(result.code, JSON.stringify(result.report)).toBe(2);
+    expect(result.report?.items[0]?.message).toMatch(/did not answer in Git protocol v2/);
+    expect(git(w.remote, "rev-parse", "refs/heads/topic")).toBe(tip);
+  });
+  it("D1: the v2 proof reads only the FIRST received packet, in Git's trace format", () => {
+    const v2 = "12:00:00.000001 pkt-line.c:85           packet:    ls-remote< version 2\n12:00:00.000002 pkt-line.c:85           packet:    ls-remote< ls-refs=unborn\n";
+    expect(answeredV2(v2)).toBe(true);
+    expect(answeredV2("12:00:00.000001 pkt-line.c:85           packet:          git< 1234abcd HEAD\\0caps\n12:00:00.000002 pkt-line.c:85           packet:          git< version 2\n")).toBe(false);
+    expect(answeredV2("banner < version 2\n")).toBe(false);
+    expect(answeredV2("")).toBe(false);
+    expect(answeredV2("12:00:00.000001 pkt-line.c:85           packet:    upload-pack> version 2\n")).toBe(false);
+  });
   it("C1: fails closed when the base read cannot be proven to have used protocol v2", async () => {
     const w = world(); const calls: string[][] = []; const real = defaultSeams();
     const seams: Seams = { ...real, run: (command, args, options) => {
       if (command === "git") calls.push([...args]);
       const result = real.run(command, args, options);
-      // Model a server that only answers v0: the trace carries no version line.
-      if (command === "git" && args[0] === "ls-remote" && args.includes("--symref")) return { ...result, stderr: result.stderr.replace(/< version 2/g, "< version 0") };
+      // Model a server that only answers v0: its private packet trace carries
+      // no v2 greeting (D1: stderr is never read for the proof).
+      const trace = options?.env?.["GIT_TRACE_PACKET"];
+      if (command === "git" && args[0] === "ls-remote" && args.includes("--symref") && trace !== undefined && existsSync(trace)) writeFileSync(trace, readFileSync(trace, "utf8").replace(/< version 2/g, "< version 0"));
       return result;
     } };
     const result = await run(w, [remoteItem], ["--run"], seams);

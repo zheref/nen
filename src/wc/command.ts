@@ -130,7 +130,10 @@ nen wc prune --repo <path> --plan <file> [--dry-run | --run] [--json]
   that does not answer in v2, a base source it advertises as a symbolic ref,
   and a fetched base whose tip IS the commit being deleted all refuse (exit 2)
   before any push. The last retains a branch fast-forward merged into a base
-  that has not moved since; hosted merge, rebase and squash merges differ.
+  that has not moved since: a local --ff-only merge, or a host's fast-forward
+  merge method (GitLab, Bitbucket). GitHub's merge, squash and rebase methods
+  write a new base commit. v2 is proven only from a private packet trace, and
+  an SSH host that speaks only protocol v0 refuses every remote-branch row.
   Local trunk/tracking refs are never refreshed or treated as fresh authority.
   Relative plan/worktree/link paths resolve against --repo. Host links are
   readlink-only, never removed. Current/primary, locked, dirty (ignored too),

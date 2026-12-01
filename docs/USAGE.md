@@ -5561,9 +5561,13 @@ every symbolic ref. A server that does not answer in v2 refuses (exit 2, fail cl
 does a source it advertises as a symbolic ref, because it could resolve to the very branch the
 plan deletes. Independently, on any protocol, a fetched base whose tip **is** the commit being
 deleted refuses (exit 2): any alias or symbolic ref to the deleted branch has exactly that
-shape. The cost is in the safe direction: a branch fast-forward merged locally into a base that
-has not moved since is retained until the base moves on. Hosted merge, rebase and squash
-merges produce a different base commit, so they are unaffected. A base fetch that fails is a `failed` item (exit 1) whose message names the base
+shape. The cost is in the safe direction: a branch fast-forward merged into a base that has not
+moved since is retained until the base moves on. That covers a local `--ff-only` merge and a
+host's fast-forward merge method (GitLab's and Bitbucket's fast-forward strategies); GitHub's
+merge, squash and rebase methods each write a new base commit, so they are unaffected. The v2
+proof is read from a private packet-trace file, never from stderr, and requires the first
+packet the client receives to be the v2 greeting. A host reachable only over SSH that speaks
+only protocol v0 therefore refuses every `remote-branch` row (exit 2). A base fetch that fails is a `failed` item (exit 1) whose message names the base
 and its remote; nothing is pushed. **A dry run is networked by design**: for `remote-branch`
 rows it reads the push remote and fetches each judged base, and either may authenticate.
 An outcome that reached ancestry judgment carries `baseProof` with `ref`, `remote`,
