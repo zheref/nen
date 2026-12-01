@@ -25,6 +25,7 @@ import { join } from "node:path";
 import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
 import { PARK_REF, STATE_FILE, SWAP_CONTRACT, WORKTREES_CONTRACT } from "./swap.js";
 
@@ -126,7 +127,11 @@ if (!HAVE_GIT) {
   it.skip("SKIPPED: no git >= 2.31 on PATH -- the swap fixtures need a real git", () => undefined);
 }
 
-describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, ported in order", () => {
+// These real-git cases timed out at the 5s default on the shared Windows pool
+// (failed runs on main 8ec2f186 and on PR heads, 2026-11-30); the platform rule
+// and the evidence are in src/testing/suite-budget.ts.
+
+describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, ported in order", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("01 return with no swap is refused (2)", async () => {
     expect((await wc(["swap", "--return"], C)).code).toBe(2);
   });
@@ -280,7 +285,7 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- the reference engine's 29 fixtures, p
   });
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", () => {
+describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("a branch name shared by two worktree directory names is refused (2) -- pass the path", async () => {
     const twin = join(root, "twin", "feat");
     mustGit(C, ["worktree", "add", "--quiet", "-b", "other", twin]);
@@ -371,14 +376,7 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", () => {
 
 // ── Copilot's review on #242: one regression per finding ─────────────────────
 
-// Windows CI: on the shared self-hosted Windows pool these real-git cases
-// time out at the 5s default (failed runs on main 8ec2f186 and on PR heads,
-// 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
-// wc worktree; other platforms inherit the runner timeout, as before, and
-// explicit per-test limits still win.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
-
-describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("a record with a malformed optional field is refused (1), never coerced to null", async () => {
     const record = join(C, ".git", STATE_FILE);
     writeFileSync(record, JSON.stringify({ contract: "nen.wc.swap.state/v0.1", target: W, branch: "feat", mode: "view", home: "main", homeSha: headOf(C), parked: 123 }));
