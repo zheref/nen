@@ -5379,7 +5379,19 @@ Everything that could rewrite somebody else's history is refused before the
 push. **Which remote** it goes to is decided in this order, and nowhere else:
 
 1. **No upstream:** `--remote <name>` when given (it must be one `git remote`
-   lists), else `origin`; `--set-upstream` then tracks `<remote>/<branch>`.
+   lists), else `origin`; the push automatically tracks `<remote>/<branch>`.
+   With no `--remote`, either of `branch.<b>.pushRemote` and
+   `branch.<b>.remote` naming another remote than `origin` is refused at
+   exit 2 before anything runs (both are read, so `pushRemote=origin` beside
+   `remote=fork` is refused too): a push to `origin` would ignore it, and its
+   `-u` would rewrite `branch.<b>.remote`. Pass `--remote <name>` to say which
+   remote you mean. `remote.pushDefault` is not read: the push argv always
+   names its remote, so git never consults it, and `-u` never rewrites it.
+   A configured upstream still counts after its remote-tracking ref is
+   pruned. When its branch is the branch's own name and the remote no longer
+   has it (pruned or not), a bare publish pushes it back there with the
+   tracking kept, reporting `ahead: null`. An upstream of **another** name is
+   replaced only by an explicit `--set-upstream` (rule 3).
 2. **An upstream of the same name** (`fork/feature` for `feature`), kept — no
    `--set-upstream`, or `--set-upstream` without `--remote`: the upstream's
    remote, with the fast-forward check made against `fork/feature`, the ref
@@ -5467,6 +5479,20 @@ nen wc publish --repo <path> [--set-upstream] [--remote <name>] [--dry-run] [--j
 > through, because it is what keeps a branch name from being read as an
 > option. The same floor applies to [`wc catch-up`](#nen-wc-catch-up).
 
+**Its git environment.** Every git call `wc publish` makes drops `GIT_DIR`,
+`GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`,
+`GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_COMMON_DIR`, `GIT_NAMESPACE`,
+`GIT_CEILING_DIRECTORIES`, `GIT_DISCOVERY_ACROSS_FILESYSTEM`,
+`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` with every
+`GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>`, `GIT_EXEC_PATH`, `GIT_PREFIX` and
+the four pathspec switches, so an inherited value cannot point it at another
+repository. `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and
+`GIT_CONFIG_NOSYSTEM` pass through. It sets `GIT_OPTIONAL_LOCKS=0` and
+`GIT_TERMINAL_PROMPT=0`, the same environment [`wc worktree`](#nen-wc-worktree)
+uses. The last one means an HTTPS remote with no credential helper is not
+prompted for: the fetch or push fails at exit 1 naming git's error. Configure
+a credential helper, or use SSH.
+
 **Refused at exit 2:** a detached `HEAD` (no branch to push); the trunk —
 [`nen/workflow.json`](#nenworkflowjson)'s `branch.base`, and `main`/`master`
 whatever the policy says — because the trunk moves by merging a pull request,
@@ -5482,13 +5508,21 @@ looks like a refspec or a force on the command line: a positional, a `+`, a
 `:`, and `--force`, which the strict parser already refuses as an unknown
 option; a `--remote` shaped like an option, a refspec or a path, one `git
 remote` does not list, or one that contradicts a same-name upstream without
-`--set-upstream` (rule 2); and an upstream whose branch name is not the
-current branch's, without `--set-upstream` (#271, above). The branch the
+`--set-upstream` (rule 2); an upstream whose branch name is not the
+current branch's, without `--set-upstream` (#271, above); a
+`branch.<b>.pushRemote`/`branch.<b>.remote` naming another remote than
+`origin` on a first publish without `--remote` (rule 1); and configured
+tracking git cannot resolve — `branch.<b>.merge` is set but
+`%(upstream:short)` is empty — named by its cause: `branch.<b>.remote` is
+unset, or that remote's fetch mapping does not cover the branch. Either way
+the refusal names `git branch --unset-upstream` as the other way out, and
+nothing is pushed or rewritten. The branch the
 upstream tracks passes the same two checks before it is fetched, and the
 fetch is `git fetch --end-of-options <remote>
 refs/heads/<branch>:refs/remotes/<remote>/<branch>`, from the upstream's own
-remote. **Exit 1, nothing
-pushed:** any other fetch failure, including a missing ref on a kept upstream;
+remote. A missing ref on a same-name upstream, or on one `--set-upstream` is
+replacing, is `ahead: null` and said so, not a failure (rule 1). **Exit 1, nothing
+pushed:** any other fetch failure;
 and the ref the push moves exists and the local branch is not a
 fast-forward of it (fetched first, then `git merge-base --is-ancestor <ref>
 HEAD` — the upstream, or `<remote>/<branch>` when `--set-upstream` is
@@ -12135,7 +12169,7 @@ nen scaffold init --repo <path> --marker-env <VAR>
 | `--agent-trailer <key>` | no | The git trailer key marking the acting agent — the one the automated half REQUIRES. | Must match `[A-Za-z0-9][A-Za-z0-9-]*`; refused otherwise. Omitted, defaults to this project family's own CI-plane provenance trailer — see [Two provenance trailers](#two-provenance-trailers) — never a nen-wide assumption baked into the renderer itself (zheref/nen#167). |
 | `--run-trailer <key>` | no | The git trailer key marking the run — an OPTIONAL second requirement. | Same shape rule. Omitted (the default), the automated half requires only `--agent-trailer`'s key; given, it is written to `commits.runTrailer` and the automated half requires it too. |
 | `--marker-env <VAR>` | **yes** | The environment variable the hook reads to recognise an automated commit. | Must match `[A-Za-z_][A-Za-z0-9_]*`. The one flag of the three still unconditionally required: omitted, `init` refuses at exit 2 naming it and what the other two default to / are for (zheref/nen#138). |
-| `--hook-path <path>` | no | Where the commit-msg hook is installed, and the DIRECTORY the `pre-commit` hook goes in beside it. | Defaults to `.git/hooks/commit-msg`; `--hook-path .husky/commit-msg` puts the trunk guard at `.husky/pre-commit`. There is deliberately no second flag — two flags would be two ways to write the two guards to two unrelated places, which is a repository with one installed and the other somewhere nobody looks. **Contained**: a value resolving outside `--repo` (`../outside/evil-hook`, or an absolute path elsewhere) is exit 2 naming the flag and where it landed, decided before the first write — the same rule [`shu`](#family-shu) applies to a path a declaration states. The hook is written `0755`, because `git` silently skips a `commit-msg` hook that is not executable. |
+| `--hook-path <path>` | no | Where the commit-msg hook is installed, and the DIRECTORY the `pre-commit` hook goes in beside it. | Defaults to `.git/hooks/commit-msg` in a main checkout. If `.git` is a gitdir file, the two hook rows are `refused` (exit 1) and every other write still happens: in a linked worktree the reason names the main checkout, where the shared hooks live; for a submodule or a `--separate-git-dir` repository it names that repository's own git directory. Nen does not read `core.hooksPath`: when configured, pass its matching contained hook path explicitly; `--hook-path .husky/commit-msg` puts the trunk guard at `.husky/pre-commit`. There is deliberately no second flag — two flags would be two ways to write the two guards to two unrelated places, which is a repository with one installed and the other somewhere nobody looks. **Contained**: a value resolving outside `--repo` (`../outside/evil-hook`, or an absolute path elsewhere) is exit 2 naming the flag and where it landed, decided before the first write — the same rule [`shu`](#family-shu) applies to a path a declaration states. An explicit `--hook-path` outside `.git/` is also checked against the **real** path: a symlinked hooks directory that leads outside `--repo` is exit 2, before any write. The hook is written `0755`, because `git` silently skips a `commit-msg` hook that is not executable. |
 | `--force` | no | Overwrite a DIFFERENT existing hook at `--hook-path`, or at the `pre-commit` path beside it. | Without it, a foreign hook at either path is refused (exit 1), not silently replaced; the existing file is backed up to `<path>.bak` first when `--force` is given. A hook with identical generated content is left alone either way. **It covers the two hooks only** — there is deliberately no override for a conflicting CI file, declaration, policy or migration. |
 | `--canon-values-path <path>` | no | Where to write the canon-values template. | Only written if nothing is already there. Contained the same way `--hook-path` is. |
 | `--scenario <name>` | no | Recorded in the canon-values template. | |
@@ -12143,7 +12177,7 @@ nen scaffold init --repo <path> --marker-env <VAR>
 | `--install-tools` | no | Run the closing check as `shu tools --install` instead of a check. | The one flag here whose blast radius is the **developer's machine**. Without it nothing is installed, ever; the report names the command instead. `--install-tools --dry-run` is exit 2. |
 | `--dry-run` | no | Print every write, every migration and every refusal; perform none. | It spawns **nothing**, probes included: the toolchain step prints `would check`. That is what makes this form `read-only` in izanami's table rather than a claim about somebody else's declaration. |
 
-**Every write stays inside `--repo`, and the report says where each one landed.** Two flags (`--hook-path`, `--canon-values-path`) are resolved against the repository root and refused at exit 2 when they leave it. The two writes that *create* a directory — `nen/contract.json` and `.github/workflows/nen-shu.yml` — are additionally checked against the **real** path: a symlinked `nen/` or `.github/` would send the write outside the tree while the report kept printing the repo-relative name, so it is `refused` (exit 1) naming the link and where it points. `.git/` is deliberately *not* held to that rule: it is legitimately a symlink or a gitdir file in a worktree.
+**Every write stays inside `--repo`, and the report says where each one landed.** In a checkout whose `.git` is a gitdir file, the default hook path is declined row by row: the two hook rows are `refused` with the recourse for that layout (the main checkout for a linked worktree), and the rest of the run is written. Two flags (`--hook-path`, `--canon-values-path`) are resolved against the repository root and refused at exit 2 when they leave it. The two writes that *create* a directory — `nen/contract.json` and `.github/workflows/nen-shu.yml` — are additionally checked against the **real** path: a symlinked `nen/` or `.github/` would send the write outside the tree while the report kept printing the repo-relative name, so it is `refused` (exit 1) naming the link and where it points. `.git/` is deliberately *not* held to that rule: it is legitimately a symlink or a gitdir file in a worktree.
 
 **A filesystem failure is a row, not a crash.** An unwritable path, a directory in the way, a read-only checkout: the errno becomes a `refused` write, the run continues, and the report is still printed — under `--json` too. A run that threw here used to exit 1 with empty stdout, having already written several files it never reported.
 
@@ -12169,7 +12203,7 @@ way). Every other step still reports `skipped`.
 
 Under `--json`, stdout is exactly one document and the prose the shape has no field for — `detect`'s open questions, the toolchain table and its advice — is relayed to **stderr** rather than dropped, the way the [`shu`](#family-shu) verbs relay a child's output.
 
-Exit **2** for a usage refusal decided before any write (no stack, both stack flags, an unknown stack, a malformed trailer or marker, a missing `--marker-env` (naming it and what `--agent-trailer`/`--run-trailer` default to or are for), a missing `--repo`, a `--hook-path`/`--canon-values-path` outside the repository, a `--nen-ref` that is not a tag or is below the minimum, `--dry-run --install-tools`); exit **1** when a write was `refused` (a foreign hook, an existing declaration, a differing CI file, a conflicting migration, a symlinked legacy source, a symlinked target directory, an errno from the filesystem) — matching v0.2.0's hook behaviour; exit **0** otherwise. **`--dry-run` is a read-only form that can still return 1**: a preview over a tree that already carries a conflicting hook, declaration or workflow reports those refusals and exits 1, because "this run would refuse" is the answer the preview exists to give. It is still read-only — nothing is written and nothing is spawned. **The closing check never moves the exit code**: scaffolding succeeded, and whether this host can build the thing is a separate question with its own verb and its own code. A `scaffold init` that failed because an IDE is absent would be permanently red on every machine that is not already set up, CI runners that legitimately never build that stack included — run [`nen shu tools`](#nen-shu-tools) and read *its* exit code for the host verdict.
+Exit **2** for a usage refusal decided before any write (no stack, both stack flags, an unknown stack, a malformed trailer or marker, a missing `--marker-env` (naming it and what `--agent-trailer`/`--run-trailer` default to or are for), a missing `--repo`, a `--hook-path`/`--canon-values-path` outside the repository (lexically, or for an explicit `--hook-path` outside `.git/` through a symlink), a `--nen-ref` that is not a tag or is below the minimum, `--dry-run --install-tools`); exit **1** when a write was `refused` (a foreign hook, a default hook path in a checkout whose `.git` is a gitdir file, an existing declaration, a differing CI file, a conflicting migration, a symlinked legacy source, a symlinked target directory, an errno from the filesystem) — matching v0.2.0's hook behaviour; exit **0** otherwise. **`--dry-run` is a read-only form that can still return 1**: a preview over a tree that already carries a conflicting hook, declaration or workflow reports those refusals and exits 1, because "this run would refuse" is the answer the preview exists to give. It is still read-only — nothing is written and nothing is spawned. **The closing check never moves the exit code**: scaffolding succeeded, and whether this host can build the thing is a separate question with its own verb and its own code. A `scaffold init` that failed because an IDE is absent would be permanently red on every machine that is not already set up, CI runners that legitimately never build that stack included — run [`nen shu tools`](#nen-shu-tools) and read *its* exit code for the host verdict.
 
 **Example**
 
@@ -14797,6 +14831,10 @@ more. See also the [Exit codes](#exit-codes) convention.
 | `4` | **unsupported verb for this lane** — the declaration says so, in its own words. The invocation was correct; the answer is a fact about the repository. Across the seven stacks this family is designed for, it is the majority case. [`shu warmup`](#nen-shu-warmup) passes it through from the build (or test) it delegates, unchanged. On [`shu deploy`](#nen-shu-deploy) it is also the answer for a **destination** the declaration marks `unsupported` — one that has no command line at all — for the same reason and in the same words |
 | `5` | the declared program could not be started at all — not installed, or not on `PATH`. On [`shu tools`](#nen-shu-tools) it is also the CHECK verdict for a host where anything is missing or is not the pinned version |
 
+Failed Shu preconditions retain their declared `why` text in structured reports
+and display it beside the human refusal. Reasons are explanatory data, never
+executed as install commands.
+
 **`--json`**, on every verb that executes one, is one object with these keys, in
 this order: `{ contract, lane, stack, verb, target, steps, cwd, env, host,
 preconditions, exitCode, durationMs, artifacts, log, proof }`. `contract` is
@@ -14808,7 +14846,12 @@ appended to the argv, and the variable names it requires. Never a value of one.
 run — which is how a `--json` reader tells a dry run from a real one; `exitCode`
 is nen's. `steps[].stdoutTo` is the repo-relative file that step's stdout goes
 to, or `null`. `preconditions[].expect` is `listening`/`free` on a `port` row
-and `null` on every other kind — the verdict is meaningless without it. Under
+and `null` on every other kind — the verdict is meaningless without it.
+`preconditions[].why` sits between `expect` and `satisfied` (rows read `{ kind,
+value, expect, why, satisfied }`). It is the declaration's own reason, carried
+byte for byte whenever the declaration states one, on satisfied rows too, and
+absent when it states none. The human line prints it, made plain, only beside a
+row that is not satisfied, and it is never executed. Under
 `--json` a step's own output is relayed to **stderr**, so stdout stays exactly
 one document; a step with `stdoutTo` sends its stdout to the file instead, and
 only its stderr is relayed.
@@ -14890,6 +14933,8 @@ pinned together in `src/shu/run.test.ts`, on one hand-written row, because two o
 them agreeing proves nothing about the third.
 
 ### `nen shu detect`
+
+Nested linked checkouts identified by Git’s `.git` gitdir file and `commondir` metadata are excluded from lane discovery and recursive evidence scans, wherever they are placed. The checkout supplied as `--repo` is still scanned normally, including a linked worktree root. An ordinary directory named `worktrees` remains eligible for real lanes.
 
 Read the markers on disk and propose a `project` block. It never resolves an ambiguity, never proposes a command the repository cannot run, and never overwrites a declaration.
 
@@ -16349,7 +16394,7 @@ was resolved against. An **empty** touched set is still exit 0: nothing was
 touched, so there was nothing to join. A change that touches only files no
 test measures (a README) *is* exit 6, deliberately: nen cannot tell "nothing
 to measure" from "could not join" by looking, and it reports neither as a
-pass. A dry run and a run whose tool failed are never 6.
+pass. For a deliberately source-free diff, exit 6 is **non-failing** for the coverage threshold, but supplies no measured coverage evidence. Verify that the diff is source-free before accepting that interpretation. A dry run and a run whose tool failed are never 6.
 
 <a id="coverage-from-capture"></a>
 **`--from-capture` — the touched table from a capture already on disk**
@@ -17854,17 +17899,41 @@ nen parse <skill> --grammar <template> --line <invocation>
 |---|---|---|---|
 | `<skill>` (positional) | yes | The skill name; used only to build the corrected line. | Any name other than `futon`/`izanagi`/`izanami`; `kage-bunshin` also has a default template. |
 | `--grammar <template>` | except for `kage-bunshin` | The template, exactly as the skill documents it. | A template the engine cannot split unambiguously is a usage error (exit 2), same as an unparseable `--line`. |
-| `--line <text>` | yes | The invocation to parse. | **May be empty** when every clause of the grammar is optional -- see below. |
+| `--line <text>` | yes | The invocation to parse. | **May be empty** only when every clause of the grammar, its introducing literal included, is bracketed (`[at <gate>]`, not `at [<gate>]`) -- see below. |
 
-**An empty `--line` is a complete invocation when nothing is required.** For a
-grammar whose every slot is bracketed (`at [<gate:…>]`), `--line ""` and
-`--line "at"` parse **identically**, both reporting `gate: (clause absent)` at
-exit 0: the invocation with nothing in it is the ordinary one for a skill whose
-only clause is optional, and a caller should not have to know to spell a bare
-`at`. This holds however the template writes the separator -- inside the
-brackets (`[onto <slot>]`) or outside them (`at [<gate>]`). A grammar carrying a
-**required** clause is unaffected: an empty line still refuses at exit 2, naming
-the slot, with the corrected line to paste.
+**An unbracketed leading literal is required on an empty line.** `backlog [<repo>]`
+accepts `backlog` or `backlog zheref/nen`, but refuses an empty or whitespace-only
+`--line` at exit 2 with a corrected line. Only the value is bracketed. To make the
+entire clause optional, write `[backlog <repo>]`; that grammar still accepts an
+empty line, but a bare `backlog` then refuses as a bracketed introducer with no
+value (below). Required value slots continue to refuse when their values are missing.
+
+**A line that supplies a later clause may omit an unbracketed leading one** when
+no slot in the grammar is required: `on [<lane>] against [<base>]` parses
+`against origin/main` with `lane: (clause absent)` at exit 0. Text left over that
+is not the leading clause still refuses.
+
+**A bracketed introducer with no value refuses.** Against
+`<source> [to <target>] [--dry-run]`, `FI-PR-#42 to` and `FI-PR-#42 to --dry-run`
+exit 2 naming `<target>`, and the corrected line drops the dangling `to`
+(`hiraishin FI-PR-#42`, `hiraishin FI-PR-#42 --dry-run`). Where dropping it would
+refuse again or move a value between slots (`FI-PR-#42 to to`, `a to b to`),
+`corrected` is `null`. This applies to word
+introducers inside the brackets (`[to <target>]`, `[--cap <cap>]`, `[onto <x>]`).
+An introducer outside the brackets is complete alone -- a bare `at` against
+`at [<gate>]` parses with the clause absent -- and a symbol introducer keeps its
+accepted empty segment (`hatsu@` against `<repo>[@<gate>]`).
+
+**Word literals match whole whitespace-delimited tokens.** A literal `backlog`
+does not match `backlog-loop`, `backlog_repo`, `backlog/repo` or `backlogé`.
+Matching remains case-insensitive, internal phrase whitespace stays flexible,
+and ordinary later separators use the last complete occurrence. Marked
+first-occurrence anchors keep their existing case-sensitive rule. Symbol separators
+such as `@` keep their own adjacency rules. A free slot still accepts a multiword tail;
+repository-name validation remains the repository resolver's job. Unicode letters and numbers
+classify a literal as a word too. Unsupported mixed word/symbol introducers such as
+`backlog [@<repo>]` refuse at template parsing, naming a one-introducer rewrite; the
+parser never discards a required word in favor of a symbol.
 
 **Concrete correction follow-up.** The merged list/alternation grammar remains the baseline. For example, `hatsu@g4+model/gpt` against `<repo>[@<gate:G4|G5>{+}|<severity:high|low>[+]|<label>][#<labels>{&}]` refuses but offers `hatsu@G4#model/gpt`. `hatsu@high++` offers `hatsu@high+`; malformed lists with empty items retain their concrete, normalized items. Mixed alternatives such as `hatsu@high+g4` offer no invented rewrite. Recovery uses the caller's vocabulary and joiners, and a free tail can move only into an immediately following declared free list. Every offered structured correction must reparse with the intended normalized slot names, values, alternatives, suffixes, list items and literal-clause presence unchanged. If relocating a symbol or whole-word separator changes those boundaries, no correction is offered. Missing or empty required structured positions also yield `corrected: null`. Malformed free-list alternatives normalize empty items only when the same free alternative remains selected. Accepted optional empty segments and successful parse shapes remain unchanged.
 
@@ -17881,10 +17950,10 @@ env: prod
 ```
 (run for real)
 
-**Example — the two spellings of "no clause"** (both run for real)
+**Example — an optional clause, bracketed and not** (the CLI fixtures cover both forms)
 
 ```bash
-nen parse jutaisho --grammar "at [<gate:G2|G4>]" --line ""
+nen parse jutaisho --grammar "[at <gate:G2|G4>]" --line ""
 ```
 ```text
 gate: (clause absent)
