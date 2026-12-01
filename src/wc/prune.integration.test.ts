@@ -10,6 +10,7 @@ import { defaultSeams, type Seams } from "../seam/exec.js";
 import { wcCommand } from "./command.js";
 import { parsePrunePlan, type PruneReport } from "./prune.js";
 import { scrubbedGitEnv } from "./worktree.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -48,9 +49,9 @@ const tracking = { kind: "remote-ref", remote: "origin", ref: "refs/remotes/orig
 // 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
 // wc worktree; other platforms inherit the runner timeout, as before, and
 // explicit per-test limits still win.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
 
-describe("wc prune -- explicit targets, real disposable repositories", REAL_GIT_SUITE_OPTIONS, () => {
+describe("wc prune -- explicit targets, real disposable repositories", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("honestly refuses unsupported local removals in the default dry run without writes", async () => {
     const w = world(); git(w.repo, "worktree", "add", w.tree, "topic");
     const before = git(w.repo, "show-ref"); const calls: string[][] = [];

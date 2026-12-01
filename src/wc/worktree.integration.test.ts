@@ -38,6 +38,7 @@ import { samePath } from "../canon/paths.js";
 import { defaultSeams } from "../seam/exec.js";
 import { wcCommand } from "./command.js";
 import { KEY_FILE, MANIFEST_CONTRACT, MANIFEST_CONTRACT_V1, MANIFEST_FILE, WORKTREE_CONTRACT } from "./worktree.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 const PINNED = ["-c", "core.autocrlf=false", "-c", "protocol.file.allow=always"];
 
@@ -83,7 +84,7 @@ const HAVE_GIT = usableGit();
 // overhead here; other platforms inherit the runner timeout, as before. The
 // self-hosted macOS pool needs it too: "a copy no longer named is removed ..."
 // timed out at 5s there (run 46520638831, head 434a63fc).
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" || process.platform === "darwin" ? { timeout: 15_000 } : {};
+// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
 /** A real symlink on disk needs a privilege on Windows that CI does not grant; those fixtures are POSIX-only. */
 const LINKS = process.platform !== "win32";
 
@@ -234,7 +235,7 @@ function publishPr(w: World, number = 650): string {
 
 const prArgs = (head: string, number = 650): string[] => ["--name", "kagutsuchi", "--pr", String(number), "--head", head];
 
-describe.skipIf(!HAVE_GIT)("NN#650 pinned PR worktrees", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("NN#650 pinned PR worktrees", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("AC-1 creates detached at the pinned PR head and copies the same ignored files", async () => {
     const w = world();
     const head = publishPr(w);
@@ -407,7 +408,7 @@ describe.skipIf(!HAVE_GIT)("NN#650 pinned PR worktrees", REAL_GIT_SUITE_OPTIONS,
   });
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world per test", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world per test", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("refuses a missing --name, a missing --base, a bad name, a bad copy path and a non-checkout, all at exit 2", async () => {
     const w = world();
     expect((await wc(["--base", "main"], w.C)).code).toBe(2);

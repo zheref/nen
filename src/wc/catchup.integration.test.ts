@@ -32,6 +32,7 @@ import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
 import { wcCommand } from "./command.js";
 import { renderCommand, shellWord } from "./mechanical.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 const WHO = ["-c", "user.name=nen test", "-c", "user.email=nen@example.invalid", "-c", "commit.gpgsign=false"];
 const PINNED = ["-c", "core.autocrlf=false", "-c", "protocol.file.allow=always"];
@@ -64,7 +65,7 @@ const HAVE_GIT = usableGit();
 // other platforms inherit the runner timeout and explicit cases keep their limits.
 // The self-hosted macOS pool needs it too: "REBASE conflict: `ours` is this
 // branch's side" timed out at 5s there (run 46529019356, head 5b6ff904).
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" || process.platform === "darwin" ? { timeout: 15_000 } : {};
+// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
 
 function pin(repo: string): void {
   mustGit(repo, ["config", "core.autocrlf", "false"]);
@@ -145,7 +146,7 @@ afterAll(() => {
   }
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("REBASE conflict: `ours` is this branch's side even though git holds it in stage 3, and a staged resolution resumes", async () => {
     const work = branchWith("rebase-conflict", { "README.md": "branch side\n" });
     advanceMain({ "README.md": "main side\n" }, "docs: main side");
@@ -311,7 +312,7 @@ const releaseEdits = (dir: string, version: string, extra: Readonly<Record<strin
   ...extra,
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the real git (#326)", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the real git (#326)", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("a MIXED stop: every path classed and counted, the mechanical commands printed, and still exit 1 because one path is 'other'", async () => {
     seedCase("mixed");
     const work = branchWith("mixed-classes", releaseEdits("mixed", "0.2.0", { "mixed/src.ts": "export const x = 2;\n" }));
@@ -482,7 +483,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
   }, GIT_CASE_MS);
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("pushes the branch as refs/heads/<b>:refs/heads/<b>, and -u sets the upstream", async () => {
     const work = branchWith("plain-push", { "push.txt": "push\n" });
     const sha = mustGit(work, ["rev-parse", "HEAD"]);

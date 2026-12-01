@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { defaultSeams } from "../seam/exec.js";
 import { commit, MEMBER_SLUG, memberRepo, numbered } from "./member.testkit.js";
 import { fixtureCopy, spec, type Captured } from "./testkit.testkit.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 interface World {
   readonly spec: string;
@@ -48,7 +49,7 @@ function inventoryAt(sha: string, rows: readonly Record<string, unknown>[] = [])
 const run = (w: World, inventory: string, ...extra: string[]): Promise<Captured> => spec(["converge", "--folder", w.folder, "--inventory", inventory, "--code", "FX", "--checkouts", w.checkouts, ...(extra.includes("--date") ? [] : ["--date", "2026-10-23"]), ...extra], w.spec, defaultSeams(), true);
 const read = (w: World, name: string): string => readFileSync(join(w.spec, w.folder, name), "utf8");
 
-describe("nen spec converge", () => {
+describe("nen spec converge", REAL_PROCESS_SUITE_OPTIONS, () => {
   it.each(["current", "moved", "changed", "vanished", "unreadable"] as const)("reads an acceptance scenario's %s citation and classifies its gap", async (state) => {
     const w = world();
     const sha = state === "unreadable" ? "f".repeat(40) : w.first;

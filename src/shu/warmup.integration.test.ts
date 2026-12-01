@@ -51,6 +51,7 @@ import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
 import { inProgress } from "../wc/catchup.js";
 import { shuCommand } from "./command.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 /** The identity every commit below is made with. Nobody's, and never read back. */
 const WHO = ["-c", "user.name=nen test", "-c", "user.email=nen@example.invalid", "-c", "commit.gpgsign=false"];
@@ -136,9 +137,9 @@ async function warmup(argv: readonly string[]): Promise<{ code: number; out: str
 // 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
 // wc worktree; other platforms inherit the runner timeout, as before, and
 // explicit per-test limits still win.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
 
-describe.skipIf(!HAVE_GIT)("nen shu warmup, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen shu warmup, against the real git", REAL_PROCESS_SUITE_OPTIONS, () => {
   let root = "";
   let upstream = "";
   let work = "";

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { defaultSeams, type CommandResult, type RunOptions } from "../seam/exec.js";
 import { scrubbedGitEnv } from "./worktree.js";
 import { prune } from "./prune.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 vi.mock("node:os", async () => ({ ...await vi.importActual<typeof import("node:os")>("node:os"), devNull: "\\\\.\\nul" }));
 const roots: string[] = [];
@@ -23,9 +24,9 @@ const root = (): string => { const path = mkdtempSync(join(tmpdir(), "nen-prune-
 
 // Several real repositories per case, on the shared Windows pool that timed out
 // wc prune's other suite at 5s: the same finite Windows budget.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
 
-describe("isolated prune Git initialization portability", REAL_GIT_SUITE_OPTIONS, () => {
+describe("isolated prune Git initialization portability", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("uses Git-compatible empty config paths even when Node exposes a native Windows device path", () => {
     const path = root(); const repo = join(path, "repo"); const remote = join(path, "remote.git");
     git(path, "init", "--initial-branch=main", repo); git(path, "init", "--bare", remote);

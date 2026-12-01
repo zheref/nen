@@ -41,6 +41,7 @@ import { runPreflight } from "../release/preflight.js";
 import { changelogCommand } from "./command.js";
 import { describeReleasePrAllowance, type CompletenessReport } from "./completeness.js";
 import { reconcileChangelog } from "./reconcile.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 function usableGit(): boolean {
   const probe = spawnSync("git", ["--version"], { encoding: "utf8" });
@@ -156,9 +157,9 @@ function preflightRow(root: string, range: string): { ok: boolean; detail: strin
 // 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
 // wc worktree; other platforms inherit the runner timeout, as before, and
 // explicit per-test limits still win.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
 
-describe.skipIf(!HAVE_GIT)("the release-PR allowance against a real merge graph (zheref/nen#229)", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("the release-PR allowance against a real merge graph (zheref/nen#229)", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("the v0.12.0 shape: #221 cited, #222 the terminal release PR -> reconciled, exit 0, #222 named", async () => {
     const root = atV011();
     deliver(root, "reports", 221);

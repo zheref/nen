@@ -7,6 +7,7 @@ import { makeTempDir } from "../testing/tempdir.js";
 import { compareVersions, newestRelease, releaseVersion } from "./due.js";
 import { git, put } from "./member.testkit.js";
 import { spec } from "./testkit.testkit.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 const sha = (char: string): string => char.repeat(40);
 const RECORDED = sha("a");
@@ -79,9 +80,9 @@ const familiesOf = (report: Record<string, unknown>): FamilyRow[] => report["fam
 // other unread path is not read" timed out at the 5s default on the shared pool
 // (run 46529000532, head 0b673958). A finite Windows budget; other platforms
 // inherit the runner timeout, as before.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
 
-describe("nen spec due", REAL_GIT_SUITE_OPTIONS, () => {
+describe("nen spec due", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("AC-1: names a family due, with the member, its newest tag and the recorded commit, when a release tag is ahead of the capture", async () => {
     const repo = specRepo([{ name: "port", members: [{ code: "PI", platform: "ios" }, { code: "PA", platform: "android" }] }], { ...capture("PI", RECORDED), ...capture("PA", sha("c")) });
     const seams = new ScriptedSeams([

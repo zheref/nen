@@ -32,6 +32,7 @@ import { renderCommitMsgHook } from "../scaffold/hook.js";
 import { parseWorkflow, refusedTrailerKeys, trailerAdmitted } from "../schema/workflow.js";
 import { makeTempDir } from "../testing/tempdir.js";
 import { commitCommand } from "./command.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 function git(cwd: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env): { code: number; stdout: string; stderr: string } {
   const result = spawnSync("git", [...args], { cwd, encoding: "utf8", env: { ...env, GIT_TERMINAL_PROMPT: "0" } });
@@ -199,9 +200,9 @@ const sidecars = (repo: string): string[] => readdirSync(join(repo, ".git")).fil
 // 2026-11-30). Keep a finite Windows budget, as NN#712 did for wc catch-up and
 // wc worktree; other platforms inherit the runner timeout, as before, and
 // explicit per-test limits still win.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+// The budget itself is REAL_PROCESS_SUITE_OPTIONS (src/testing/suite-budget.ts).
 
-describe.skipIf(!HAVE_GIT)("commits.stripInjected through the real hooks (zheref/nen#594)", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("commits.stripInjected through the real hooks (zheref/nen#594)", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("(a) opt-in + nen commit write: the commit lands WITHOUT the injected key, the composed trailers intact, exit 4 (AC-1)", async () => {
     const repo = repository(OPT_IN);
     installHarness(repo);
