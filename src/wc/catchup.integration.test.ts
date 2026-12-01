@@ -62,7 +62,9 @@ const HAVE_GIT = usableGit();
 // NN#712: the shared Windows pool took 5.2–5.6s for the fork case's
 // sequential local Git operations. Keep a finite per-test budget here;
 // other platforms inherit the runner timeout and explicit cases keep their limits.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+// The self-hosted macOS pool needs it too: "REBASE conflict: `ours` is this
+// branch's side" timed out at 5s there (run 46529019356, head 5b6ff904).
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" || process.platform === "darwin" ? { timeout: 15_000 } : {};
 
 function pin(repo: string): void {
   mustGit(repo, ["config", "core.autocrlf", "false"]);

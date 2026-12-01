@@ -75,7 +75,13 @@ interface FamilyRow {
 }
 const familiesOf = (report: Record<string, unknown>): FamilyRow[] => report["families"] as FamilyRow[];
 
-describe("nen spec due", () => {
+// Windows CI: every case builds a real committed repository, and "AC-4: every
+// other unread path is not read" timed out at the 5s default on the shared pool
+// (run 46529000532, head 0b673958). A finite Windows budget; other platforms
+// inherit the runner timeout, as before.
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+
+describe("nen spec due", REAL_GIT_SUITE_OPTIONS, () => {
   it("AC-1: names a family due, with the member, its newest tag and the recorded commit, when a release tag is ahead of the capture", async () => {
     const repo = specRepo([{ name: "port", members: [{ code: "PI", platform: "ios" }, { code: "PA", platform: "android" }] }], { ...capture("PI", RECORDED), ...capture("PA", sha("c")) });
     const seams = new ScriptedSeams([

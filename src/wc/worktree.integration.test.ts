@@ -80,8 +80,10 @@ const HAVE_GIT = usableGit();
 
 // NN#712: multi-step cases on the shared Windows pool straddled 5s
 // (4.93s passing, 5.07–5.13s timing out). Allow bounded Git/filesystem
-// overhead here; other platforms inherit the runner timeout, as before.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+// overhead here; other platforms inherit the runner timeout, as before. The
+// self-hosted macOS pool needs it too: "a copy no longer named is removed ..."
+// timed out at 5s there (run 46520638831, head 434a63fc).
+const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" || process.platform === "darwin" ? { timeout: 15_000 } : {};
 /** A real symlink on disk needs a privilege on Windows that CI does not grant; those fixtures are POSIX-only. */
 const LINKS = process.platform !== "win32";
 

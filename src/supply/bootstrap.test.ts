@@ -91,10 +91,14 @@ function unreachableTransportEnv(): Record<string, string> {
   return { PATH: `${binDir}${sep}${process.env["PATH"] ?? ""}` };
 }
 
-// Windows runs bash through Git Bash, whose process start-up alone can eat most of
-// the 5s default on the shared pool (see SHELL_E2E_SUITE_OPTIONS below). Other
-// platforms inherit the runner timeout, as before.
-const SHELL_CASE_TIMEOUT = process.platform === "win32" ? 15_000 : undefined;
+// Every case below that spawns `bash` gets a finite budget on Windows, where the
+// shared pool's Git Bash start-up alone can eat most of the 5s runner default: the
+// transport-stubbed e2e cases timed out there (2026-11-30), then so did a pure
+// `sh()` case, "cache_path ... collapses traversal in BOTH keys" on main 82828be9.
+// Other platforms inherit the runner timeout, as before; a case that sets its own
+// limit still wins. There are no retries, so an assertion failure still fails at
+// once and only the time limit moves.
+const SHELL_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 
 // A real SHA-256 of a real file, computed by the script itself -- so the fixture
 // can never disagree with the thing under test.
@@ -102,7 +106,7 @@ function sha256Of(path: string): string {
   return sh(`sha256_of '${posixPath(path)}'`).stdout;
 }
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- artifact_for_host", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- artifact_for_host", SHELL_SUITE_OPTIONS, () => {
   it("maps the three published hosts to the three published filenames", () => {
     expect(sh('artifact_for_host "Linux" "x86_64"').stdout).toBe("nen-linux-x64");
     expect(sh('artifact_for_host "Darwin" "arm64"').stdout).toBe("nen-darwin-arm64");
@@ -139,7 +143,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- artifact_for_host", () => {
   });
 });
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- expected_sha fails closed", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- expected_sha fails closed", SHELL_SUITE_OPTIONS, () => {
   function manifest(body: string): string {
     const dir = mkdtempSync(join(tmpdir(), "nen-bs-"));
     const path = join(dir, "SHA256SUMS");
@@ -195,7 +199,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- expected_sha fails closed", () => {
   });
 });
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- verification", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- verification", SHELL_SUITE_OPTIONS, () => {
   function tempFile(content: string): string {
     const dir = mkdtempSync(join(tmpdir(), "nen-bs-"));
     const path = join(dir, "artifact");
@@ -256,7 +260,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- verification", () => {
   });
 });
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- cache_path keys and sanitizes", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- cache_path keys and sanitizes", SHELL_SUITE_OPTIONS, () => {
   it("keeps an ordinary source and tag intact", () => {
     expect(sh(`cache_path '/c' 'zheref/nen' 'v0.1.0' 'nen-linux-x64'`).stdout).toBe(
       "/c/zheref_nen/v0.1.0/nen-linux-x64",
@@ -303,7 +307,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- cache_path keys and sanitizes", () =
   });
 });
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- main's argument handling", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- main's argument handling", SHELL_SUITE_OPTIONS, () => {
   function run(args: string): { status: number; stderr: string } {
     const result = spawnSync("bash", [SCRIPT, ...args.split(" ").filter(Boolean)], {
       encoding: "utf8",
@@ -352,7 +356,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- main's argument handling", () => {
   });
 });
 
-describe("nen bootstrap -- the TypeScript wrapper", () => {
+describe("nen bootstrap -- the TypeScript wrapper", SHELL_SUITE_OPTIONS, () => {
   it("restates the script's exit codes accurately", () => {
     // The codes are a published contract callers branch on, so the restatement
     // in bootstrap.ts is checked against the script's own text rather than
@@ -448,7 +452,7 @@ describe("nen bootstrap -- the TypeScript wrapper", () => {
     // EXIT_MANIFEST by contract -- exactly, not "one of two".
     expect(result.code).toBe(BootstrapExit.MANIFEST);
     expect(result.stderr).toMatch(/could not retrieve SHA256SUMS/);
-  }, SHELL_CASE_TIMEOUT);
+  });
 });
 
 // --- end to end, with the transport stubbed ---------------------------------
@@ -464,13 +468,8 @@ describe("nen bootstrap -- the TypeScript wrapper", () => {
 // shell FILES IN THIS REPOSITORY -- of which there is exactly one, bootstrap/
 // nen.sh. This stub is a string written into a temporary directory at test time
 // by the TypeScript harness, and it exists for exactly as long as the case does.
-// Windows CI: these transport-stubbed cases run the real bootstrap script
-// through bash and timed out at the 5s default on the shared Windows pool
-// (2026-11-30). A finite Windows budget; other platforms inherit the runner
-// timeout, as before.
-const SHELL_E2E_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", SHELL_E2E_SUITE_OPTIONS, () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", SHELL_SUITE_OPTIONS, () => {
   interface Release {
     readonly dir: string;
     readonly binDir: string;
@@ -606,7 +605,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", SHEL
   });
 });
 
-describe("nen bootstrap -- corrections from review", () => {
+describe("nen bootstrap -- corrections from review", SHELL_SUITE_OPTIONS, () => {
   it("honors $NEN_BOOTSTRAP_SH from the ambient environment, not just from options", () => {
     // The error message offers `$NEN_BOOTSTRAP_SH` as one of two ways out, but
     // resolveScript only ever read `options.env` -- which src/index.ts does not
@@ -653,7 +652,7 @@ describe("nen bootstrap -- corrections from review", () => {
     });
     expect(result.code).not.toBe(BootstrapExit.OK);
     expect(result.path).toBe("");
-  }, SHELL_CASE_TIMEOUT);
+  });
 
   it.skipIf(!BASH)("empties the path even if the script were to print one on failure", () => {
     // Proved rather than asserted: a stub that prints a path AND exits non-zero
@@ -698,7 +697,7 @@ describe("nen bootstrap -- corrections from review", () => {
 // The stubs are shell written into a temp directory at test time by the
 // TypeScript harness, not shell files in this repository, so AK-11's allowlist
 // is untouched -- the same reasoning as the `gh` stub further down.
-describe.skipIf(!BASH)("bootstrap/nen.sh -- sha256_of parses each tool's output", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- sha256_of parses each tool's output", SHELL_SUITE_OPTIONS, () => {
   // Fixed and known, so the assertion is an equality rather than a shape check.
   const DIGEST = "0123456789abcdef".repeat(4);
 
@@ -858,7 +857,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- sha256_of parses each tool's output"
 // it had to discover 7's meaning empirically, and could not tell "the bootstrap
 // failed" from "the bootstrap never ran". The help now carries the whole table;
 // this is what keeps it carrying it.
-describe("nen bootstrap --help -- the exit contract is published, not discovered", () => {
+describe("nen bootstrap --help -- the exit contract is published, not discovered", SHELL_SUITE_OPTIONS, () => {
   it("names every code BootstrapExit declares", () => {
     // A LIST checked against the source of truth, not a sentence: the codes are
     // a published contract (../supply/bootstrap.ts's own words), and a help
