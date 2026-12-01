@@ -381,7 +381,7 @@ publish:
   nen wc publish --repo <path> [--set-upstream] [--remote <name>] [--dry-run]
                  [--json]
 
-  --set-upstream    push with -u, so the branch tracks <remote>/<branch>
+  --set-upstream    explicitly retarget tracking to <remote>/<branch>
                     afterwards -- REPLACING an upstream of another name
                     (the only way past the refusal below), or one on
                     another remote than --remote names.
@@ -405,13 +405,22 @@ the upstream and the route; with --set-upstream the push goes to
 <remote>/<branch>, its fast-forward judged against that ref when the remote
 has it, and -u replaces the upstream (retargetedUpstream: true).
 
+When no upstream is configured, the first push sets tracking automatically.
+Without --remote, a branch.<b>.pushRemote or branch.<b>.remote naming another
+remote than origin is refused at exit 2: pass --remote <name> to choose.
+Both keys are read; remote.pushDefault is not, because the push always
+names its remote. A configured upstream still counts after its
+remote-tracking ref is pruned.
+A same-name upstream whose branch the remote no longer has is pushed back
+there with its tracking kept (ahead: null); an upstream of another name is
+replaced only by explicit --set-upstream.
+
 The remote, in this order: no upstream -- --remote, else origin; a
 same-name upstream kept -- the upstream's remote; --set-upstream replacing
 the upstream -- --remote, else origin when it exists, else the upstream's
 remote (a branch cut from upstream/main in a fork goes to origin, the fork).
-An upstream being replaced that is gone from its remote ('couldn't find
-remote ref') is ahead: null and said so, not a failure; any other fetch
-failure is exit 1.
+An upstream that is gone from its remote ('couldn't find remote ref') is
+ahead: null and said so, not a failure; any other fetch failure is exit 1.
 
 Refused at exit 2 as well: a detached HEAD; the trunk
 (${WORKFLOW_FILE}'s branch.base, and main/master regardless, compared with
@@ -421,12 +430,22 @@ force even where git accepts it ('+main' is a branch git will hold and a
 force push once it sits in an argv); any argument that looks like a
 refspec or a force (a positional, '+', ':', --force); a --remote this
 repository does not have, or one that contradicts a same-name upstream
-without --set-upstream. A git that rejects '--end-of-options' on the
+without --set-upstream; a first publish without --remote whose
+branch.<b>.pushRemote or branch.<b>.remote names another remote; and
+configured tracking git cannot resolve (branch.<b>.merge set but no
+upstream), named by its cause -- branch.<b>.remote unset, or a fetch
+mapping that no longer covers the branch. A git that rejects '--end-of-options' on the
 fetch (older than 2.24) is refused at exit 2 naming its version -- the
 guard is never dropped. When the ref the push moves exists and the local
 branch is not a fast-forward of it the push would need a force, and this
 verb never forces: needsForce: true, nothing pushed, nothing retracked,
 exit 1.
+
+Every git call drops GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_COMMON_DIR,
+GIT_CONFIG_PARAMETERS, GIT_CONFIG_COUNT and GIT_CONFIG_KEY_<n>/VALUE_<n>
+(among others -- USAGE lists them; GIT_CONFIG_GLOBAL/SYSTEM/NOSYSTEM pass
+through) and sets GIT_TERMINAL_PROMPT=0: an HTTPS remote with no credential
+helper fails at exit 1 instead of prompting.
 
 --json's contract is '${PUBLISH_CONTRACT}': { contract, branch, remote,
 destination, upstreamBefore, ahead, needsForce, pushed, dryRun,

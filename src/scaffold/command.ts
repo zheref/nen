@@ -158,7 +158,15 @@ attribution trailer --agent-trailer resolved to (zheref/nen#167).
 
 --hook-path defaults to .git/hooks/commit-msg, and names the DIRECTORY both
 generated hooks go in: the trunk guard is written as 'pre-commit' beside it,
-with no flag of its own. When a DIFFERENT hook already exists at either path,
+with no flag of its own. In a checkout whose .git is a gitdir file the two
+hook rows are refused (exit 1) and the rest is written: a linked worktree is
+told to run from the main checkout to install the shared hooks; a submodule or
+--separate-git-dir repository is told its hooks live in its own git directory.
+Pass --hook-path for hooks configured inside this checkout. Nen does not read
+core.hooksPath; state its matching hook path explicitly when configured. An
+explicit --hook-path outside .git/ that a symlink leads out of the repository
+is refused at exit 2 before any write.
+When a DIFFERENT hook already exists at either path,
 init REFUSES rather than overwriting it silently; pass --force to replace it
 (the existing hook is backed up to '<path>.bak' first). A hook with identical
 generated content is left alone either way (idempotent). The same

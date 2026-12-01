@@ -83,7 +83,7 @@ import { PROGRAM } from "../version.js";
 import { openDeclaration, type OpenedDeclaration } from "./declaration.js";
 import { ShuRefusal } from "./exit.js";
 import { renderArgv, resolveLane } from "./render.js";
-import { runVerb, type ShuReport } from "./run.js";
+import { describePrecondition, runVerb, type ShuReport } from "./run.js";
 
 /** The one versioned contract string this verb publishes. */
 export const WARMUP_CONTRACT = "nen.shu.warmup/v0.1";
@@ -501,7 +501,7 @@ function heldByWorktree(path: string, trunk: string): string {
  * `nen wc publish` followed on 2026-09-28, onto the base effort's branch and
  * its pull request. So the branch is cut tracking NOTHING, whatever the
  * host's `branch.autoSetupMerge` says: the flag decides it, not whoever
- * configured this machine. Its first `nen wc publish --set-upstream` pushes
+ * configured this machine. Its first `nen wc publish` pushes
  * it to `origin/<branch>` and tracks that -- its own name, and the only
  * upstream it should ever have.
  */
@@ -511,7 +511,7 @@ function switchArgv(branch: string, trunk: string): string[] {
 
 /** What the cut leaves the new branch tracking, said by both forms: nothing. */
 function UPSTREAM_NOTE(branch: string, trunk: string): string {
-  return `upstream: none -- --no-track leaves '${branch}' tracking nothing, never ${WARMUP_REMOTE}/${trunk}, whatever branch.autoSetupMerge says. Its first 'nen wc publish --set-upstream' pushes it to ${WARMUP_REMOTE}/${branch} and tracks that`;
+  return `upstream: none -- --no-track leaves '${branch}' tracking nothing, never ${WARMUP_REMOTE}/${trunk}, whatever branch.autoSetupMerge says. Its first 'nen wc publish' pushes it to ${WARMUP_REMOTE}/${branch} and tracks that`;
 }
 
 /** The decision, when this working tree is the one standing on the trunk. */
@@ -692,6 +692,10 @@ async function delegate(
   }
 
   const report = JSON.parse(captured.join("\n")) as ShuReport;
+  const prerequisiteNote = report.preconditions
+    .filter((entry) => entry.satisfied !== true)
+    .map((entry) => describePrecondition(entry, entry.kind.length))
+    .join("\n");
   const last = report.steps.length - 1;
   const rows = report.steps.map(
     (step, index): WarmupStep => ({
@@ -701,7 +705,7 @@ async function delegate(
       durationMs: step.durationMs,
       note:
         index === 0
-          ? `the lane's declared '${verb}', run through the executor in this process -- ${PROGRAM} never spawns itself${
+          ? `the lane's declared '${verb}', run through the executor in this process -- ${PROGRAM} never spawns itself${prerequisiteNote ? `\n${prerequisiteNote}` : ""}${
               index === last && answered !== null ? `\n${answered}` : ""
             }`
           : index === last && answered !== null
@@ -709,7 +713,7 @@ async function delegate(
             : null,
     }),
   );
-  return { rows, code, refusal };
+  return { rows, code, refusal: refusal === null ? null : [refusal, prerequisiteNote].filter(Boolean).join("\n") };
 }
 
 // ── refusals ────────────────────────────────────────────────────────────────
