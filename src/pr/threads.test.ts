@@ -297,6 +297,22 @@ describe("nen pr threads resolve", () => {
     expect(JSON.parse(captured.out.join("\n"))).toMatchObject({ resolved: true, replied: false });
   });
 
+  it("--dry-run on an unresolved thread prints the resolve mutation and sends NOTHING (zheref/nen#220 AC-3)", async () => {
+    const captured = await capture(args(["--dry-run"]), [listCall(pageBody([node("T2", false)], false))]);
+    expect(captured.code).toBe(0);
+    const out = captured.out.join("\n");
+    expect(out).toContain("would run: gh api --method POST graphql");
+    expect(out).toContain("resolveReviewThread");
+    expect(out).toContain("nothing written (dry run)");
+    // One call only -- the listing. The mutation would have thrown, unscripted.
+    expect(captured.seams.calls).toHaveLength(1);
+
+    const json = await capture(args(["--dry-run", "--json"]), [listCall(pageBody([node("T2", false)], false))]);
+    expect(json.code).toBe(0);
+    expect(JSON.parse(json.out.join("\n"))).toMatchObject({ dryRun: true, resolved: false, argv: [...resolveArgv("T2")] });
+    expect(json.seams.calls).toHaveLength(1);
+  });
+
   it("exits 3 on an ALREADY-RESOLVED thread, named, with nothing sent", async () => {
     const captured = await capture(args(), [listCall(pageBody([node("T2", true)], false))]);
     expect(captured.code).toBe(3);

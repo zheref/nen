@@ -7,9 +7,10 @@
 // `nen/` directory, and the `--write` cases build their tree in a temp
 // directory, so a run of this suite can never write into the checkout.
 
-import { makeTempDir } from "../testing/tempdir.js";
 import { describe, expect, it } from "vitest";
+import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { makeTempDir } from "../testing/tempdir.js";
 import { toolsNamedIn } from "./fixtures/toolchain.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +73,7 @@ import {
   XCODE_WORKSPACE,
 } from "./fixtures/paths.js";
 import { shuCommand } from "./command.js";
+import { scrubbedGitEnv } from "../wc/worktree.js";
 import { ASSERTABLE_KINDS, TARGETED_VERBS } from "./render.js";
 
 /**
@@ -86,6 +88,122 @@ import { ASSERTABLE_KINDS, TARGETED_VERBS } from "./render.js";
 function detect(repo: string, platform: NodeJS.Platform = "linux"): ReturnType<typeof detectOn> {
   return detectOn(repo, platform);
 }
+
+const HAVE_GIT = spawnSync("git", ["--version"], { encoding: "utf8" }).status === 0;
+/** An inherited GIT_DIR or GIT_CONFIG_* must not point the fixture commands at another repository (Nobunaga N6). */
+const GIT_ENV = { ...process.env, ...scrubbedGitEnv(process.env) };
+
+describe("linked checkout boundaries (NN533)", () => {
+  it.skipIf(!HAVE_GIT)("finds one lane beside three real linked worktrees and scans a requested worktree normally", () => {
+    const root = makeTempDir("nen-detect-worktrees-");
+    const git = (...argv: string[]): void => {
+      execFileSync("git", ["-C", root, ...argv], { stdio: "pipe", env: GIT_ENV });
+    };
+    try {
+      cpSync(NEXTJS_SINGLE, root, { recursive: true });
+      git("init");
+      git("add", ".");
+      git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "-c", `core.hooksPath=${join(root, "unused-hooks")}`, "commit", "-m", "fixture");
+      for (const name of ["one", "two", "three"]) {
+        git("worktree", "add", "--detach", join(root, ".claude", "worktrees", name), "HEAD");
+      }
+      const report = detect(root);
+      expect(report.lanes).toHaveLength(1);
+      expect(report.lanes[0]?.cwd).toBe(".");
+      expect((report.proposal?.["project"] as { defaultLane: string | null }).defaultLane).toBe(report.lanes[0]?.lane);
+      const linked = detect(join(root, ".claude", "worktrees", "one"));
+      expect(linked.lanes).toHaveLength(1);
+      expect(linked.lanes[0]?.cwd).toBe(".");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!HAVE_GIT)("keeps dot-prefixed workspace members when the requested root is linked", () => {
+    const root = makeTempDir("nen-detect-worktree-workspace-");
+    const git = (...argv: string[]): void => {
+      execFileSync("git", ["-C", root, ...argv], { stdio: "pipe", env: GIT_ENV });
+    };
+    try {
+      cpSync(NEXTJS_SINGLE, root, { recursive: true });
+      git("init");
+      git("add", ".");
+      git(
+        "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "-c", "commit.gpgsign=false", "-c", `core.hooksPath=${join(root, "unused-hooks")}`,
+        "commit", "-m", "fixture",
+      );
+      const linked = join(root, "linked");
+      git("worktree", "add", "--detach", linked, "HEAD");
+      mkdirSync(join(linked, "packages", "app"), { recursive: true });
+      writeFileSync(join(linked, "packages", "app", "package.json"), JSON.stringify({ name: "@fixture/app" }));
+      const excluded = join(linked, "packages", "excluded");
+      git("worktree", "add", "--detach", excluded, "HEAD");
+      writeFileSync(join(excluded, "package.json"), JSON.stringify({ name: "@fixture/excluded" }));
+      const manifestPath = join(linked, "package.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+      for (const pattern of ["./packages/app", "./packages/*"]) {
+        writeFileSync(manifestPath, JSON.stringify({ ...manifest, workspaces: [pattern, "./packages/excluded"] }));
+        const report = detect(linked);
+        expect(report.lanes.map((lane) => lane.cwd), pattern).toEqual(["."]);
+        const notes = report.lanes[0]?.notes.join("\n") ?? "";
+        expect(notes, pattern).toContain("members nen can see here are @fixture/app.");
+        expect(notes, pattern).not.toContain("@fixture/excluded");
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps sibling members when a lane is inside the requested linked checkout", () => {
+    const root = makeTempDir("nen-detect-sibling-members-");
+    try {
+      const linked = join(root, "linked");
+      const app = join(linked, "app");
+      cpSync(NEXTJS_SINGLE, app, { recursive: true });
+      mkdirSync(join(root, ".git", "worktrees", "linked"), { recursive: true });
+      writeFileSync(join(linked, ".git"), "gitdir: ../.git/worktrees/linked\n");
+      writeFileSync(join(root, ".git", "worktrees", "linked", "commondir"), "../..\n");
+      mkdirSync(join(linked, "shared"));
+      writeFileSync(join(linked, "shared", "package.json"), JSON.stringify({ name: "@fixture/shared" }));
+      const manifestPath = join(app, "package.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+      writeFileSync(manifestPath, JSON.stringify({ ...manifest, workspaces: ["../shared"] }));
+      const report = detect(linked);
+      expect(report.lanes.map((lane) => lane.cwd)).toEqual(["app"]);
+      expect(report.lanes[0]?.notes.join("\n")).toContain("members nen can see here are @fixture/shared.");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("excludes arbitrary linked checkout names but preserves ordinary lanes under worktrees", () => {
+    const root = makeTempDir("nen-detect-boundary-");
+    try {
+      cpSync(NEXTJS_SINGLE, root, { recursive: true });
+      const linked = join(root, "efforts", "arbitrary-name");
+      cpSync(NEXTJS_SINGLE, linked, { recursive: true });
+      writeFileSync(join(linked, ".git"), "gitdir: ../../.git/worktrees/arbitrary-name\n");
+      mkdirSync(join(root, ".git", "worktrees", "arbitrary-name"), { recursive: true });
+      writeFileSync(join(root, ".git", "worktrees", "arbitrary-name", "commondir"), "../..\n");
+      cpSync(NEXTJS_SINGLE, join(root, "worktrees", "real-app"), { recursive: true });
+      expect(detect(root).lanes.map((lane) => lane.cwd)).toEqual([".", "worktrees/real-app"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves a lane with a gitdir file that has no linked-worktree commondir", () => {
+    const root = makeTempDir("nen-detect-submodule-");
+    try {
+      cpSync(NEXTJS_SINGLE, join(root, "module"), { recursive: true });
+      writeFileSync(join(root, "module", ".git"), "gitdir: ../.git/modules/module\n");
+      expect(detect(root).lanes.map((lane) => lane.cwd)).toEqual(["module"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 interface Captured {
   readonly code: number;
