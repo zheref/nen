@@ -30,6 +30,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BOOTSTRAP_USAGE } from "../index.js";
+import { makeTempDir } from "../testing/tempdir.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import {
   bootstrapArgv,
   BootstrapExit,
@@ -67,13 +69,43 @@ function posixPath(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
+// A transport that is UNREACHABLE, offline and instant. Two wrapper cases below
+// need "a ref that cannot resolve to a release" and used to get it by asking real
+// GitHub about `zheref/nen` at `v0.0.0-does-not-exist`: a live `gh` call plus a
+// `curl --retry 3 --retry-delay 2` fallback, i.e. seconds of real network under
+// the runner's 5s default (flaked on macOS at the "EMPTY path" case and on
+// Windows at the "relays the script's exit code" case). The behaviour under test
+// is what the wrapper does with the script's REFUSAL, not whether GitHub answers,
+// so both fetchers are stubbed onto PATH ahead of the real ones and fail at once.
+// Same technique as the `gh` stub in the end-to-end suite; shell written to a temp
+// directory at test time, so AK-11's allowlist (shell FILES in the repo) is
+// untouched. `curl` is stubbed too, so a `gh` miss can never fall through to a
+// real network call.
+function unreachableTransportEnv(): Record<string, string> {
+  const binDir = makeTempDir("nen-bs-offline-");
+  for (const tool of ["gh", "curl"]) {
+    const stub = join(binDir, tool);
+    writeFileSync(stub, "#!/usr/bin/env bash\nexit 22\n");
+    chmodSync(stub, 0o755);
+  }
+  const sep = process.platform === "win32" ? ";" : ":";
+  return { PATH: `${binDir}${sep}${process.env["PATH"] ?? ""}` };
+}
+
+// Every describe in this file that spawns `bash` takes REAL_PROCESS_SUITE_OPTIONS
+// (src/testing/suite-budget.ts): on the shared Windows pool Git Bash start-up alone
+// can eat most of the 5s runner default -- the transport-stubbed e2e cases timed
+// out there (2026-11-30), then so did a pure `sh()` case, "cache_path ... collapses
+// traversal in BOTH keys", on main 82828be9. The two network-bound cases are fixed
+// at the root instead, by stubbing the transport (unreachableTransportEnv above).
+
 // A real SHA-256 of a real file, computed by the script itself -- so the fixture
 // can never disagree with the thing under test.
 function sha256Of(path: string): string {
   return sh(`sha256_of '${posixPath(path)}'`).stdout;
 }
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- artifact_for_host", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- artifact_for_host", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("maps the three published hosts to the three published filenames", () => {
     expect(sh('artifact_for_host "Linux" "x86_64"').stdout).toBe("nen-linux-x64");
     expect(sh('artifact_for_host "Darwin" "arm64"').stdout).toBe("nen-darwin-arm64");
@@ -110,7 +142,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- artifact_for_host", () => {
   });
 });
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- expected_sha fails closed", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- expected_sha fails closed", REAL_PROCESS_SUITE_OPTIONS, () => {
   function manifest(body: string): string {
     const dir = mkdtempSync(join(tmpdir(), "nen-bs-"));
     const path = join(dir, "SHA256SUMS");
@@ -166,7 +198,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- expected_sha fails closed", () => {
   });
 });
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- verification", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- verification", REAL_PROCESS_SUITE_OPTIONS, () => {
   function tempFile(content: string): string {
     const dir = mkdtempSync(join(tmpdir(), "nen-bs-"));
     const path = join(dir, "artifact");
@@ -227,7 +259,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- verification", () => {
   });
 });
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- cache_path keys and sanitizes", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- cache_path keys and sanitizes", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("keeps an ordinary source and tag intact", () => {
     expect(sh(`cache_path '/c' 'zheref/nen' 'v0.1.0' 'nen-linux-x64'`).stdout).toBe(
       "/c/zheref_nen/v0.1.0/nen-linux-x64",
@@ -274,7 +306,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- cache_path keys and sanitizes", () =
   });
 });
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- main's argument handling", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- main's argument handling", REAL_PROCESS_SUITE_OPTIONS, () => {
   function run(args: string): { status: number; stderr: string } {
     const result = spawnSync("bash", [SCRIPT, ...args.split(" ").filter(Boolean)], {
       encoding: "utf8",
@@ -323,7 +355,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- main's argument handling", () => {
   });
 });
 
-describe("nen bootstrap -- the TypeScript wrapper", () => {
+describe("nen bootstrap -- the TypeScript wrapper", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("restates the script's exit codes accurately", () => {
     // The codes are a published contract callers branch on, so the restatement
     // in bootstrap.ts is checked against the script's own text rather than
@@ -402,7 +434,7 @@ describe("nen bootstrap -- the TypeScript wrapper", () => {
   });
 
   it.skipIf(!BASH)("relays the script's exit code and stderr, and prints no path on failure", () => {
-    // A ref that cannot resolve to a release: the manifest fetch fails, which is
+    // A transport that cannot reach any release (see unreachableTransportEnv): the manifest fetch fails, which is
     // EXIT_MANIFEST and not a retryable download failure. stdout must stay
     // EMPTY -- the one thing this must never do is hand back a path to a binary
     // that was not verified.
@@ -412,10 +444,13 @@ describe("nen bootstrap -- the TypeScript wrapper", () => {
       source: "zheref/nen",
       cacheDir: cache,
       cwd: REPO_ROOT,
+      env: unreachableTransportEnv(),
     });
     expect(result.path).toBe("");
-    expect([BootstrapExit.MANIFEST, BootstrapExit.DOWNLOAD]).toContain(result.code);
-    expect(isRetryable(result.code) || result.code === BootstrapExit.MANIFEST).toBe(true);
+    // With the transport unreachable the manifest fetch fails, and that is
+    // EXIT_MANIFEST by contract -- exactly, not "one of two".
+    expect(result.code).toBe(BootstrapExit.MANIFEST);
+    expect(result.stderr).toMatch(/could not retrieve SHA256SUMS/);
   });
 });
 
@@ -432,13 +467,8 @@ describe("nen bootstrap -- the TypeScript wrapper", () => {
 // shell FILES IN THIS REPOSITORY -- of which there is exactly one, bootstrap/
 // nen.sh. This stub is a string written into a temporary directory at test time
 // by the TypeScript harness, and it exists for exactly as long as the case does.
-// Windows CI: these transport-stubbed cases run the real bootstrap script
-// through bash and timed out at the 5s default on the shared Windows pool
-// (2026-11-30). A finite Windows budget; other platforms inherit the runner
-// timeout, as before.
-const SHELL_E2E_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 
-describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", SHELL_E2E_SUITE_OPTIONS, () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", REAL_PROCESS_SUITE_OPTIONS, () => {
   interface Release {
     readonly dir: string;
     readonly binDir: string;
@@ -574,7 +604,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- end to end, transport stubbed", SHEL
   });
 });
 
-describe("nen bootstrap -- corrections from review", () => {
+describe("nen bootstrap -- corrections from review", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("honors $NEN_BOOTSTRAP_SH from the ambient environment, not just from options", () => {
     // The error message offers `$NEN_BOOTSTRAP_SH` as one of two ways out, but
     // resolveScript only ever read `options.env` -- which src/index.ts does not
@@ -617,6 +647,7 @@ describe("nen bootstrap -- corrections from review", () => {
       source: "zheref/nen",
       cacheDir: cache,
       cwd: REPO_ROOT,
+      env: unreachableTransportEnv(),
     });
     expect(result.code).not.toBe(BootstrapExit.OK);
     expect(result.path).toBe("");
@@ -665,7 +696,7 @@ describe("nen bootstrap -- corrections from review", () => {
 // The stubs are shell written into a temp directory at test time by the
 // TypeScript harness, not shell files in this repository, so AK-11's allowlist
 // is untouched -- the same reasoning as the `gh` stub further down.
-describe.skipIf(!BASH)("bootstrap/nen.sh -- sha256_of parses each tool's output", () => {
+describe.skipIf(!BASH)("bootstrap/nen.sh -- sha256_of parses each tool's output", REAL_PROCESS_SUITE_OPTIONS, () => {
   // Fixed and known, so the assertion is an equality rather than a shape check.
   const DIGEST = "0123456789abcdef".repeat(4);
 
@@ -825,7 +856,7 @@ describe.skipIf(!BASH)("bootstrap/nen.sh -- sha256_of parses each tool's output"
 // it had to discover 7's meaning empirically, and could not tell "the bootstrap
 // failed" from "the bootstrap never ran". The help now carries the whole table;
 // this is what keeps it carrying it.
-describe("nen bootstrap --help -- the exit contract is published, not discovered", () => {
+describe("nen bootstrap --help -- the exit contract is published, not discovered", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("names every code BootstrapExit declares", () => {
     // A LIST checked against the source of truth, not a sentence: the codes are
     // a published contract (../supply/bootstrap.ts's own words), and a help
