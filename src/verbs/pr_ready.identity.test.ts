@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, it, vi } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { makeTempDir } from "../testing/tempdir.js";
 
 // A filesystem whose 64-bit file ids do not fit a JS number (NTFS on a
 // long-lived Windows runner): every NUMERIC stat answers the same dev+ino,
@@ -20,15 +20,9 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 import { classifyGatesPath } from "./pr_ready.js";
 
-const dirs: string[] = [];
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
 function fixture(): { root: string; elsewhere: string } {
-  const root = mkdtempSync(join(tmpdir(), "nen-629-identity-root-"));
-  const elsewhere = mkdtempSync(join(tmpdir(), "nen-629-identity-out-"));
-  dirs.push(root, elsewhere);
+  const root = makeTempDir("nen-629-identity-root-");
+  const elsewhere = makeTempDir("nen-629-identity-out-");
   mkdirSync(join(root, "nen"));
   writeFileSync(join(root, "nen", "gates.json"), "{}");
   mkdirSync(join(root, "contracts"));
