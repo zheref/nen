@@ -24,7 +24,10 @@
 //      nothing leaves a clean working tree.
 //   3. An orphaned mirror file (its canon source removed upstream) is deleted
 //      by `generate` and reported by `check`, so the mirror is a self-healing
-//      image of canon rather than a superset of it.
+//      image of canon rather than a superset of it. A marked orphan that
+//      still holds an unresolved merge conflict is the exception: `generate`
+//      refuses and leaves the file, and `check` names the conflict rather
+//      than reporting the file as extra.
 //   4. The generated header is read from the FIRST line only, so a
 //      header-shaped line further down (a quoted example, a nested fence)
 //      is never mistaken for the real one -- the stale/hand-edited
@@ -55,7 +58,9 @@
 //     consumer). It is FOREIGN: never deleted, never drift, listed so the
 //     report says what it saw.
 //   * A file with a marker and no canon source is an ORPHAN: canon removed or
-//     renamed it upstream. `generate` deletes it; `check` reports it as extra.
+//     renamed it upstream. `generate` deletes it and `check` reports it as
+//     extra, unless the file holds an unresolved merge conflict: then
+//     `generate` refuses and leaves it, and `check` names the conflict.
 //   * A `document` surface's file (an `AGENTS.md`) is shared by design: the
 //     consumer writes its project-specifics prose there and nen owns only
 //     the block between its BEGIN and END markers. Everything outside is
