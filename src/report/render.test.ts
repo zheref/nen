@@ -513,6 +513,24 @@ describe("nen report render --graph", () => {
     expect(captured.code).toBe(2);
     expect(existsSync(join(root, "out.html"))).toBe(false);
   });
+
+  it("--variant with --graph under --dry-run lists sections.desk, graphJson and graphMermaid, writing nothing (zheref/nen#220 AC-5)", async () => {
+    const template = VARIANT_TEMPLATE.replace("</html>\n", GRAPH_TEMPLATE.replace("<html>\n", ""));
+    const root = variantRepo(DATA, template);
+    const captured = await capture(
+      ["report", "render", "--template", "page.html", "--data", "data.json", "--out", "Reports/current.html", "--variant", "turn", "--graph", GRAPH_FILE, "--dry-run"],
+      root,
+    );
+    expect(captured.code, captured.err.join("\n")).toBe(0);
+    const out = captured.out.join("\n");
+    expect(out).toMatch(/^variant: turn$/m);
+    expect(out).toMatch(/^injected: graphEdges, graphJson, graphMermaid, graphNodes, sectionList, sections$/m);
+    for (const token of ["sections.desk", "graphJson", "graphMermaid"]) {
+      expect(out).toMatch(new RegExp(`^ {2}${token.replace(".", "\\.")}$`, "m"));
+    }
+    expect(out).toMatch(/\(dry run\) nothing written/);
+    expect(existsSync(join(root, "Reports", "current.html"))).toBe(false);
+  });
 });
 
 // ── the variant's own template, and a variant that is not a name ───────────

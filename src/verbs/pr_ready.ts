@@ -1188,10 +1188,15 @@ export type GatesPathClass =
   /** A file outside the checkout: the caller's word. */
   | "outside";
 
-/** `dev`+`ino` of a path, or `null` when it cannot be stat'ed. */
+/**
+ * `dev`+`ino` of a path, or `null` when it cannot be stat'ed. Read as
+ * BigInt: NTFS file ids are 64-bit, and a JS number keeps only 53 bits, so on
+ * Windows two different files could share a numeric `ino` and a head file
+ * would be taken for the checkout's own `nen/gates.json`.
+ */
 function fileIdentity(path: string): string | null {
   try {
-    const stats = statSync(path);
+    const stats = statSync(path, { bigint: true });
     return `${String(stats.dev)}:${String(stats.ino)}`;
   } catch {
     return null;

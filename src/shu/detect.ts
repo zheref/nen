@@ -48,9 +48,10 @@
 // verbs through one is that repository's call to write down; nen proposing it
 // would be nen choosing an indirection layer for somebody.
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { VerbUsageError } from "../cli/command.js";
+import { isLinkedCheckout } from "../repo/linked.js";
 import {
   loadProfilesPack,
   PLACEHOLDERS,
@@ -66,7 +67,7 @@ import {
   type ProfileVerb,
   type StackProfile,
 } from "../profiles/pack.js";
-import { containedPath } from "../repo/contain.js";
+import { containedPath, realContainment } from "../repo/contain.js";
 import { loadContract, type DeployTarget } from "../schema/contract.js";
 import { visibleKey } from "../schema/gates.js";
 import { CONTRACT_FILE, resolveSchemaFile } from "../schema/source.js";
@@ -109,6 +110,11 @@ const SKIP = new Set([
   "Pods",
   "DerivedData",
 ]);
+
+/** Applied only to children: a requested worktree root is scanned normally. */
+function scanChild(directory: string, entry: Entry): boolean {
+  return entry.directory && !SKIP.has(entry.name) && !isLinkedCheckout(join(directory, entry.name));
+}
 
 /**
  * How deep the scan goes.
@@ -846,7 +852,7 @@ function fileCarrying(
   for (const entry of listDirectory(directory)) {
     const path = join(directory, entry.name);
     if (entry.directory) {
-      if (depth === 0 || SKIP.has(entry.name)) continue;
+      if (depth === 0 || !scanChild(directory, entry)) continue;
       if (isOwnBuildRoot(path, context)) {
         nestedBuilds.add(path);
         continue;
@@ -1194,7 +1200,7 @@ function scan(
     if (matches.length > 0) out.push({ directory, matches });
     if (depth === 0) return;
     for (const entry of listDirectory(directory)) {
-      if (!entry.directory || SKIP.has(entry.name)) continue;
+      if (!scanChild(directory, entry)) continue;
       // A bundle IS a directory on disk; descending into one finds the same
       // marker again one level down and proposes a phantom lane.
       if (XCWORKSPACE.test(entry.name) || XCODEPROJ.test(entry.name)) continue;
@@ -1546,7 +1552,7 @@ function expandWorkspacePattern(
   if (segments[segments.length - 1] !== "*") return [pattern];
   const parent = segments.slice(0, -1).join("/");
   return listDirectory(join(laneDirectory, ...segments.slice(0, -1)))
-    .filter((entry): boolean => entry.directory && !SKIP.has(entry.name))
+    .filter((entry): boolean => scanChild(join(laneDirectory, ...segments.slice(0, -1)), entry))
     .map((entry): string => `${parent}/${entry.name}`);
 }
 
@@ -1566,8 +1572,15 @@ function isReadablePattern(pattern: string): boolean {
 }
 
 /** Whether a resolved member path is a directory that is actually there. */
-function memberExists(laneDirectory: string, memberPath: string): boolean {
+function memberExists(repoRoot: string, laneDirectory: string, memberPath: string): boolean {
   const segments = memberPath.split("/");
+  const root = resolve(laneDirectory);
+  // Literal workspace members must obey the same checkout boundary as walks.
+  for (let i = 1; i <= segments.length; i++) {
+    const prefix = join(root, ...segments.slice(0, i));
+    // './' names the lane; '..' can name the requested checkout itself.
+    if (prefix !== root && prefix !== resolve(repoRoot) && isLinkedCheckout(prefix)) return false;
+  }
   const name = segments[segments.length - 1];
   if (name === undefined || name === "") return false;
   return listDirectory(join(laneDirectory, ...segments.slice(0, -1))).some(
@@ -1593,6 +1606,7 @@ function memberName(laneDirectory: string, memberPath: string): string {
  * make it one.
  */
 function readWorkspace(
+  repoRoot: string,
   laneDirectory: string,
   document: Record<string, unknown> | null,
 ): WorkspaceShape | null {
@@ -1626,7 +1640,7 @@ function readWorkspace(
       if (pattern.startsWith("!")) continue;
       for (const memberPath of expand(pattern)) {
         if (excluded.has(memberPath) || seen.has(memberPath)) continue;
-        if (!memberExists(laneDirectory, memberPath)) continue;
+        if (!memberExists(repoRoot, laneDirectory, memberPath)) continue;
         seen.add(memberPath);
         members.push(memberName(laneDirectory, memberPath));
       }
@@ -1678,7 +1692,7 @@ function readWorkspace(
   }
 }
 
-function readManifest(laneDirectory: string): Manifest {
+function readManifest(repoRoot: string, laneDirectory: string): Manifest {
   const document = readJson(join(laneDirectory, "package.json"));
   const declared = document?.["packageManager"];
   const pin = typeof declared === "string" && declared !== "" ? declared : null;
@@ -1712,7 +1726,7 @@ function readManifest(laneDirectory: string): Manifest {
     packageManager,
     packageManagerIssue,
     packageName: typeof name === "string" && name !== "" ? name : null,
-    workspace: readWorkspace(laneDirectory, document),
+    workspace: readWorkspace(repoRoot, laneDirectory, document),
     declares: (dependency): boolean => carriesDependency(document, dependency),
     scripts,
     scriptWords,
@@ -3576,7 +3590,7 @@ function walkLaneFiles(repoRoot: string, laneDirectory: string): readonly TreeFi
     for (const entry of listDirectory(directory)) {
       const absolute = join(directory, entry.name);
       if (entry.directory) {
-        if (depth === 0 || SKIP.has(entry.name)) continue;
+        if (depth === 0 || !scanChild(directory, entry)) continue;
         walk(absolute, depth - 1);
         continue;
       }
@@ -5757,7 +5771,7 @@ function proposeVerbs(
   platform: string,
   hostStack: HostToolStack | undefined,
 ): ProposedVerbs {
-  const manifest = readManifest(laneDirectory);
+  const manifest = readManifest(repoRoot, laneDirectory);
   const reading = readStack(profile, repoRoot, laneDirectory, hostStack);
   const verbs: Record<string, unknown> = {};
   const notes: string[] = [];
@@ -6458,7 +6472,20 @@ export function detect(
 ): DetectReport {
   const hostStacks = hostToolStacks(pack);
   const resolved = resolveSchemaFile(repoRoot, CONTRACT_FILE);
-  const { found, nestedBuilds, nearMisses } = scan(repoRoot, hostStacks, packMarkersOf(pack));
+  const scanned = scan(repoRoot, hostStacks, packMarkersOf(pack));
+  const { nestedBuilds, nearMisses } = scanned;
+  const found = [...scanned.found];
+  const rootEntries = readdirSync(repoRoot, { withFileTypes: true });
+  const buildMarkerPresent = Object.values(pack.profiles).filter(profile => profile.raw["documentationDetection"] !== true).some(profile =>
+    profile.markers.some(marker => rootEntries.some(entry => matchesPattern(marker.pattern, entry.name))));
+  if (found.length === 0 && !buildMarkerPresent && nearMisses.length === 0) {
+    const visibleFiles = readdirSync(repoRoot, { withFileTypes: true }).filter(entry => entry.isFile() && !entry.name.startsWith("."));
+    for (const profile of Object.values(pack.profiles).filter(profile => profile.raw["documentationDetection"] === true)) {
+      const index = join(repoRoot, "handbooks", "INDEX.md");
+      const indexed = ((): boolean => { try { return lstatSync(index).isFile() && realContainment(repoRoot, index).link === null; } catch { return false; } })();
+      if (indexed || visibleFiles.length > 0 && visibleFiles.every(entry => entry.name.endsWith(".md"))) found.push({ directory: repoRoot, matches: [{ stack: profile.id, marker: indexed ? "handbooks/INDEX.md" : "*.md", identifying: true }] });
+    }
+  }
   const lanes: DetectedLane[] = [];
   const profiles = new Map<string, StackProfile>();
   const taken = new Set<string>();
