@@ -8,10 +8,9 @@ import { defaultSeams } from "../seam/exec.js";
 import { performSquash } from "./squash.js";
 import { renderCommand } from "./mechanical.js";
 import { wcCommand } from "./command.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 
 const git = (root: string, ...argv: string[]): string => execFileSync("git", ["-C", root, ...argv], { encoding: "utf8" });
-// The bounded win32 margin the other real-git wc suites carry (zheref/nen#712).
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
 const quiet = { out: (): void => {}, err: (): void => {} };
 
 /** Fresh temp directories, every one removed after `body` whatever it does. */
@@ -25,7 +24,7 @@ function initRepo(root: string): void {
   git(root, "init", "-b", "main"); git(root, "config", "user.name", "Tester"); git(root, "config", "user.email", "test@example.test");
 }
 
-describe("wc squash: single-commit reword and safe recovery (NN#469, NN#609)", REAL_GIT_SUITE_OPTIONS, () => {
+describe("wc squash: single-commit reword and safe recovery (NN#469, NN#609)", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("rewrites a single unpublished commit and refuses it once published", () => withDirs(["nen-wc-reword-", "nen-wc-message-"], async (root, messages) => {
     initRepo(root);
     mkdirSync(join(root, "nen"));

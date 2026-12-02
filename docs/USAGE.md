@@ -258,7 +258,7 @@ including every refusal reason. The raw NUL-delimited stream
 **What the list below is.** The ruling above is quoted as it was written at
 [#79](https://github.com/zheref/nen/issues/79) and is not reworded here. The list
 below is not the set that ruling would qualify: it is every **versioned id the
-binary carries**, writing or reading — **120 shapes** and **124 ids** (`nen.runner.plan`
+binary carries**, writing or reading — **121 shapes** and **125 ids** (`nen.runner.plan`
 and `nen.wc.worktree.copies` each have two versions, `nen.stop.mark` three, and
 `nen.shu.<verb>/v0.1` is one id standing for the per-verb string
 `nen.shu.${verb}/v0.1` that every executing `shu` verb stamps on its own report).
@@ -319,7 +319,7 @@ file formats).
 - **`schema`** — `nen.schema.set/v0.1`
 - **`scorecard`** — `nen.scorecard.snapshot/v0.1` · `nen.scorecard.trend/v0.1`
 - **`session`** — `nen.session.ledger/v0.1`
-- **`shu`** — `nen.shu.<verb>/v0.1` · `nen.shu.coverage-capture/v0.1` · `nen.shu.coverage/v0.1` · `nen.shu.detect/v0.1` · `nen.shu.evidence/v0.1` · `nen.shu.proof/v0.1` · `nen.shu.test-report/v0.1` · `nen.shu.tools/v0.1` · `nen.shu.warmup/v0.1`
+- **`shu`** — `nen.shu.<verb>/v0.1` · `nen.shu.changed/v0.1` · `nen.shu.coverage-capture/v0.1` · `nen.shu.coverage/v0.1` · `nen.shu.detect/v0.1` · `nen.shu.evidence/v0.1` · `nen.shu.proof/v0.1` · `nen.shu.test-report/v0.1` · `nen.shu.tools/v0.1` · `nen.shu.warmup/v0.1`
 - **`spec`** — `nen.spec.check/v0.1` · `nen.spec.cite-check/v0.1` · `nen.spec.converge/v0.1` · `nen.spec.coverage/v0.1` · `nen.spec.diff/v0.1` · `nen.spec.due/v0.1` · `nen.spec.index/v0.1` · `nen.spec.inventory/v0.1` · `nen.spec.number/v0.1` · `nen.spec.parity/v0.1` · `nen.spec.tasks/v0.1` · `nen.spec.trace/v0.1`
 - **`stop`** — `nen.stop.answer/v0.1` · `nen.stop.list/v0.1` · `nen.stop.mark/v0.1` · `nen.stop.mark/v0.2` · `nen.stop.mark/v0.3` · `nen.stop.prompt/v0.1` · `nen.stop.proposed-issue/v0.1` · `nen.stop.sixth-stop/v0.1`
 - **`surface`** — `nen.surface.marker/v0.1` · `nen.surface.capabilities/v0.1` · `nen.surface.install/v0.1` · `nen.surface.mirror.check-installed/v0.1` · `nen.surface.mirror.check-plugin/v0.1` · `nen.surface.mirror.check/v0.1` · `nen.surface.mirror.generate/v0.1` · `nen.surface.status/v0.1`
@@ -12136,6 +12136,28 @@ It still never generates scenario-specific project *code* — a framework's own 
 
 ### `nen scaffold init`
 
+Documentation repositories may confirm `--stack prose` (or `--accept-detected`
+after a documentation proposal). The pack writes one lane with unsupported
+seats and a workflow that runs on `pull_request` and on pushes to `main`: it
+fetches the pinned nen, runs `nen shu tools`, then only the declared lint row.
+It never infers `kind: process` or a lint tool. Supply an explicit argument array,
+for example `--lint-argv '["node","scripts/lint.mjs"]'`, to replace the lint seat.
+A top-level Markdown-only tree or `handbooks/INDEX.md` can propose this pack only
+without a recognised build marker; proposal remains separate from confirmation.
+
+`--hook-only --marker-env <VAR> [--agent-trailer <key>]` installs only commit-msg
+from an existing `nen/workflow.json`, without requiring or creating a project
+lane. The workflow's admitted trailers and run trailer remain authoritative; a
+`--run-trailer` the policy overrides is named in a `note:` line, as full `init`
+does. Missing policy refuses at exit 2. `--hook-path` must name a file called
+`commit-msg`. A different hook is a `refused` row at exit **1**, the same code
+full `init` uses; with `--force` it is backed up byte for byte to `<hook>.bak`
+first, and an existing `<hook>.bak` is refused at exit 1 rather than
+overwritten. Redirected hook and backup paths refuse. `--dry-run` writes nothing.
+The automation marker must still be explicitly supplied: no marker is inferred
+and human commits are not silently subjected to an automation-only rule.
+
+
 Eleven steps, each reporting `created` / `appended` / `skipped` / `would-create` / `would-append` / `refused` with the reason. In order: resolve the stack **and the policy** (**before any write**, so a refusal leaves the tree untouched); create every `--directories` entry that does not exist; install the trailer-enforcing commit-msg hook; install the trunk-guarding pre-commit hook; write the canon-values template when `--canon-values-path` is given and nothing is there; **copy** any of the four taxonomy files still under `schemas/` into `nen/` and print the `git rm` line; write `nen/contract.json`'s `project` block into absence; write [`nen/workflow.json`](#nenworkflowjson)'s policy into absence; add the stack's CI workflow; append `.nen/` and the policy's `reports.dir` to `.gitignore`; and run [`nen shu tools`](#nen-shu-tools) in **check** mode, printing what this host is missing and the `--install` command rather than running it.
 
 **Both git hooks are made out of `nen/workflow.json`, which is why the policy is resolved first.** The commit-msg hook bakes in, *as data*, every attribution trailer the policy does not admit — so it needs no `nen` on `PATH` at the moment of commit — and the pre-commit hook bakes in `branch.base` and refuses a commit made on that branch. A policy file that is **already there wins and is never overwritten**: this run is generated *from* it, and overwriting it would install guards enforcing the rules that had just been deleted. A policy that is there and **malformed** refuses the whole run at exit **2**, before the first write, naming the pointer — nen will not scaffold around a file it could not read. The policy this run writes admits exactly the one trailer key `--agent-trailer` resolved to, and records `--run-trailer` (when given) under the **separate** `commits.runTrailer` key rather than the allow-list — a run identifier is never itself an attribution claim — so a repository that also uses one of the other [attribution trailers](#nenworkflowjson) adds it to `commits.allowedAttributionTrailers` and re-runs.
@@ -12155,7 +12177,12 @@ nen scaffold init --repo <path> --marker-env <VAR>
                   (--stack <id> | --accept-detected)
                   [--hook-path .git/hooks/commit-msg] [--force]
                   [--canon-values-path .claude/canon-values.yml] [--scenario <name>]
+                  [--lint-argv '["tool","argument"]']
                   [--nen-ref vX.Y.Z] [--install-tools] [--dry-run] [--json]
+
+nen scaffold init --repo <path> --hook-only --marker-env <VAR> [--agent-trailer <key>]
+                  [--run-trailer <key>] [--hook-path <dir>/commit-msg] [--force]
+                  [--dry-run] [--json]
 ```
 
 **Arguments**
@@ -12233,18 +12260,53 @@ tools:         (none declared)
 
 ### `nen scaffold new`
 
+The four native packs expose a `native-handoff` plan before any project files
+exist. Android uses Google's Android CLI; WinUI uses Microsoft's installed WinUI
+template pack on Windows. `--run-native` explicitly opts into only that generator,
+after its installed help advertises the required options. WinUI execution
+requires `--no-restore`, which today's official template does not offer, so it
+is refused at exit 5; the printed WinUI handoff omits that flag and says the
+template restores and pins packages itself. Nen installs no SDK, template pack
+or dependencies. Xcode New
+Project and the JetBrains Compose desktop wizard remain named manual handoffs.
+The plan names the actual project and destination, then the separate `init`
+invocation. No marker or native project document is fabricated, and no follow-up
+init, package install or other post-step executes automatically.
+
+`--dry-run --json` includes `path` (`template`, `native-handoff`, `refused`, or
+after a real `--run-native`, `native-failed`),
+`postSteps` in order and `notes`. Native generator refusal reports its missing
+tool/capability or unsupported host. A plan nen cannot carry out is still a
+document, never a bare usage error: `--run-native` on a manual Xcode or Compose
+seat, `--run-native` on a stack with no native seat, and a stack with no
+fresh-tree form (such as the documentation pack) each report `path: "refused"`
+at exit 2, the reason in `notes`, and two `postSteps` -- the manual step to take
+instead, then the `init` invocation. Nothing is written and no process starts.
+These spawn-free refusals (a manual seat, no seat, a host the seat does not
+declare) answer the same under `--dry-run`; a dry run only stops short of
+probing the tool. A generator that ran and failed is different: `path:
+"native-failed"` at exit 1, because it may have left a partial tree. Its exit
+code or signal is in `generatorExitCode`/`generatorSignal` and the last 20
+lines (at most 2,000 characters) of its stderr are in `notes`. The probe is
+killed after 60 seconds and the generator after 15 minutes.
+CI-gated native smoke fixtures explicitly
+skip with a named reason when tools are missing; set `NEN_NATIVE_SMOKE=1` on a
+prepared host to generate an ephemeral project, scaffold its declarations, and
+check schema plus `shu build --dry-run`. These tests never install prerequisites.
+
+
 A **fresh** tree: the stack template's files with `{{name}}` substituted, the CI workflow, `.gitignore` (ignoring `.nen/` and `Reports/`), the commit-msg hook when a trailer convention is stated, the trunk-guarding `pre-commit` hook **always**, [`nen/workflow.json`](#nenworkflowjson)'s policy, and `nen/contract.json` — **proposed by `shu detect` off the marker this verb just wrote**, so "scaffolded a project" and "declared a stack" stop being two chores with two chances to disagree.
 
 **The trunk guard is unconditional; the commit-msg hook is not**, and the difference is what each one needs. The commit-msg hook enforces a trailer convention that is turned on by `--marker-env` — the flag that decides whether a hook is wanted at all — so it is written only when `--marker-env` states one, `--agent-trailer` defaulting to this project family's own CI-plane provenance trailer ([Two provenance trailers](#two-provenance-trailers)) and `--run-trailer` staying optional; the `pre-commit` hook refuses a commit on `branch.base`, and every repository has a trunk. A fresh tree is also the one place that guard is free — nothing has been committed to it yet. Both are generated from the policy this verb writes, and `iteration.lane` in that policy is the lane the declaration ends up declaring, so the two files cannot name different lanes.
 
-**Every post-step is PRINTED and none is run.** No repository is initialised, no dependency is installed, no native project is generated, and no network call is made — including the toolchain check, which `init` runs and this verb only names. Writing into a fresh directory and writing to the host are two different consents.
+**Post-steps are printed for separate invocation.** Default planning never runs a native generator. Explicit `--run-native` executes only the declared, capability-checked generator; it does not run the follow-up `init`, install dependencies or initialize Git. Template scaffolding remains local. The toolchain check is named for later `init`, not run here.
 
 **Usage**
 
 ```text
 nen scaffold new --stack <id> --name <project> --dir <path>
                  [--marker-env <VAR> [--agent-trailer <key>] [--run-trailer <key>]]
-                 [--nen-ref vX.Y.Z] [--dry-run] [--json]
+                 [--nen-ref vX.Y.Z] [--run-native] [--dry-run] [--json]
 ```
 
 **It takes no `init` flag, and says so.** The two verbs share one flag spec, so the argv reader accepts `--hook-path`, `--force`, `--install-tools`, `--accept-detected`, `--canon-values-path`, `--scenario` and `--directories` on a `new` invocation — each is now **refused at exit 2 naming it**, rather than accepted and ignored. `--repo` is refused here too: this verb writes into `--dir`, and a caller who passed both has named two directories.
@@ -12253,16 +12315,17 @@ nen scaffold new --stack <id> --name <project> --dir <path>
 
 | Flag | Required | Meaning | Notes |
 |---|---|---|---|
-| `--stack <id>` | yes | The stack to write. Never inferred — there is no tree to infer from. | Exit 2 for an unknown id, for a stack the catalogue proposes no template for (`compose-desktop`, `dotnet-winui`), and for one with no fresh-tree form (`gradle-android`, `xcode-ios`) — each naming the `scaffold init` invocation to run after creating the project with its own generator. |
+| `--stack <id>` | yes | The stack to write. Never inferred — there is no tree to infer from. | Exit 2 for an unknown id. Native packs print a generator or manual handoff followed by `scaffold init`; the existing web packs write their template trees. |
 | `--name <project>` | yes | Written into this tree's own manifest. | Must match `[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]`: it is spliced into JSON bodies, and a name that has to be escaped first was never one. |
 | `--dir <path>` | yes | The directory to write into. | Must not exist, or must be empty. **No merge and no `--force`** — a directory with something in it is one somebody is using, and the failure a merge produces is a half-scaffolded tree whose declaration describes files that were skipped. Exit 2. A **one-slash relative** value (`parity/nextjs`) reads as an `owner/name` slug and is exit 2 naming the `./parity/nextjs` spelling — the same ambiguity [`--repo`](#--repo-path-is-a-path) refuses rather than guesses. Every other relative value is `./`-prefixed in the printed post-steps, seven of which pass it to `--repo`. |
 | `--marker-env <VAR>` | no | The environment variable the hook reads to recognise an automated commit. **Decides whether the hook is wanted at all.** | Must match `[A-Za-z_][A-Za-z0-9_]*`. Omitted (with neither of the other two stated), the hook is `skipped` and the post-steps name the `scaffold init` line that installs it — nen ships no marker variable and invents none. Given, the hook is written `0755`, as `init` writes it. Naming `--agent-trailer`/`--run-trailer` without it is exit 2: half a convention is a caller mistake, not something silently dropped. |
 | `--agent-trailer <key>` | no | The git trailer key marking the acting agent. | Must match `[A-Za-z0-9][A-Za-z0-9-]*`. Omitted, defaults to this project family's own CI-plane provenance trailer ([Two provenance trailers](#two-provenance-trailers)) — the same default `init` applies. |
 | `--run-trailer <key>` | no | The git trailer key marking the run — an OPTIONAL second requirement. | Same shape rule. Written to `commits.runTrailer` when given; the automated half then requires it too, alongside `--agent-trailer`'s key. |
 | `--nen-ref vX.Y.Z` | no | The nen release the generated workflow pins. | Same rule and same refusals as [`init`](#nen-scaffold-init)'s. A fresh tree has no declaration to read a pin out of, so the answer is the greater of this binary's version and the declared minimum. |
+| `--run-native` | no | Run the declared native generator, for a seat whose mode is `generator` (Android, WinUI). | Resolved to an absolute path from `PATH` (never the working directory), probed for its declared help options, then run once with the declared argv. Never installs a tool or template and never runs `init` or another post-step. A manual seat, a stack with none, or an undeclared host is a `refused` plan (exit 2, or 3 for the host), under `--dry-run` too; a dry run starts nothing. |
 | `--dry-run` | no | Print the tree it would write, and write nothing. | The declaration is *described* rather than shown: there is no tree yet to read a marker out of, and deriving the block by a second route is how two routes to one document drift. |
 
-**Output and exit codes** — one line per write, then the numbered post-steps. `--json` publishes the same key order as `init` under its own contract string: `{ contract: "nen.scaffold.new/v0.1", writes, migrated: [], tools: null, exitCode }` — `tools` is always `null`, because this verb names the toolchain check and never runs it, and `migrated` is always empty, so both documents read alike. The post-steps have no field in that shape and are relayed to **stderr** under `--json` rather than dropped. Exit **2** for every usage refusal above, all of them decided before the first write; exit **1** when a write was `refused` — the filesystem rejecting one of the tree's files, or the written tree carrying no marker `shu detect` recognises (a defect in the template, reported rather than hidden); exit **0** otherwise. A malformed bundled template is exit 1 too, naming the document and field: nothing the caller typed can produce it, so `--help` would be advice about the wrong file.
+**Output and exit codes** — one line per write, then the numbered post-steps. `--json` publishes `{ contract: "nen.scaffold.new/v0.1", path, postSteps, notes, writes, migrated: [], tools: null, exitCode }`, plus `generatorExitCode` and `generatorSignal` after a real `--run-native` probe. Native plans identify the selected path and every remaining post-step; `tools` stays null because the general toolchain check is separate. Notes and post-steps are also relayed to stderr. Exit **2** for every usage refusal above, all of them decided before the first write, and for a `path: "refused"` plan; exit **1** when a write was `refused` — the filesystem rejecting one of the tree's files, or the written tree carrying no marker `shu detect` recognises (a defect in the template, reported rather than hidden); exit **0** otherwise, including a printed native plan. Under `--run-native` only: exit **3** when this host is not one the seat declares; exit **5** when the tool is not on an absolute `PATH` entry, resolves only to a Windows `.cmd`/`.bat` shim, or its installed help lacks a declared option — nothing ran; exit **1** with `path: "native-failed"` when the generator ran and failed -- a non-zero exit, a signal, the 15-minute limit or an output overflow -- its own code in `generatorExitCode` or its signal in `generatorSignal` (as `nen shu` reports a tool that ran and failed); exit **0** when it completed, leaving only the `init` post-step. A malformed bundled template is exit 1 too, naming the document and field: nothing the caller typed can produce it, so `--help` would be advice about the wrong file.
 
 **Example**
 
@@ -14828,7 +14891,7 @@ more. See also the [Exit codes](#exit-codes) convention.
 | `1` | the tool ran and failed. Nen exits 1 whatever the tool's own code was; the tool's code is in `steps[].exitCode`. A `nen/contract.json` that is **present and malformed** is also 1 — the file is there and says something nen cannot read, which is a repository defect rather than a mistyped invocation, and it is the code every family in this CLI answers an unreadable schema file with. The refusal names the file, the pointer and the expectation |
 | `2` | usage: **no** declaration, no `project` block, an unknown `--lane`, a placeholder nen cannot substitute, a **missing** `--target` or one that names no declared target, `--json` on a long-running verb without `--dry-run`, a path that resolves outside the repository, or a precondition that is not satisfied. On [`shu evidence`](#nen-shu-evidence): a missing `project.evidence` block, naming it — the **one** usage refusal that verb has, since it takes no lane and spawns no declared invocation for a placeholder or a precondition to apply to. No changed file matching a glob is **not** this — it is exit 0 with an empty `rows`/`suites` set, never an error |
 | `3` | **unsupported host** — the verb is real, this machine cannot run it. Never 1 (a retry wrapper would retry forever) and never 2 (the invocation was correct) |
-| `4` | **unsupported verb for this lane** — the declaration says so, in its own words. The invocation was correct; the answer is a fact about the repository. Across the seven stacks this family is designed for, it is the majority case. [`shu warmup`](#nen-shu-warmup) passes it through from the build (or test) it delegates, unchanged. On [`shu deploy`](#nen-shu-deploy) it is also the answer for a **destination** the declaration marks `unsupported` — one that has no command line at all — for the same reason and in the same words |
+| `4` | **unsupported verb for this lane** — the declaration says so, in its own words. The invocation was correct; the answer is a fact about the repository. Across the eight stacks this family is designed for, it is the majority case. [`shu warmup`](#nen-shu-warmup) passes it through from the build (or test) it delegates, unchanged. On [`shu deploy`](#nen-shu-deploy) it is also the answer for a **destination** the declaration marks `unsupported` — one that has no command line at all — for the same reason and in the same words |
 | `5` | the declared program could not be started at all — not installed, or not on `PATH`. On [`shu tools`](#nen-shu-tools) it is also the CHECK verdict for a host where anything is missing or is not the pinned version |
 
 Failed Shu preconditions retain their declared `why` text in structured reports
@@ -15443,6 +15506,17 @@ report's unchanged rows are elided at `…`.)
 
 ### `nen shu test`
 
+`nen shu test --changed [--base <ref>] [--dry-run] --json` maps the committed
+`<base>...HEAD` diff to optional `project.lanes.<name>.paths` globs. Omitted base
+is `origin/<workflow branch.base>`. Patterns are repository-relative and support
+`*`, `?` and whole-segment `**`; malformed/traversing patterns refuse at contract
+read with the lane pointer. The report lists every selected lane and matched
+path, uncovered changed paths, and lanes with no mapping as `undeclared`.
+It always reports `executed: false`: no selected suite runs, including without
+`--dry-run`. Existing explicit lane execution is unchanged. Use the returned
+selection to decide which suites to invoke separately.
+
+
 Run the lane's test suite, from its declared `test` invocation. It reports the
 runner's own output and the **exit code**, and nothing about which tests ran; for
 that, [`nen shu test-report`](#nen-shu-test-report) runs this same invocation and
@@ -15452,6 +15526,7 @@ then parses the results file it names under `artifacts`.
 
 ```text
 nen shu test [--repo <path>] [--lane <name>] [--select <id>[,<id>...]] [--dry-run] [--stream] [--heartbeat <s>] [--json]
+nen shu test [--repo <path>] --changed [--base <ref>] [--dry-run] [--json]
 ```
 
 **Output and exit codes** — as `build`, and `--json` is the family's [shared run report](#shu-run-report), with `contract: "nen.shu.test/v0.1"`. Like every executing verb in this family it is **`dry-run-gated`** in izanami's automation-policy table, so `nen watch until --command "nen shu test"` refuses and `nen shu test --dry-run` is the form a watcher or a loop can use. The reason is in [`--dry-run` discipline](#--dry-run-discipline) above and in `src/parse/izanami.ts`: the argv comes from a file in the *target* repository — a declared test task may well write, and one keystroke separates a golden-image check from its recorder — so the bare form is never certified, while the dry run is, because rendering and spawning nothing is a property of nen rather than a claim about that argv.
@@ -22182,7 +22257,7 @@ stays with each project's own toolchain — and a repository that writes its own
 `nen/contract.json` can drive any stack through `nen shu` today.
 
 **What those verbs can run, per stack, is already written down.**
-[`docs/STACK-MATRIX.md`](STACK-MATRIX.md) is the full reference: seven stacks ×
+[`docs/STACK-MATRIX.md`](STACK-MATRIX.md) is the full reference: eight stacks ×
 fourteen verbs, each cell either a command cited to the repository it was read
 from, `declared-only` (real for the stack, and the observed repositories
 disagree about what it means, so no default is proposed), or `unsupported` with
