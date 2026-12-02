@@ -482,7 +482,7 @@ it stays pending and holds every pull request's checks with it.
 `nen --help` lists every command family (51); each
 family's own `--help` (`nen pr --help`, `nen board --help`, ...) documents
 its verbs and flags in full. [`docs/USAGE.md`](docs/USAGE.md) documents all
-188 verbs outside the binary — each one's purpose, arguments, exit codes and
+189 verbs outside the binary — each one's purpose, arguments, exit codes and
 `--json` shape — plus the conventions they share and the developer workflows
 they compose into. The families group roughly as:
 
@@ -575,7 +575,7 @@ top-level `nen warmup`, which sweeps a **registry** for stale pins and reads
 only.
 
 What each verb can run **per stack** is written down in
-[`docs/STACK-MATRIX.md`](docs/STACK-MATRIX.md) — seven stacks × fourteen
+[`docs/STACK-MATRIX.md`](docs/STACK-MATRIX.md) — eight stacks × fourteen
 verbs, each cell either a reference command cited to the repository it came
 from, a `declared-only` (real for the stack, and the observed repositories
 disagree about what it means), or an `unsupported` with the reason. It is
