@@ -378,6 +378,12 @@ describe("a directory surface on disk -- guard, write, check", () => {
     symlinkSync(join(root, "elsewhere.md"), join(dir, "01-a.md"));
     expect(guardSurface(root, renderSurface(row("claude-code"), sources(), PIN))[0]).toMatch(/01-a\.md is a symbolic link/);
 
+    const dangling = tempDir();
+    const danglingDir = join(dangling, ".claude", "rules");
+    mkdirSync(danglingDir, { recursive: true });
+    symlinkSync(join(dangling, "missing.md"), join(danglingDir, "01-a.md"));
+    expect(guardSurface(dangling, renderSurface(row("claude-code"), sources(), PIN))[0]).toMatch(/01-a\.md is a symbolic link/);
+
     const flat = tempDir();
     mkdirSync(join(flat, ".cursor"));
     writeFileSync(join(flat, ".cursor", "rules"), "a file where a directory goes");

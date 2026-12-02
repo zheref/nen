@@ -512,6 +512,15 @@ function isSymlink(path: string): boolean {
   }
 }
 
+/** A path `stat` can read as a regular file. A dangling link throws ENOENT; it is not a candidate, and the destination loop already refuses a symlink by `lstat`. */
+function isReadableFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 interface DirectoryEntry {
   readonly path: string;
   readonly marked: boolean;
@@ -523,7 +532,7 @@ function directoryEntries(root: string, rule: DirectoryRule): readonly Directory
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return [];
   return readdirSync(dir)
     .sort()
-    .filter((name): boolean => name.endsWith(rule.extension) && statSync(join(dir, name)).isFile())
+    .filter((name): boolean => name.endsWith(rule.extension) && isReadableFile(join(dir, name)))
     .map((name): DirectoryEntry => ({
       path: `${rule.dir}/${name}`,
       marked: readFileMarker(readFileSync(join(dir, name), "utf8")) !== null,
