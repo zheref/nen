@@ -12,7 +12,7 @@ repository — the two are the same program, and every example below is written
 with the `nen` spelling. This document covers the binary this repository
 builds — `nen --version` names it, and [CHANGELOG.md](../CHANGELOG.md) says
 what each version changed: 51 command
-families, 189 verbs, every flag checked against that binary.
+families, 190 verbs, every flag checked against that binary.
 
 ## Conventions
 
@@ -258,7 +258,7 @@ including every refusal reason. The raw NUL-delimited stream
 **What the list below is.** The ruling above is quoted as it was written at
 [#79](https://github.com/zheref/nen/issues/79) and is not reworded here. The list
 below is not the set that ruling would qualify: it is every **versioned id the
-binary carries**, writing or reading — **120 shapes** and **124 ids** (`nen.runner.plan`
+binary carries**, writing or reading — **121 shapes** and **125 ids** (`nen.runner.plan`
 and `nen.wc.worktree.copies` each have two versions, `nen.stop.mark` three, and
 `nen.shu.<verb>/v0.1` is one id standing for the per-verb string
 `nen.shu.${verb}/v0.1` that every executing `shu` verb stamps on its own report).
@@ -325,7 +325,7 @@ file formats).
 - **`surface`** — `nen.surface.marker/v0.1` · `nen.surface.capabilities/v0.1` · `nen.surface.install/v0.1` · `nen.surface.mirror.check-installed/v0.1` · `nen.surface.mirror.check-plugin/v0.1` · `nen.surface.mirror.check/v0.1` · `nen.surface.mirror.generate/v0.1` · `nen.surface.status/v0.1`
 - **`tests`** — `nen.tests.map/v0.1`
 - **`usage`** — `nen.usage.ledger/v0.1`
-- **`wc`** — `nen.wc.catch-up/v0.2` · `nen.wc.prune/v0.1` · `nen.wc.publish/v0.1` · `nen.wc.squash/v0.1` · `nen.wc.swap.state/v0.1` · `nen.wc.swap/v0.1` · `nen.wc.worktree.copies/v0.1` · `nen.wc.worktree.copies/v0.2` · `nen.wc.worktree/v0.1` · `nen.wc.worktrees/v0.1`
+- **`wc`** — `nen.wc.catch-up/v0.2` · `nen.wc.prune/v0.1` · `nen.wc.publish/v0.1` · `nen.wc.squash/v0.1` · `nen.wc.stage/v0.1` · `nen.wc.swap.state/v0.1` · `nen.wc.swap/v0.1` · `nen.wc.worktree.copies/v0.1` · `nen.wc.worktree.copies/v0.2` · `nen.wc.worktree/v0.1` · `nen.wc.worktrees/v0.1`
 - **`workflow`** — `nen.workflow/v0.1`
 - **`tool`** — `nen.tool.install/v0.1`
 <!-- contract-ids:end -->
@@ -443,6 +443,7 @@ The complete list:
 | [`wc swap`](#nen-wc-swap) | `3` | a tree is dirty; nothing moved |
 | [`wc catch-up`](#nen-wc-catch-up) | `3` | stopped on a conflict whose **every** path is in `nen/contract.json`'s declared `mechanical` set (manifest, changelog, mirror); nothing resolved, the commands printed. Any `other` path is still `1`. Exit `1` no longer covers every conflict: a caller that treats `1` as "conflict" must also treat `3` as one ([#326](https://github.com/zheref/nen/issues/326)) |
 | [`wc ahead`](#nen-wc-ahead) | `2` / `3` | its own meaning of 2, beside usage: **unreadable** -- the clone does not hold `--of` or `--head` as a commit, or git could not answer; the verdict is still printed and never read as zero / **even** -- the head is the reviewed head: nothing new to review. Its `1` is **diverged** (the reviewed head is not an ancestor; no count) and its `0` is **ahead**, so the code alone tells the four verdicts apart ([#551](https://github.com/zheref/nen/issues/551)) |
+| [`wc stage`](#nen-wc-stage) | `3` | **nothing-to-stage**: every named path was absent and untracked; nothing staged. The same code `stage list` gives an empty add list |
 | [`surface mirror check --plugin`](#nen-surface-mirror-check---plugin) | `3` / `4` / `5` | not installed (no `<name>@` entry and no `skills/<name>`) / not comparable (the copy is the source given and no independent source exists) / broken install (an unusable record entry, a gone path, a dangling or looping link, a recorded path that is not a directory, a control character in an `installPath`, an install record that is not JSON or is itself a dangling link, a recorded copy holding another plugin). Its `2` is **wiring**, which includes a copy that could not be read, with the `--json` report still printed ([#339](https://github.com/zheref/nen/issues/339)) |
 | [`surface install`](#nen-surface-install) | `3` / `4` / `5` | refused: the destination, an installed copy or a Codex marketplace is not this verb's to replace, nothing written / owed: installed and read back, and a `settings.json` declaration the caller must clear (never edited) / the surface's CLI could not be started. Its `1` is a CLI step or the read-back failing ([#298](https://github.com/zheref/nen/issues/298)) |
 | [`surface status`](#nen-surface-status) | `3` / `5` | not installed / the surface's CLI could not be started, so nothing is known to be served. Its `1` is a mismatch (served, but not `--root` at its version). With `--trees` the exit is the judgement's, [`check --plugin`](#nen-surface-mirror-check---plugin)'s table -- or the worse of it and the status's own `2`/`5` when the surface could not be read ([#298](https://github.com/zheref/nen/issues/298)) |
@@ -1078,7 +1079,7 @@ job that already has one `nen` and wants a pinned second one.
 
 ## Verb index
 
-All 189 verbs, grouped as the README groups them. **Reads** is what a
+All 190 verbs, grouped as the README groups them. **Reads** is what a
 verb actually opens — a taxonomy file under `--repo`, a caller-supplied
 file, `git`, or GitHub through `gh`; it is the fastest way to tell which
 verbs need a token and which run offline. Every verb accepts the global
@@ -1109,13 +1110,14 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`split`](#family-split) | [`nen split verify`](#nen-split-verify) | prove the union of per-axis branch diffs equals one original diff | caller-supplied --original/--branches diff files, no git/gh | yes |
 | [`wc`](#family-wc) | [`nen wc classify`](#nen-wc-classify) | classify the working copy as must-move / on-branch-dirty / on-branch-clean | git (branch, status, ahead-count) | yes |
 | [`wc`](#family-wc) | [`nen wc squash`](#nen-wc-squash) | fold every commit since `git merge-base <onto> HEAD` into one, validated message, refused if dirty / --onto not an ancestor / any commit already on the upstream | git (status, merge-base, log, fetch, reset --soft, commit -F, interpret-trailers --parse --no-divider, config trailer.separators and cat-file commit for the folded commit's trailer read-back -- exit 3 on an injected one, #273; rev-parse --git-dir for the commits.stripInjected sidecar -- exit 4 on a stripped one, #594), nen/workflow.json under --repo | yes |
-| [`wc`](#family-wc) | [`nen wc catch-up`](#nen-wc-catch-up) | fetch `origin/<base>` and rebase (nothing published) or merge (something is) the current branch onto it; stop on a conflict with both sides of every path, its class (manifest / changelog / mirror / other, by `nen/contract.json`'s `mechanical` block) and the abort line, never picking one -- exit 3 when every path is mechanical, with the commands to run printed and none run; re-run on the same tree to continue a staged resolution, `--abort` to back out | git (status, fetch, rev-list, rebase / merge, diff --diff-filter=U, show :2:/:3:, rebase --continue / commit --no-edit, --abort), nen/contract.json's `mechanical` block under --repo (only on a conflict) | yes |
+| [`wc`](#family-wc) | [`nen wc catch-up`](#nen-wc-catch-up) | fetch `origin/<base>` and rebase (nothing published) or merge (something is) the current branch onto it; stop on a conflict with both sides of every path, its class (manifest / changelog / mirror / other, by `nen/contract.json`'s `mechanical` block) and the abort line, never picking one -- exit 3 when every path is mechanical, with the commands to run printed and none run; re-run on the same tree to continue a staged resolution, `--abort` to back out | git (status, fetch, rev-list, rebase / merge, diff --diff-filter=U, show :2:/:3:, rebase --continue / commit --cleanup=strip --no-edit, --abort), nen/contract.json's `mechanical` block under --repo (only on a conflict) | yes |
 | [`wc`](#family-wc) | [`nen wc publish`](#nen-wc-publish) | push the current branch **under its own name** to the remote its upstream names (origin, or `--remote`, when it has none), refusing a detached HEAD, the trunk as local name **or as destination**, an upstream of **another name** unless `--set-upstream` (which publishes to `<remote>/<own name>` — `--remote`, else `origin`, else the upstream's remote — and retracks it there), any refspec/force shape, and reporting `needsForce` at exit 1 instead of forcing | git (symbolic-ref, fetch, merge-base, rev-list, push, reaches the upstream's remote) | yes |
 | [`wc`](#family-wc) | [`nen wc prune`](#nen-wc-prune) | validate an explicit cleanup plan and remove named remote branches; worktree/local-branch/tracking-ref removals refuse; host links are read-only | plan file, local Git refs/worktrees, exact configured remote branch reads | yes |
 | [`wc`](#family-wc) | [`nen wc worktrees`](#nen-wc-worktrees) | list every checkout of the project, core first: core/in mark, branch or detached, uncommitted count, +ahead/-behind against `origin/<base>`, HEAD, last commit and age, path | git (rev-parse --git-common-dir, worktree list, status, rev-list, log) | yes |
 | [`wc`](#family-wc) | [`nen wc swap`](#nen-wc-swap) | bring a worktree's committed tree into the core checkout (view: HEAD detached; `--take`: the branch), `--return` it with core's parked work restored, `--status`; core's work parked in a pinned commit, never stashed; exit 3 on a dirty tree | git (worktree list, status, read-tree/add/write-tree/commit-tree through a temporary index, update-ref, reset --hard, clean -fd, checkout, diff) | yes |
 | [`wc`](#family-wc) | [`nen wc worktree`](#nen-wc-worktree) | keep ONE detached worktree at `<core>/.nen/worktrees/<name>` at `origin/<base>`'s fetched tip -- created, reused, moved, or (its registration outliving its directory) that one registration dropped and recreated; refused, never discarded, when dirty, and refused for a stray directory, a symlink or a sibling registration; `--copy-from-core` copies gitignored, untracked regular files from core after proving the source in core and the destination at the tip and in the worktree, through a temp file and a rename | git (rev-parse --git-common-dir/--git-dir, check-ref-format, fetch, ls-remote, rev-parse, ls-files, check-ignore, ls-tree, worktree list/add/remove, status -z, diff --name-only, checkout --detach), the files named by --copy-from-core in core, the copy record in the worktree's git dir | yes |
 | [`wc`](#family-wc) | [`nen wc overlap`](#nen-wc-overlap) | file disjointness of parallel efforts, computed: each effort's merge-base diff against `--base` (default `origin/<branch.base>`), plus an always-overlapping list counted as every effort's; verdict `disjoint` / `stack(<order>)` (git's chain when the branches chain, else the `--efforts` order) / `unknown`; `--declared` paths stand in before authoring | git (diff --name-only -z `<base>...<effort>`, merge-base --is-ancestor), nen/workflow.json under --repo (alwaysOverlaps; branch.base without --base), the `--declared` file | yes |
+| [`wc`](#family-wc) | [`nen wc stage`](#nen-wc-stage) | stage literal paths including deletions; absent untracked paths skipped, gitignored paths refused; verdict `staged` (exit 0) / `nothing-to-stage` (exit 3) | git index and named paths, git check-ignore | yes |
 | [`wc`](#family-wc) | [`nen wc ahead`](#nen-wc-ahead) | the commits and diff stat beyond a NAMED reviewed head, read from the clone with no fetch; verdict `ahead <n>` (exit 0) / `even` (exit 3) / `diverged` -- the reviewed head is not an ancestor, never a count (exit 1) / `unreadable` -- a ref the clone does not hold, never zero (exit 2) | git (rev-parse --verify `<ref>^{commit}`, merge-base --is-ancestor, rev-list --count `<of>..<head>`, diff --numstat -z --no-renames `<of> <head>`) | yes |
 | [`stage`](#family-stage) | [`nen stage triage`](#nen-stage-triage) | flag secret-shaped, binary, out-of-scope and unmentioned-deletion files before staging; report git-ignored paths separately, never counted toward the exit code; `--range <base>..<head>` triages a committed range instead of the working copy — names and blob sizes over every change any commit made (`in-history` for a finding not in the net change), deletions and mentions over the net diff from the merge base — an unresolved, malformed or unrelated range exit 2 and never a fall back | git status --porcelain; with --range: git rev-parse, merge-base, rev-list --count, log --raw, diff --raw, cat-file --batch-check | yes |
 | [`stage`](#family-stage) | [`nen stage list`](#nen-stage-list) | the exact add list — every modified, added, renamed, deleted and untracked path triage called clean, minus flagged and git-ignored ones, each exclusion named with its reasons, unmerged paths, embedded repositories and undecodable names held off with the list withheld, a worktree rename's original included; `--repo` must be the top; newline (C-quoted where needed) or `--nul` form to feed `git add --pathspec-from-file=-` verbatim, withheld on a flag (exit 1), exit 3 when empty | git status --porcelain | yes |
@@ -5024,8 +5026,13 @@ on ([#251](https://github.com/zheref/nen/issues/251)); a `--message-file` that f
 [`nen commit format`](#nen-commit-format) enforces (a Conventional Commits
 header ≤ 72 characters, trailers as `Key: value` lines in the final
 paragraph, and any attribution trailer this repository's
-[`nen/workflow.json`](#nenworkflowjson) does not admit). Fewer than two
+[`nen/workflow.json`](#nenworkflowjson) does not admit). No
 commits to fold is **not** a refusal: exit 0, one line (ending `base check: NOT performed.`, since the base is not read), nothing moves.
+
+`wc squash` also rewrites a single unpublished commit's message, under the same
+publication and trailer guards as a multi-commit fold. Both squash recovery
+messages name the exact repository and use `reset --soft ORIG_HEAD`, preserving
+working-tree edits.
 
 When `commits.allowedAttributionTrailers` lists agent keys, the squash message
 must contain at least one of those keys with a nonempty value in its final
@@ -5106,7 +5113,7 @@ same three rules: the message file through `git interpret-trailers --parse
 --unfold --no-divider` before the reset, the folded commit through `git cat-file commit
 <newSha>` and the same parser after. An injected key is named in `injected[]`
 and on stderr with its source and rule, and the verb exits **3** — the squash
-is **left in place, never amended**; `git reset --soft ORIG_HEAD` restores the
+is **left in place, never amended**; `git -C <repo> reset --soft ORIG_HEAD` restores the
 unsquashed commits (the fold changed no file). An added key nothing refuses is
 a `nen: note:` line, exit unchanged. Because the read-back needs the policy,
 `nen/workflow.json` is now loaded **once, before the message is judged and
@@ -5123,8 +5130,8 @@ keys and `NEN_STRIP_RUN` to a fresh run id, and the run's own
 `<git dir>/nen-stripped-trailers.<run id>` is read and deleted after; a key the folded commit really lacks is
 `stripped[]`, named on stderr, exit **4**. Without the opt-in a
 hook-injected refused key is a refusal with no sanctioned way around it (the
-hook refuses, the commit fails at exit `1`, and `git reset --hard ORIG_HEAD`
-restores the branch); the strip never removes a key the message carried,
+hook refuses, the commit fails at exit `1`, and `git -C <repo> reset --soft ORIG_HEAD`
+restores the branch and preserves working-tree edits); the strip never removes a key the message carried,
 never admits a refused key, never amends.
 
 **Example**
@@ -5186,7 +5193,7 @@ git is refused at exit 2 naming its version, never fetched around)
 
 ```text
 nen wc catch-up --repo <path> --base <ref> [--strategy rebase|merge|auto]
-                [--abort] [--dry-run] [--json]
+                [--trailer "Key: alias"] [--abort] [--dry-run] [--json]
 ```
 
 **Arguments**
@@ -5196,16 +5203,30 @@ nen wc catch-up --repo <path> --base <ref> [--strategy rebase|merge|auto]
 | `--repo <path>` | **yes** | the working tree being caught up | unbracketed; omitted is refused at exit 2 — this verb moves the branch ref |
 | `--base <ref>` | **yes** | the base branch | validated **before the first git call** by `git check-ref-format --branch` and refused at exit 2 (with git's answer) when git rejects it, or when it is shaped like an option, a refspec or a force (a leading `-` or `+`, a `:`) — so `--base=--upload-pack=/x` never reaches a fetch, under `--dry-run` either; then fetched as `git fetch --end-of-options origin refs/heads/<base>:refs/remotes/origin/<base>`, the refspec in full so nothing in the name is an option; the rebase/merge target is `origin/<base>`, never a stale local ref |
 | `--strategy` | no | `rebase`, `merge` or `auto` (default) | **auto rebases when no commit of the branch is on its `@{upstream}`** and merges otherwise — the same published-commit detection [`wc squash`](#nen-wc-squash) refuses on, shared rather than copied. A rebase rewrites what somebody else may already hold |
+| `--trailer "Key: alias"` | for merge | explicit agent identity | required for clean merges and continuation; key validated against repository policy; not required for rebase or abort |
 | `--abort` | no | back out an in-progress rebase or merge | runs the matching `git rebase --abort` / `git merge --abort`; refused at exit 2 when nothing is in progress |
 | `--dry-run` | no | print the strategy and the git line | fetches (a read), runs neither |
 | `--json` | no | machine-readable result | `nen.wc.catch-up/v0.2` — see below |
+
+Catch-up attribution never infers an alias or key. With `nen/workflow.json`
+present, `--trailer` must name a key in `commits.allowedAttributionTrailers`;
+an empty list admits no automated merge identity. Without that declaration,
+an explicitly supplied `Key-Agent: alias` trailer is accepted subject to the
+same forbidden-trailer policy. An unrelated footer is never an identity.
+The key is checked with the same two policy functions the commit read-back
+behind `commit write` and `wc squash` uses (`trailerAdmitted`, `trailerRefusal`). Supply `--trailer`
+again when continuing a paused merge; a merge without one is refused before
+anything is written. The merge commit's subject is `Merge origin/<base>`, with
+the trailer as its only footer. Before #445 it was git's default merge
+message.
 
 **Mechanism.** `--base` is validated first (above), then a dirty tree is
 refused at exit 2 before the fetch. Then `git fetch --end-of-options origin
 refs/heads/<base>:refs/remotes/origin/<base>`, `before`/`behindBefore`/`aheadBefore` are read,
 the strategy is resolved, and — unless the branch is already up to date
 (`noOp: true`, exit 0, nothing run) — `git rebase origin/<base>` or
-`git merge --no-edit origin/<base>` runs. **On a conflict** the report's
+`git merge --no-edit -m <message> origin/<base>` runs, where the message is
+`Merge origin/<base>`, a blank line and the `--trailer` line. **On a conflict** the report's
 `conflicted[]` carries each path with `ours` — **always this branch's
 side** — and `theirs` — **always the base's** — whichever index stage holds
 it: on a merge stage 2 is this branch and stage 3 is `origin/<base>`; on a
@@ -5227,7 +5248,12 @@ resolutions are staged — Hatsu's `ao` already says so. The verb asks git
 whether a rebase or merge is in progress (`git rebase --show-current-patch` / `MERGE_HEAD`,
 through the seam, so a worktree's relocated git directory changes nothing)
 and continues it: `git rebase --continue` under `GIT_EDITOR=true`, or
-`git commit --no-edit` for a merge, reporting `resumed: true`. No status
+`git -c trailer.ifexists=replace commit --cleanup=strip --no-edit --trailer "Key: alias"`
+for a merge, reporting `resumed: true`. `--cleanup=strip` drops the `# Conflicts:`
+lines git leaves in the merge message, and `trailer.ifexists=replace` makes the
+resuming `--trailer` replace a same-key trailer the paused merge carried. The
+commit is therefore `Merge origin/<base>`, a blank line and exactly one
+trailer, naming whoever concluded the merge. No status
 refusal and no fetch on that path — the tree is dirty by definition. Unmerged
 paths, or a staged file `git diff --cached --check` says still carries a
 conflict marker, are reported as `conflicted[]` again at exit 1 with the
@@ -5976,6 +6002,52 @@ head:            4f5c11a2b9e0d6c1a7f3e2b8d4c6a0f1e3b5d7c9
 copied:          FixtureApp/Config.xcconfig (from core, gitignored)
 ```
 
+### `nen wc stage`
+
+Stages literal repository-relative paths, tracked deletions included
+([#469](https://github.com/zheref/nen/issues/469) AC-2). One vanished path
+does not abort the others, as it does with `git add`. Use it when a step names
+paths that may no longer exist. To stage the whole tree from `git status`, use
+[`nen stage list`](#nen-stage-list) and `git add` instead.
+
+**Usage**
+
+```text
+nen wc stage --repo <path> [--dry-run] [--json] -- <paths...>
+```
+
+**Arguments**
+
+| Flag | Required | Meaning | Notes |
+|---|---|---|---|
+| `--repo <path>` | **yes** | the working-tree root whose index is staged | a subdirectory is refused at exit 2: pathspecs are read from the top |
+| `-- <paths...>` | **yes** | literal paths, files or directories | staged as `:(top,literal)<path>` with `git add -A`; a path outside `--repo` is refused at exit 2 |
+| `--dry-run` | no | report what would be staged | writes nothing |
+| `--json` | no | machine-readable result | `nen.wc.stage/v0.1`; top-level `contract`, `verdict`, `paths` (selected) and `skipped` (absent and untracked), example below |
+
+Any other flag, a `wc` sibling's included, exits 2.
+
+**Mechanism.** Each path is selected when its directory entry exists (`lstat`, so
+a dangling symlink counts) or when the index still tracks it (a deletion).
+Otherwise it is `skipped`, including a path under a regular file. Selected paths
+are passed to `git check-ignore --stdin -z` before anything is written. A
+gitignored path is refused at exit 2 and **nothing** is staged, because `git add`
+would stage the other paths and then fail. A tracked file under an ignore rule
+is not reported, so it stages as usual.
+
+**Output and exit codes**
+
+| Verdict | Exit | When |
+|---|---|---|
+| `staged` (`dry-run` under `--dry-run`) | `0` | at least one path was selected and staged |
+| `nothing-to-stage` | `3` | every named path was absent and untracked; nothing staged (the index and ignore rules were read) |
+| — | `2` | usage: a subdirectory `--repo`, a path outside it, an empty path, a gitignored path, no paths, or a foreign flag |
+| — | `1` | git could not read the index or the ignore rules, or `git add` failed |
+
+```json
+{ "contract": "nen.wc.stage/v0.1", "verdict": "staged", "paths": ["deleted", "other"], "skipped": ["vanished"] }
+```
+
 ### `nen wc ahead`
 
 How far a branch has moved beyond a **named** reviewed head ([#551](https://github.com/zheref/nen/issues/551)).
@@ -6345,6 +6417,9 @@ ignored: 2 file(s), not listed
 
 
 ### `nen stage list`
+
+To stage a few named paths instead, deletions included, use
+[`nen wc stage`](#nen-wc-stage).
 
 The exact add list — the paths a checkpoint stages — computed from the **same
 triage** [`stage triage`](#nen-stage-triage) runs, never re-derived in shell
@@ -22294,6 +22369,7 @@ the load-failed suites, and sets criterion checkpoints to `unreadable`, rather
 than silently reporting untested criteria. A names source containing only
 file-level failure placeholders still cannot supply individual titles. The
 flag requires `--require-red`; it does not change `--before-report` semantics.
+
 `nen stop --prompt-shown --repo <checkout> --effort <id> --pr <number>
 --head <full-judged-sha> --gate G2|G4 [--json]` explicitly records that the
 merge prompt has already been shown. Run it only after displaying the prompt;

@@ -8,6 +8,7 @@
 // a fixed path with the core-to-worktree copy; and -- zheref/nen#551 -- `nen
 // wc ahead` (./ahead.ts), the commits and diff stat beyond a named reviewed head.
 
+import { stage } from "./stage.js";
 import { AHEAD_EXIT, aheadGitArgv, aheadGitEnv, gitFloorRefusal, readAhead, refuseOptionRef, renderAhead } from "./ahead.js";
 import { runPrune } from "./prune.js";
 import { ancestryReader, computeOverlap, readEffortFiles, renderOverlap, withDeclared } from "./overlap.js";
@@ -26,7 +27,7 @@ import { readTextFile, splitList } from "../cli/inputs.js";
 import { GIT } from "../seam/exec.js";
 import { plainLine } from "../cli/plain.js";
 import { SchemaError } from "../schema/errors.js";
-import { loadWorkflow, WORKFLOW_FILE, type LoadedWorkflow } from "../schema/workflow.js";
+import { loadWorkflow, trailerAdmitted, trailerRefusal, WORKFLOW_FILE, type LoadedWorkflow } from "../schema/workflow.js";
 import { addedNote, admittedAdditions, injectedMessage, readBack, sentTrailers } from "../commit/readback.js";
 import {
   collectStripSidecar,
@@ -42,6 +43,7 @@ import {
   writtenExit,
 } from "../commit/strip.js";
 import { CATCH_UP_CONTRACT, catchUp, renderConflicts, type RequestedStrategy } from "./catchup.js";
+import { renderCommand } from "./mechanical.js";
 import { EXIT_ALL_MECHANICAL, loadMechanical, renderClassification } from "./mechanical.js";
 import { classifyWorkingCopy, readWorkingCopyState } from "./classify.js";
 import { messageFileRefusals } from "./messagefile.js";
@@ -63,7 +65,15 @@ import { copyPathRefusal, foldName, KEY_FILE, manageWorktree, MANIFEST_CONTRACT,
 
 const SQUASH_CONTRACT = "nen.wc.squash/v0.1";
 
-const USAGE = `nen wc ahead --repo <path> --of <reviewed-head> [--head <ref>] [--json]
+const USAGE = `nen wc stage --repo <path> [--dry-run] [--json] -- <paths...>
+  Stage literal repository-relative paths, including tracked deletions. Absent
+  untracked paths are reported as skipped and do not abort other staging; a
+  gitignored path is refused at exit 2 before anything is staged. Exit 0
+  staged, 3 nothing-to-stage (every path absent and untracked), 2 usage, 1 a
+  git failure. --json: nen.wc.stage/v0.1 {verdict, paths, skipped}. To stage
+  the whole triaged tree instead, see 'nen stage list'.
+
+nen wc ahead --repo <path> --of <reviewed-head> [--head <ref>] [--json]
   How far a branch has moved beyond a NAMED reviewed head, read from the
   clone with no fetch: --of resolved to its full commit id, --head (default
   HEAD) likewise, then 'git merge-base --is-ancestor', 'git rev-list --count
@@ -214,13 +224,16 @@ outright; any commit in the range already on the BASE ('origin/<base>' or
 with the ref it is on (zheref/nen#251); refused rather than excluded, because
 a fold that skipped them would still flatten the merge; a --message-file that
 fails the shape above (every reason named). --dry-run reaches the same
-verdict the real call would. Fewer than two commits to fold is NOT a
-refusal: exit 0, one line (it says the base check was NOT performed),
-nothing moves.
+verdict the real call would. No commits to fold is NOT a refusal: exit 0,
+one line (it says the base check was NOT performed), nothing moves. One
+unpublished commit is rewritten with the supplied message under the same
+publication and agent-trailer guards.
 
 MECHANISM: 'git reset --soft <merge-base>' then 'git commit -F
-<message-file>', both through the seam, in that order, only once every
-refusal above has passed. Never touches a remote except the read-only fetch
+<message-file>' (with --allow-empty when exactly one commit is reworded, so
+an empty commit is reworded rather than dropped, and with that commit's
+author and author date kept through GIT_AUTHOR_NAME/EMAIL/DATE), both through the seam, in
+that order, only once every refusal above has passed. Never touches a remote except the read-only fetch
 the upstream check above makes, never pushes, never force-anything.
 
 THEN THE FOLDED COMMIT IS READ BACK (zheref/nen#273), exactly as 'nen
@@ -230,7 +243,7 @@ commit <sha>' and the same parser after. An added key the policy refuses, or
 one ending in -by or -with that commits.allowedAttributionTrailers does not
 admit (with no ${WORKFLOW_FILE} too), and a refused key the message itself
 carried, are INJECTED -- exit 3, every key named with its source and rule, the
-commit LEFT IN PLACE, never amended ('git reset --soft ORIG_HEAD' restores the
+commit LEFT IN PLACE, never amended ('git -C <repo> reset --soft ORIG_HEAD' restores the
 unsquashed commits). An added key nothing refuses is a 'note:' line, exit
 unchanged. ${WORKFLOW_FILE} is therefore loaded ONCE, before the message is
 judged and before anything moves, on every squash: a malformed one is exit 1
@@ -268,7 +281,7 @@ that would have been committed.
 
 catch-up:
   nen wc catch-up --repo <path> --base <ref> [--strategy rebase|merge|auto]
-                  [--abort] [--dry-run] [--json]
+                  [--trailer "Key: alias"] [--abort] [--dry-run] [--json]
 
   --base <ref>      the base branch: validated by 'git check-ref-format
                     --branch' and refused at exit 2 when git rejects it or it
@@ -279,6 +292,14 @@ catch-up:
                     commit of this branch is on its @{upstream} -- the same
                     detection 'wc squash' uses -- and MERGES otherwise,
                     because a rebase rewrites what somebody else may hold.
+  --trailer         explicit agent identity, 'Key: alias'; required for a
+                    merge and its continuation, not for rebase or abort. The
+                    key must be one commits.allowedAttributionTrailers admits
+                    and the policy does not refuse (trailerAdmitted and
+                    trailerRefusal, the checks the commit read-back
+                    behind commit write and wc squash uses); with no nen/workflow.json, an explicit
+                    Key-Agent. The merge commit reads 'Merge origin/<base>'
+                    with the trailer below it.
   --abort           back out an in-progress rebase or merge ('git rebase
                     --abort' / 'git merge --abort') and stop; refused when
                     none is in progress.
@@ -292,11 +313,15 @@ side (always the base's), capped, '(binary, N bytes)' for a blob with a
 NUL, and the abort line is printed, at exit 1 (3 when every path is
 mechanical -- see CONFLICT CLASSES below).
 RESUMING is the same command on the same tree: once the resolutions are
-staged, re-run 'nen wc catch-up' with the same --base and --strategy and it
+staged, re-run 'nen wc catch-up' with the same --base, --strategy and merge
+--trailer, and it
 finds the rebase or merge in progress (git rebase --show-current-patch /
 MERGE_HEAD) and
-continues it -- 'git rebase --continue' under GIT_EDITOR=true, or 'git
-commit --no-edit' -- reporting resumed: true; unmerged paths or leftover
+continues it -- 'git rebase --continue' under GIT_EDITOR=true, or 'git -c
+trailer.ifexists=replace commit --cleanup=strip --no-edit --trailer <Key:
+alias>' (git's '# Conflicts:' comment lines dropped, and a same-key trailer
+the paused merge carried replaced, so exactly one identity remains) --
+reporting resumed: true; unmerged paths or leftover
 conflict markers still staged are reported as conflicted[] again at exit 1
 and nothing is continued over them. Only a rebase stopped ON A PATCH is
 continued: one paused at a 'break' or a failed 'exec' line is refused at
@@ -774,7 +799,7 @@ function squash(context: CommandContext): number {
         // baseRefs is [] here, and [] is always said out loud -- on the SAME
         // line, since this case's contract is one line (review finding on
         // zheref/nen#253).
-        `nothing to squash: ${plan.folded.length} commit(s) since 'git merge-base ${onto} HEAD' (${plan.mergeBase}) -- need at least two to fold; base check: NOT performed.`,
+        `nothing to squash: ${plan.folded.length} commit(s) since 'git merge-base ${onto} HEAD' (${plan.mergeBase}) -- no commits to rewrite; base check: NOT performed.`,
       );
     }
     return 0;
@@ -808,6 +833,8 @@ function squash(context: CommandContext): number {
   let newSha: string;
   try {
     newSha = performSquash(context.seams, root, plan.mergeBase, messageFilePath, {
+      allowEmpty: plan.folded.length === 1,
+      ...(plan.folded.length === 1 && plan.folded[0] !== undefined ? { preserveAuthorOf: plan.folded[0].sha } : {}),
       env: composedKeysEnv(sent, sidecar),
       failureHint: (gitStderr): string => stripFailureHint(policy, gitStderr),
     });
@@ -842,7 +869,7 @@ function squash(context: CommandContext): number {
   // (nothing failed to run) and not 2 (no refusal before the write fired).
   if (back.findings.length > 0) {
     context.io.err(
-      `nen wc: ${injectedMessage(newSha, back.findings, policy, "'git reset --soft ORIG_HEAD' restores the unsquashed commits; the fold changed no file")}`,
+      `nen wc: ${injectedMessage(newSha, back.findings, policy, `'${renderCommand(["git", "-C", root, "reset", "--soft", "ORIG_HEAD"])}' restores the unsquashed commits; the fold changed no file`)}`,
     );
   }
   return writtenExit(back.findings.length, stripped.length);
@@ -861,7 +888,19 @@ function doCatchUp(context: CommandContext): number {
   if (!STRATEGIES.includes(strategyRaw as RequestedStrategy)) {
     throw new VerbUsageError(`--strategy '${strategyRaw}' is not one of ${STRATEGIES.join(", ")}.`);
   }
+  const trailer = context.args.values["trailer"];
+  if (trailer !== undefined) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9-]*: [^\r\n\0]+$/.test(trailer)) throw new VerbUsageError("--trailer must be one Key: alias line.");
+    if (!trailer.slice(trailer.indexOf(":") + 1).trim()) throw new VerbUsageError("--trailer requires a nonempty agent identity.");
+    const loaded = loadWorkflow(root);
+    const commits = loaded.workflow.commits;
+    const key = trailer.slice(0, trailer.indexOf(":"));
+    if (!(loaded.present ? trailerAdmitted(commits, key) : /^[A-Za-z0-9][A-Za-z0-9-]*-Agent$/i.test(key))) throw new VerbUsageError("--trailer must name a repository-declared attribution key (or an explicit Key-Agent when nen/workflow.json is absent), not an unrelated footer.");
+    const refusal = trailerRefusal(commits, key);
+    if (refusal !== null) throw new VerbUsageError(refusal);
+  }
   const outcome = catchUp(context.seams, root, {
+    trailer,
     base,
     strategy: strategyRaw as RequestedStrategy,
     dryRun: context.args.booleans.has("dry-run"),
@@ -1160,21 +1199,24 @@ export const wcCommand: Command = {
     { verb: "wc catch-up", code: 3, meaning: "stopped on a conflict whose every path is declared mechanical; nothing resolved" },
     { verb: "wc ahead", code: 2, meaning: "also: unreadable -- the clone does not hold --of or --head as a commit, or git could not answer; never zero" },
     { verb: "wc ahead", code: 3, meaning: "even: the head is the reviewed head; nothing new to review" },
+    { verb: "wc stage", code: 3, meaning: "nothing-to-stage: every named path is absent and untracked; nothing staged" },
   ],
   name: "wc",
-  subcommands: ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead"],
-  summary: "Classify the working copy, squash it, catch it up, publish it, list the worktrees, swap one into core, keep one at a fixed path, compute whether efforts overlap, or count the commits beyond a reviewed head.",
+  subcommands: ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead", "stage"],
+  summary: "Classify the working copy, squash it, catch it up, publish it, list the worktrees, swap one into core, keep one at a fixed path, compute whether efforts overlap, count the commits beyond a reviewed head, or stage named paths (deletions included; see also nen stage).",
   usage: USAGE,
   flags: {
-    values: ["base", "onto", "message-file", "strategy", "remote", "name", "plan", "efforts", "always-overlaps", "declared", "of", "head", "pr"],
+    values: ["base", "onto", "message-file", "strategy", "remote", "name", "plan", "efforts", "always-overlaps", "declared", "of", "head", "pr", "trailer"],
     booleans: ["dry-run", "abort", "set-upstream", "take", "return", "status", "run"],
     lists: ["copy-from-core"],
   },
   run(context: CommandContext): number {
-    const subcommand = requireSubcommand("wc", context.args, ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead"]);
+    const subcommand = requireSubcommand("wc", context.args, ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead", "stage"]);
     if (subcommand !== "worktree" && context.args.values["pr"] !== undefined) {
       throw new VerbUsageError("--pr is only read by wc worktree.");
     }
+    if (subcommand === "stage") return stage(context);
+    if (subcommand !== "catch-up" && context.args.values["trailer"] !== undefined) throw new VerbUsageError("--trailer belongs to wc catch-up.");
     if (subcommand === "ahead") return doAhead(context);
     // --of / --head ARE AHEAD'S ALONE.
     for (const flag of subcommand === "worktree" ? ["of"] : ["of", "head"]) {
