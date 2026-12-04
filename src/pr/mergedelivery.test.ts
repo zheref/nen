@@ -6,7 +6,7 @@
 
 import { mergeChild } from "./mergechild.js";
 import { afterAll, describe, expect, it } from "vitest";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CriteriaTestSeams as ScriptedSeams } from "../issue/criteria-test-seams.js";
@@ -841,13 +841,39 @@ describe("explicit trusted child autonomy (#570)", () => {
     defaultBranchCall(options.default ?? "main"), workflowAt(BASE_OID, options.workflow ?? policy), workflowAt("main", options.workflow ?? policy), ...protectionCalls(INTEGRATION, options.protected ?? false), VIEWER_CALL, chainCall(INTEGRATION, options.chain),
   ];
   const child = async (root: string, calls: ScriptedCall[], source: PrStateSource | null = readySource(head)): Promise<Awaited<ReturnType<typeof mergeChild>>> => mergeChild({ typedRef: "zheref/example#9", repoFlag: root, requirements: REQUIREMENTS, requireHead: head, run: true, seams: new ScriptedSeams(calls), root, deps: readyDeps(source) });
-  it("requires exact-head Ready, pins merge and durably records repo/PR/base/judged SHA", async () => {
+  const commonDirCall = (commonDir: string): ScriptedCall => ({
+    match: "git rev-parse --path-format=absolute --git-common-dir",
+    result: { stdout: `${commonDir}\n` },
+  });
+  it("pins the merge and records child outcomes in one shared ledger from two worktrees", async () => {
     const root = tmpRoot(policy);
-    const calls = [...initial(), ...fresh(), { match: `gh pr merge 9 --repo zheref/example --merge --match-head-commit ${head}`, result: {} }, stateCall()];
+    const secondRoot = tmpRoot(policy);
+    const commonDir = tmpRoot();
+    const calls = [...initial(), ...fresh(), commonDirCall(commonDir), { match: `gh pr merge 9 --repo zheref/example --merge --match-head-commit ${head}`, result: {} }, stateCall()];
     const outcome = await child(root, calls);
+    const secondOutcome = await child(secondRoot, calls);
     expect(outcome.report.ok, outcome.lines.join("\n")).toBe(true); expect(outcome.report.state).toBe("MERGED");
-    const ledger = JSON.parse(readFileSync(join(root, ".nen/child-merges.json"), "utf8"));
+    expect(secondOutcome.report.ok, secondOutcome.lines.join("\n")).toBe(true);
+    const ledger = JSON.parse(readFileSync(join(commonDir, ".nen/child-merges.json"), "utf8"));
+    expect(ledger.records).toHaveLength(4);
     expect(ledger.records.at(-1)).toMatchObject({ repo: "zheref/example", pr: 9, base: INTEGRATION, judgedSha: head, verdict: "merged" });
+    expect(existsSync(join(root, ".nen/child-merges.json"))).toBe(false);
+    expect(existsSync(join(secondRoot, ".nen/child-merges.json"))).toBe(false);
+  });
+  it.each([
+    [{ code: 1, stderr: "transport failed" }, "merge not confirmed: gh exited nonzero"],
+    [{ code: -1, spawnFailed: true }, "merge command could not start"],
+  ] as const)("records an outcome when GitHub did not confirm the merge", async (result, verdict) => {
+    const root = tmpRoot(policy);
+    const commonDir = tmpRoot();
+    const outcome = await child(root, [
+      ...initial(), ...fresh(), commonDirCall(commonDir),
+      { match: `gh pr merge 9 --repo zheref/example --merge --match-head-commit ${head}`, result },
+    ]);
+    expect(outcome.report.ok).toBe(false);
+    expect(outcome.report.ran).toBe(false);
+    const ledger = JSON.parse(readFileSync(join(commonDir, ".nen/child-merges.json"), "utf8"));
+    expect(ledger.records.map((record: { verdict: string }) => record.verdict)).toEqual(["ready: prepared for head-matched merge", verdict]);
   });
   it("refuses default and declared human-gated bases before any merge", async () => {
     for (const base of ["main", "release/human"]) {
@@ -861,7 +887,7 @@ describe("explicit trusted child autonomy (#570)", () => {
       const selected = kind === "actor" ? {...policy,childAutonomy:{...policy.childAutonomy,allowedActors:["different"]}} : kind === "author" ? {...policy,childAutonomy:{...policy.childAutonomy,allowedAuthors:["different"]}} : policy;
       const root=tmpRoot(selected);
       if (kind === "ledger") { mkdirSync(join(root,".nen"),{recursive:true}); writeFileSync(join(root,".nen/child-merges.json"),"invalid JSON"); }
-      const seams=new ScriptedSeams([...initial(INTEGRATION,selected),...(kind === "ledger" ? fresh() : [])]);
+      const seams=new ScriptedSeams([...initial(INTEGRATION,selected),...(kind === "ledger" ? [...fresh(), commonDirCall(root)] : [])]);
       const outcome=await mergeChild({typedRef:"zheref/example#9",repoFlag:root,requirements:REQUIREMENTS,requireHead:head,run:true,seams,root,deps:readyDeps(readySource(head))});
       expect(outcome.report.ok,outcome.lines.join("\n")).toBe(false); expect(outcome.report.ran).toBe(false);
       expect(seams.calls.some(call=>call.args[0] === "pr" && call.args[1] === "merge")).toBe(false);

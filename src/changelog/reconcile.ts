@@ -109,6 +109,8 @@ export interface ReconcileInput {
   readonly changelogText: string;
   /** Scopes changelog link matching to THIS repository. */
   readonly ownerRepo: string;
+  /** GitHub host for release citations. Defaults to github.com. */
+  readonly host?: string;
   /** Fragment file names found in the fragment directory, collated or not. */
   readonly fragmentNames: readonly string[];
 }
@@ -125,7 +127,7 @@ export function reconcileChangelog(seams: Seams, root: string, input: ReconcileI
   refuseOptionShapedRange(input.range);
   const mergeLog = must(seams, GIT, ["log", "--merges", "--format=%s", "--end-of-options", input.range], { cwd: root });
   const mergedPrNumbers = extractMergedPrNumbers(outputLines(mergeLog.stdout));
-  const changelogRefs = extractChangelogRefs(input.changelogText, input.ownerRepo);
+  const changelogRefs = extractChangelogRefs(input.changelogText, input.ownerRepo, input.host);
   const fragmentRefs = extractFragmentRefs(input.fragmentNames);
 
   const cited = checkCompleteness({ mergedPrNumbers, changelogRefs, fragmentRefs });

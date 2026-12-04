@@ -255,10 +255,10 @@ export function extractMergedPrNumbers(subjects: readonly string[]): number[] {
   return [...numbers].sort((a, b): number => a - b);
 }
 
-/** Parse `github.com/<owner>/<repo>/(pull|issues)/<N>` links scoped to one repository slug. */
-export function extractChangelogRefs(text: string, ownerRepo: string): number[] {
-  const escaped = ownerRepo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`github\\.com/${escaped}/(?:pull|issues)/(\\d+)`, "g");
+/** Parse PR and issue links scoped to one GitHub host and repository. */
+export function extractChangelogRefs(text: string, ownerRepo: string, host = "github.com"): number[] {
+  const escaped = `${host}/${ownerRepo}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`\\bhttps?://${escaped}/(?:pull|issues)/(\\d+)\\b`, "gi");
   const numbers = new Set<number>();
   for (const match of text.matchAll(pattern)) {
     if (match[1] !== undefined) numbers.add(Number.parseInt(match[1], 10));

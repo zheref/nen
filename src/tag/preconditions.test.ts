@@ -26,6 +26,7 @@ function script(options: { hold?: string; previousCode?: number; fetchCode?: num
   return calls;
 }
 const predecessorCheck = git(`merge-base --is-ancestor ${previous} ${sha}`);
+const fullHistory = git("rev-parse --is-shallow-repository", { stdout: "false\n" });
 const base = {previousTag:"v0.9.0", mode:"marker" as const};
 describe("CON-41 immutable mode preconditions", () => {
   it("resolves a moving symbolic input once before refreshing trunk, then uses only its immutable SHA", () => {
@@ -78,7 +79,7 @@ describe("CON-41 immutable mode preconditions", () => {
 describe("release section reconciliation",()=>{
   const text = (body:string):string=>`# Changelog\n\n## Unreleased\n_(nothing awaiting release.)_\n\n## v1.0.0 — 2026-11-03\n${body}\n## v0.9.0 — 2026-10-01\n- Old ([#42](https://github.com/zheref/example/pull/42))\n`;
   function release(content:string, terminal?:ScriptedCall["result"]):ScriptedSeams {
-    return new ScriptedSeams([...script({release:true}),git(`show ${sha}:CHANGELOG.md`,{stdout:content}),predecessorCheck,git(`log --merges --format=%s --end-of-options ${previous}..${sha}`,{stdout:"Merge pull request #42 from fix\n"}),...(terminal ? [git(`log -1 --no-show-signature --format=%H%x09%P%x09%s --end-of-options ${sha}^{commit} --`,terminal)] : trunkReads())]);
+    return new ScriptedSeams([...script({release:true}),git(`show ${sha}:CHANGELOG.md`,{stdout:content}),fullHistory,predecessorCheck,git(`log --merges --format=%s --end-of-options ${previous}..${sha}`,{stdout:"Merge pull request #42 from fix\n"}),...(terminal ? [git(`log -1 --no-show-signature --format=%H%x09%P%x09%s --end-of-options ${sha}^{commit} --`,terminal)] : trunkReads())]);
   }
   it("counts citations in deeper change subsections",()=>{const result=checkTagPreconditions(release(text("### Added\n- Feature ([#42](https://github.com/zheref/example/pull/42))")),"/repo","HEAD","v1.0.0",{...base,mode:"release"});expect(result,JSON.stringify(result)).toMatchObject({ok:true,mode:"release"});});
   it("old section citations cannot satisfy the new section",()=>{const seams=release(text("### Added\n- Feature"),{stdout:`${sha}\t${previous}\tordinary commit\n`});expect(checkTagPreconditions(seams,"/repo","HEAD","v1.0.0",{...base,mode:"release"})).toMatchObject({ok:false,exit:1,reason:expect.stringContaining("42")});});
@@ -106,10 +107,40 @@ describe("release section reconciliation",()=>{
     const seams = new ScriptedSeams([
       ...script({ release: true }),
       git(`show ${sha}:CHANGELOG.md`, { stdout: text("- Feature") }),
+      fullHistory,
       { ...predecessorCheck, result: { code: 1 } },
     ]);
     expect(checkTagPreconditions(seams, "/repo", "HEAD", "v1.0.0", { ...base, mode: "release" }))
       .toMatchObject({ ok: false, exit: 1, reason: expect.stringContaining("earlier ancestor") });
+  });
+  it("accepts a themed release heading emitted by the collator", () => {
+    const content = text("- Feature ([#42](https://github.com/zheref/example/pull/42))")
+      .replace("## v1.0.0 — 2026-11-03", "### v1.0.0 — Reliability");
+    expect(checkTagPreconditions(release(content), "/repo", "HEAD", "v1.0.0", { ...base, mode: "release" })).toMatchObject({ ok: true });
+  });
+  it("refuses release reconciliation when Git cannot provide the full merge history", () => {
+    const seams = new ScriptedSeams([
+      ...script({ release: true }),
+      git(`show ${sha}:CHANGELOG.md`, { stdout: text("- Feature") }),
+      git("rev-parse --is-shallow-repository", { stdout: "true\n" }),
+    ]);
+    expect(checkTagPreconditions(seams, "/repo", "HEAD", "v1.0.0", { ...base, mode: "release" }))
+      .toMatchObject({ ok: false, exit: 2, reason: expect.stringContaining("full Git history") });
+    expect(seams.calls.some((call) => call.args.includes("log") || call.args.includes("fetch"))).toBe(false);
+  });
+  it("reconciles PR citations against the GitHub Enterprise origin host", () => {
+    const content = text("- Feature ([#42](https://git.example.net/zheref/example/pull/42))");
+    const calls = script({ release: true });
+    calls[0] = git("remote get-url origin", { stdout: "https://git.example.net/zheref/example.git" });
+    const seams = new ScriptedSeams([
+      ...calls,
+      git(`show ${sha}:CHANGELOG.md`, { stdout: content }),
+      fullHistory,
+      predecessorCheck,
+      git(`log --merges --format=%s --end-of-options ${previous}..${sha}`, { stdout: "Merge pull request #42 from fix\n" }),
+      ...trunkReads(),
+    ]);
+    expect(checkTagPreconditions(seams, "/repo", "HEAD", "v1.0.0", { ...base, mode: "release" })).toMatchObject({ ok: true });
   });
   it("reads terminal collation history at the target-tree path even when that path is absent locally", () => {
     const content = text("- Feature");
@@ -120,6 +151,7 @@ describe("release section reconciliation",()=>{
       ...script({release:true}),
       git(`ls-tree -z ${sha} -- CHANGELOG.md`),
       git(`show ${sha}:${path}`, { stdout: content }),
+      fullHistory,
       predecessorCheck,
       git(`log --merges --format=%s --end-of-options ${previous}..${sha}`, { stdout: "Merge pull request #42 from collation\n" }),
       git(`log -1 --no-show-signature --format=%H%x09%P%x09%s --end-of-options ${sha}^{commit} --`, {

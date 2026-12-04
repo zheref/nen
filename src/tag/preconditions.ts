@@ -81,20 +81,23 @@ export function checkTagPreconditions(seams: Seams, cwd: string, at: string, nam
       const start = lines.findIndex((line) => versionHeading(line) !== null);
       const openingLine = lines[start] ?? "";
       const opening = versionHeading(openingLine);
-      if (opening?.version !== name || !opening.dated || !/\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b/.test(openingLine)) return { ok: false, exit: 1, reason: `${name} has no current dated CHANGELOG section; Unreleased has not been moved` };
+      if (opening?.version !== name || !opening.dated) return { ok: false, exit: 1, reason: `${name} has no current dated CHANGELOG section; Unreleased has not been moved` };
       for (const [index, line] of lines.entries()) {
         const heading = /^(#{2,3})[ \t]+Unreleased(?:[ \t]+#+)?[ \t]*$/i.exec(line);
         if (heading?.[1] === undefined) continue;
         const contents = lines.slice(index + 1, sectionEnd(lines, index, heading[1].length)).join("\n").trim();
         if (contents !== "" && contents !== "_(nothing awaiting release.)_") return { ok: false, exit: 1, reason: "CHANGELOG Unreleased is not empty after collation" };
       }
+      const shallow = git(["rev-parse", "--is-shallow-repository"]).trim();
+      if (shallow === "true") throw new Unreadable("release reconciliation requires full Git history; this checkout is shallow");
+      if (shallow !== "false") throw new Unreadable("could not determine whether release history is shallow");
       const predecessor = seams.run(GIT, ["--no-replace-objects", "--no-lazy-fetch", "merge-base", "--is-ancestor", previousSha, sha], { cwd, env });
       if (predecessor.spawnFailed || (predecessor.code !== 0 && predecessor.code !== 1)) throw new Unreadable("could not verify ancestry from the previous release tag");
       if (predecessor.code === 1 || previousSha === sha) return { ok: false, exit: 1, reason: "the previous release tag must identify an earlier ancestor of the release target" };
       const range = `${previousSha}..${sha}`;
       const section = lines.slice(start, sectionEnd(lines, start, opening.level)).join("\n");
       const fenced: Seams = { ...seams, run: (command, args, runOptions) => seams.run(command, command === GIT ? ["--no-replace-objects", "--no-lazy-fetch", ...args] : args, { ...runOptions, ...(command === GIT ? { env: { ...env, GIT_LITERAL_PATHSPECS: "1" } } : {}) }) };
-      const reconciliation = reconcileChangelog(fenced, cwd, { range, changelogPath: changelog, changelogPathKind: "target-tree", changelogText: section, ownerRepo: target.slug, fragmentNames: [] });
+      const reconciliation = reconcileChangelog(fenced, cwd, { range, changelogPath: changelog, changelogPathKind: "target-tree", changelogText: section, ownerRepo: target.slug, host, fragmentNames: [] });
       if (reconciliation.releasePrAllowance?.verdict === "terminal-unreadable" || reconciliation.releasePrAllowance?.verdict === "history-unreadable") throw new Unreadable(reconciliation.releasePrAllowance.detail);
       if (!reconciliation.ok) return { ok: false, exit: 1, reason: `CON-33 range is not reconciled: missing PRs ${reconciliation.missing.join(", ")}` };
     }

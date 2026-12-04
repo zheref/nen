@@ -4817,10 +4817,12 @@ default branch must each enable `childAutonomy` in `nen/workflow.json`. For exam
    and base commit, the draft and review holds, the three workflow policies, base
    protections, parent auto-merge status and authorization. It also reevaluates Ready and its
    approval requirements at the same head and base. It records intent in
-   `.nen/child-merges.json` before asking GitHub for a merge commit matched to the
-   judged head. GitHub pins the head only. Nen checks the resulting base and state
-   and records the outcome. An unreadable intent ledger blocks the attempt, and a
-   failed outcome write requires checking the PR before retrying.
+   `<git-common-dir>/.nen/child-merges.json` before asking GitHub for a merge commit
+   matched to the judged head. Every worktree shares this ledger. GitHub pins the
+   head only. Nen checks the resulting base and state, and records an outcome
+   even when the attempt fails or GitHub cannot confirm it. An unreadable intent
+   ledger blocks the attempt. A failed outcome write requires checking the PR
+   before retrying.
 
 Set `childAutonomy.enabled` to `false` in the default branch's workflow to turn
 off this route repository-wide. Removing the block also turns it off. To stop a
@@ -10431,8 +10433,10 @@ and on origin.
 
 - `marker` allows uncollated fragments. The annotation records the mode and fragment count.
 - `release` is the default. Its previous tag must point to an earlier ancestor.
-  It needs an empty or absent Unreleased section, a dated target section,
-  no uncollated fragments, and complete PR citations in that target section.
+  It needs a full Git history, an empty or absent Unreleased section, a dated
+  target section, no uncollated fragments, and complete PR citations in that
+  target section. The shared changelog convention accepts a version heading
+  with a release theme. Citations must name the origin's GitHub host and repository.
   Nested change headings belong to their enclosing release. A version
   heading starts a new section, including when its heading level differs.
   The terminal collation-PR allowance reads the changelog path from the

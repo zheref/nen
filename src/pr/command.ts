@@ -937,8 +937,8 @@ merge --child (zheref/nen#570):
   exact base. Default, human-gated and protected bases refuse, as do drafts
   and outstanding GitHub review decisions. --require-head is mandatory.
   The pinned head and base must pass Ready, body, criteria, closing-link and
-  policy-file gates. --run rechecks live authority and records intent before
-  the head-matched merge, then records the outcome in .nen/child-merges.json.
+  policy-file gates. --run rechecks live authority, then records intent and
+  the outcome in <git-common-dir>/.nen/child-merges.json, shared by worktrees.
   Omit --run for a plan. Set childAutonomy.enabled to false in the default
   branch workflow to disable this route. --child is mutually exclusive with
   --delivery and --release-unit.

@@ -16,8 +16,9 @@ usage:
   --at      REQUIRED, and never defaulted to HEAD. 'Cut from main' is not an
             instruction a script can follow -- pin the exact reconciled
             commit explicitly.
-  --mode    release (default) requires collated dated CHANGELOG, empty fragments,
-            and previous..target PR reconciliation. marker allows fragments.
+  --mode    release (default) requires full history, collated dated CHANGELOG,
+            empty fragments, and previous..target PR reconciliation on the
+            origin's GitHub host. marker allows fragments.
             Both check RELEASE_HOLD, the previous published tag, and reachability
             from the remote default branch (--trunk defaults to main).
   --changelog     alternate path when the target has no CHANGELOG.md.
