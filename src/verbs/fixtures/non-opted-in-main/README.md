@@ -26,3 +26,8 @@ NEN-531 additive output update: scenario vii now names the failing check's
 conclusion in text and includes the structured `checks` detail. Its verdict,
 exit codes, policy reads, warnings, and version-collision behavior stay unchanged;
 all six other scenarios retain their original golden bytes.
+
+NEN-722 adds one request-history note to each `--explain` scenario. All
+seven have no round caps or pending requests. The note uses the existing
+timeline-read decision, and the JSON, plain verdicts, exits and reads are
+the same as in the comparison above.
