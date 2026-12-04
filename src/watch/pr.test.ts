@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checksSettled, pendingCheckLabels } from "../gates/predicates.js";
+import { checksSettled, pendingCheckLabels, waitingCheckEntries } from "../gates/predicates.js";
 import { evaluateReady } from "../gates/ready.js";
 import { parseCheckRollup } from "../github/parse.js";
 import type { RollupEntry } from "../github/types.js";
@@ -58,8 +58,24 @@ describe("checksSettled -- every latest check has a verdict, red included", () =
     const entries = rollup([success, inProgress, cancelled]);
     expect(checksSettled(successAndCancellation)).toBe(true);
     expect(pendingCheckLabels(successAndCancellation)).toEqual([]);
-    expect.soft(checksSettled(entries)).toBe(true);
-    expect.soft(pendingCheckLabels(entries)).toEqual([]);
+    expect(checksSettled(entries)).toBe(true);
+    expect(pendingCheckLabels(entries)).toEqual([]);
+  });
+
+  it("#728: a cancelled check settles and stops waiting for a runner", () => {
+    const queued = { name: "build", status: "QUEUED", conclusion: null, startedAt: "2026-01-01T00:00:00Z" };
+    const waiting = rollup([queued]);
+    expect(checksSettled(waiting)).toBe(false);
+    expect(pendingCheckLabels(waiting)).toEqual(["build"]);
+    expect(waitingCheckEntries(waiting)).toEqual(waiting);
+
+    const entries = rollup([
+      queued,
+      { name: "build", status: "COMPLETED", conclusion: "CANCELLED", startedAt: "2026-01-01T00:01:00Z" },
+    ]);
+    expect(checksSettled(entries)).toBe(true);
+    expect(pendingCheckLabels(entries)).toEqual([]);
+    expect(waitingCheckEntries(entries)).toEqual([]);
   });
 
   it("a PENDING or EXPECTED status context holds it open; ERROR settles it", () => {

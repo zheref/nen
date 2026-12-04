@@ -366,7 +366,7 @@ export function pendingCheckLabels(entries: readonly RollupEntry[]): string[] {
 const WAITING_RUN_STATUSES: ReadonlySet<string> = new Set(["QUEUED", "WAITING", "PENDING", "REQUESTED"]);
 
 export function waitingCheckEntries(entries: readonly RollupEntry[]): RollupEntry[] {
-  return latestChecks(entries).filter((entry): boolean =>
+  return latestChecks(entries, "judge-latest").filter((entry): boolean =>
     entry.kind === "check_run"
       ? entry.conclusion === null && entry.status !== null && WAITING_RUN_STATUSES.has(entry.status)
       : !checkSettled(entry),
