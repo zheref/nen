@@ -36,6 +36,7 @@ import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { samePath } from "../canon/paths.js";
 import { defaultSeams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
 import { KEY_FILE, MANIFEST_CONTRACT, MANIFEST_CONTRACT_V1, MANIFEST_FILE, WORKTREE_CONTRACT } from "./worktree.js";
 
@@ -77,6 +78,12 @@ function usableGit(): boolean {
 }
 
 const HAVE_GIT = usableGit();
+
+// NN#712: multi-step cases on the shared Windows pool straddled 5s
+// (4.93s passing, 5.07–5.13s timing out), and on macOS "a copy no longer named is
+// removed ..." timed out at 5s (run 46520638831, head 434a63fc). The platform
+// rule is in src/testing/suite-budget.ts.
+
 /** A real symlink on disk needs a privilege on Windows that CI does not grant; those fixtures are POSIX-only. */
 const LINKS = process.platform !== "win32";
 
@@ -227,7 +234,7 @@ function publishPr(w: World, number = 650): string {
 
 const prArgs = (head: string, number = 650): string[] => ["--name", "kagutsuchi", "--pr", String(number), "--head", head];
 
-describe.skipIf(!HAVE_GIT)("NN#650 pinned PR worktrees", () => {
+describe.skipIf(!HAVE_GIT)("NN#650 pinned PR worktrees", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("AC-1 creates detached at the pinned PR head and copies the same ignored files", async () => {
     const w = world();
     const head = publishPr(w);
@@ -400,7 +407,7 @@ describe.skipIf(!HAVE_GIT)("NN#650 pinned PR worktrees", () => {
   });
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world per test", () => {
+describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world per test", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("refuses a missing --name, a missing --base, a bad name, a bad copy path and a non-checkout, all at exit 2", async () => {
     const w = world();
     expect((await wc(["--base", "main"], w.C)).code).toBe(2);
@@ -877,6 +884,9 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
     expect(later.doc["removed"]).toEqual([{ path: SECRET, action: "removed" }]);
   });
 
+  // Builds a real Git world, creates a worktree and runs two more commands.
+  // Windows run 45722593596 exceeded the 5s default under shared-runner load;
+  // use the same bounded 20s allowance as catchup.integration's real-Git cases.
   it("a v0.1 record's entries are kept as unverifiable, and the record is rewritten as v0.2 (N3)", async () => {
     const w = await worldWithWorktree();
     const sha256 = createHash("sha256").update(readFileSync(join(w.W, SECRET))).digest("hex");
@@ -888,7 +898,7 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
     expect(readRecord(w)).toEqual({ contract: MANIFEST_CONTRACT, copies: [{ path: SECRET, hmac: null }] });
     rmSync(join(w.W, SECRET));
     expect((await wc(KG, w.C, true)).doc["kept"]).toEqual([]);
-  });
+  }, 20_000);
 
   it("a crashed run's leftovers in the worktree git dir are swept on the next real run, and only those (N2)", async () => {
     const w = await worldWithWorktree();

@@ -440,9 +440,10 @@ export const defaultDeps: PrReadyDeps = {
 // printing. The report carries it; a caller that wants it reads the report.
 export const CONTRACT = "nen.pr.ready/v0.1";
 
-export type Verdict = "ready" | "not-ready" | "unevaluated";
+export type Verdict = "ready" | "not-ready" | "unevaluated" | "merged" | "closed";
 
 export interface ReadyReport {
+  readonly terminal?: { readonly state: "merged" | "closed"; readonly mergeCommit: string | null };
   /** #532: caller-supplied inputs without a base gate produce a judgement. */
   readonly authority?: "caller-supplied";
   readonly contract: string;
@@ -496,7 +497,7 @@ export interface ReadyMeta {
   readonly headSha: string | null;
   readonly reviewers: readonly string[];
   readonly approvers: readonly string[];
-  readonly approvalPolicy: "required" | "review-round-only";
+  readonly approvalPolicy: "required" | "review-round-only" | "merge-is-approval";
   readonly roundPolicy: RoundPolicy;
   readonly excludeRun: string | null;
   /**
@@ -1187,10 +1188,15 @@ export type GatesPathClass =
   /** A file outside the checkout: the caller's word. */
   | "outside";
 
-/** `dev`+`ino` of a path, or `null` when it cannot be stat'ed. */
+/**
+ * `dev`+`ino` of a path, or `null` when it cannot be stat'ed. Read as
+ * BigInt: NTFS file ids are 64-bit, and a JS number keeps only 53 bits, so on
+ * Windows two different files could share a numeric `ino` and a head file
+ * would be taken for the checkout's own `nen/gates.json`.
+ */
 function fileIdentity(path: string): string | null {
   try {
-    const stats = statSync(path);
+    const stats = statSync(path, { bigint: true });
     return `${String(stats.dev)}:${String(stats.ino)}`;
   } catch {
     return null;
@@ -1392,6 +1398,9 @@ export function renderExplain(report: ReadyReport): string[] {
   for (const note of report.meta.notes) lines.push(`  note: ${note}`);
   if (report.meta.roundCounts !== undefined) {
     for (const line of renderRoundCounts(report.meta.roundCounts)) lines.push(line);
+  }
+  for (const check of report.conjuncts.find((row) => row.id === "checks-green")?.checks ?? []) {
+    lines.push(`  ${check.excluded ? "EXCLUDED" : "CHECK"} ${check.name}: ${check.conclusion}`);
   }
   for (const line of renderRunnerAvailability(report.meta.runnerAvailability)) lines.push(line);
   lines.push("");
@@ -1948,6 +1957,26 @@ export async function readReady(
     } };
   }
 
+  const observedState = fetched.state["pr_state"];
+  if (observedState === "MERGED" || observedState === "CLOSED") {
+    const state = observedState === "MERGED" ? "merged" : "closed";
+    const mergeCommit = typeof fetched.state["merge_commit"] === "string" ? fetched.state["merge_commit"] : null;
+    const report = unevaluatedReport(ref, deps.now(), deps.executable(), applied, policy, stallMinutes, excludeRun, excludeCheckNames, [...flagWarnings(applied), ...applied.warnings], `PR is ${state}`, "No readiness decision is needed for a terminal pull request.");
+    const human = applied.identities.approvalPolicy === "merge-is-approval"
+      ? applied.identities.reviewer(applied.identities.defaultApprovers[0] ?? "") : undefined;
+    const merger = fetched.state["merged_by"];
+    const humanApproved = state === "merged" && fetched.state["approval_policy_read"] === true &&
+      (applied.read === "base" || applied.read === "gates-flag") && human?.kind === "human" &&
+      fetched.state["merged_by_type"] === "User" && typeof merger === "string" && human.loginPattern.test(merger);
+    const declaration = applied.read === "base"
+      ? `the recorded PR base declaration at ${String(fetched.state["base_sha"])}`
+      : `the caller-supplied gates declaration ${applied.path ?? "(unknown path)"}`;
+    const approval = human === undefined ? "" : humanApproved
+      ? `; GitHub recorded ${human.name} (${merger}) as the merger; the merge counts as the human approval decision under ${declaration}; merge-time policy was not verified; no review was created`
+      : "; human approval decision not confirmed: no merge by the declared human was verified";
+    return verdictOf({ ...report, judgedHead: githubHead === "" ? null : githubHead, meta: { ...report.meta, requiredHead: requiredHead ?? null, warnings: [...report.meta.warnings, ...fetched.warnings] }, conjuncts: [], verdict: state, gateLine: `${state}: merge commit ${mergeCommit ?? "(none recorded)"}${approval}`, terminal: { state, mergeCommit } });
+  }
+
   // ── the local tip, for the warning only ──────────────────────────────────
   //
   // zheref/nen#245's second half: without the flag, a caller standing in a
@@ -2386,6 +2415,15 @@ function unevaluatedReport(
 }
 
 function emit(io: Io, json: boolean, explain: boolean, report: ReadyReport): number {
+  if (report.terminal !== undefined) {
+    if (json) io.out(JSON.stringify(report, null, 2));
+    else {
+      io.out(plainLine(`${report.meta.repo}#${report.meta.pr}: ${report.gateLine}`));
+      io.out(plainLine(judgedHeadLine(report)));
+    }
+    return 10;
+  }
+
   if (json) {
     // `--json` WINS over `--explain`: the JSON already carries the table and the
     // caveats `--explain` renders, so printing both would put a human report on
@@ -2407,6 +2445,7 @@ function emit(io: Io, json: boolean, explain: boolean, report: ReadyReport): num
     // What a DECLARATION removed from CON-32(a), on the default output itself
     // (zheref/nen#249, Feitan F2): no widened verdict without its ruling.
     for (const notice of declarationNotices(report)) io.out(plainLine(`  ${notice}`));
+    for (const check of report.conjuncts.find((row) => row.id === "checks-green")?.checks ?? []) io.out(plainLine(`  ${check.excluded ? "EXCLUDED" : "CHECK"} ${check.name}: ${check.conclusion}`));
     for (const id of report.failing.slice(1)) {
       const row = report.conjuncts.find((conjunct): boolean => conjunct.id === id);
       if (row !== undefined) io.out(plainLine(`  also FAILED ${row.clause}: ${row.reason ?? row.title}`));
@@ -2423,5 +2462,5 @@ function emit(io: Io, json: boolean, explain: boolean, report: ReadyReport): num
       `${PROGRAM}: this pull request could NOT be evaluated, which is a finding and never a pass. ${report.remedy ?? ""}`,
     );
   }
-  return report.verdict === "ready" ? 0 : 1;
+  return report.verdict === "merged" || report.verdict === "closed" ? 10 : report.verdict === "ready" ? 0 : 1;
 }

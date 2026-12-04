@@ -364,7 +364,7 @@ describe("evaluateReady -- every row is evaluated; the verdict stays the conjunc
     expect(evaluation.failing).toEqual(["checks-green", "unresolved-threads"]);
     // `firstFailing` and the LINE are exactly what they were: the first failure.
     expect(evaluation.firstFailing).toBe("checks-green");
-    expect(evaluation.line).toBe("not-ready: required checks reported but are not all green (CON-32a) — failing: windows / test");
+    expect(evaluation.line).toBe("not-ready: required checks reported but are not all green (CON-32a) — failing: windows / test (FAILURE)");
     const threads = evaluation.conjuncts.find((c): boolean => c.id === "unresolved-threads");
     expect(threads?.status).toBe("failed");
     expect(threads?.reason).toBe("not-ready: 2 unresolved review thread(s) (CON-32d)");
@@ -486,7 +486,7 @@ describe("evaluateReady -- CON-32(a), transcribed reason strings", () => {
       readyState({ checks: [{ name: "ci / build", status: "COMPLETED", conclusion: "FAILURE" }] }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe("not-ready: required checks reported but are not all green (CON-32a) — failing: ci / build");
+    expect(evaluation.line).toBe("not-ready: required checks reported but are not all green (CON-32a) — failing: ci / build (FAILURE)");
   });
 
   it("a PENDING run whose conclusion gh wrote as \"\" is judged, and never ready (zheref/nen#304)", () => {
@@ -617,7 +617,7 @@ describe("evaluateReady -- --exclude-check (zheref/hatsu#81)", () => {
       { ...OPTIONS, excludeCheckNames: ["readiness"] },
     );
     expect(evaluation.ready).toBe(false);
-    expect(evaluation.line).toBe("not-ready: required checks reported but are not all green (CON-32a) — failing: ci / build");
+    expect(evaluation.line).toBe("not-ready: required checks reported but are not all green (CON-32a) — failing: ci / build (FAILURE)");
   });
 
   it("a comma-joined multi-name exclusion drops every named check", () => {
@@ -2371,5 +2371,100 @@ describe("evaluateReady -- round_check_producer (zheref/nen#546)", () => {
       { checkSuiteId: 1, runId: 10, path: ".github/workflows/a.yml", repository: "o/r", event: "push", pullRequests: [{ number: 7, baseRef: "main" }], jobIds: [11] },
       { checkSuiteId: 4, runId: null, path: ".github/workflows/a.yml", repository: "o/r", event: "push", pullRequests: [], jobIds: null },
     ]);
+  });
+});
+
+describe("per-check readiness evidence (#531)", () => {
+  it("names all failing and pending checks, with exclusions separated in JSON", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({ checks: [greenCheck(), { name: "ubuntu real error", status: "COMPLETED", conclusion: "FAILURE" }, { name: "pending macOS", status: "QUEUED", conclusion: null }, { name: "offline windows", status: "QUEUED", conclusion: null }] }), { ...OPTIONS, excludeCheckNames: ["offline windows"] });
+    const row = evaluation.conjuncts.find((row) => row.id === "checks-green");
+    expect(row?.reason).toContain("ubuntu real error (FAILURE)");
+    expect(row?.reason).toContain("pending macOS (PENDING)");
+    expect(row?.checks).toEqual(expect.arrayContaining([{ name: "offline windows", conclusion: "PENDING", excluded: true }, { name: "ubuntu real error", conclusion: "FAILURE", excluded: false }]));
+  });
+  it("keeps per-check facts on an all-skipped non-green row", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({ checks: [{ name: "not run", status: "COMPLETED", conclusion: "SKIPPED" }] }), OPTIONS);
+    expect(evaluation.conjuncts.find((row) => row.id === "checks-green")?.checks).toEqual([{ name: "not run", conclusion: "SKIPPED", excluded: false }]);
+  });
+});
+
+it("does not report terminal STALE/STARTUP_FAILURE checks as pending (#531)", () => {
+  for (const conclusion of ["STALE", "STARTUP_FAILURE"]) {
+    const evaluation = evaluateReady(IDENTITIES, readyState({ checks: [{ name: "terminal failure", status: "COMPLETED", conclusion }] }), OPTIONS);
+    expect(evaluation.line).toContain(conclusion);
+    expect(evaluation.line).not.toContain("pending:");
+  }
+});
+
+ it("keeps anonymous failing checks separate from anonymous successes (#531)", () => {
+  const evaluation = evaluateReady(IDENTITIES, readyState({ checks: [{ status: "COMPLETED", conclusion: "FAILURE" }, { status: "COMPLETED", conclusion: "SUCCESS" }] }), OPTIONS);
+  const row = evaluation.conjuncts.find((row) => row.id === "checks-green");
+  expect(row?.reason).toContain("unnamed check (FAILURE)");
+  expect(row?.reason).not.toContain("SUCCESS");
+});
+it("reports the older evaluated attempt beside an excluded newer run (#531)", () => {
+  const evaluation = evaluateReady(IDENTITIES, readyState({ checks: [
+    { name: "build", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-01-01T00:00:00Z", detailsUrl: "https://github.com/o/r/actions/runs/10/job/1" },
+    { name: "build", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-01-02T00:00:00Z", detailsUrl: "https://github.com/o/r/actions/runs/20/job/2" },
+  ], exclude_run_id: "20" }), OPTIONS);
+  const row = evaluation.conjuncts.find((row) => row.id === "checks-green");
+  expect(row?.reason).toContain("build (FAILURE)");
+  expect(row?.checks).toEqual([
+    { name: "build", conclusion: "FAILURE", excluded: false },
+    { name: "build", conclusion: "SUCCESS", excluded: true },
+  ]);
+});
+
+
+describe("named human merge decision (NEN-661/AC-2, AC-3, AC-5)", () => {
+  const config = JSON.parse(readFileSync(new URL("../schema/fixtures/human-merge/nen/gates.json", import.meta.url), "utf8"));
+  const ids = parseGateIdentities("gates.json", config);
+  const own = readyState({ author: "solo-maintainer", author_type: "User", reviews: [{ author: "review-bot", state: "COMMENTED", commit_id: HEAD, submitted_at: NOW }] });
+  it("retains the named approver outside base_reviewers and only promises readiness for their decision", () => {
+    const result = evaluateReady(ids, own, OPTIONS);
+    expect(result.ready).toBe(true);
+    expect(result.context.approvers).toEqual(["maintainer"]);
+    expect(result.line).toContain("the merge decision remains with maintainer (solo-maintainer)");
+    expect(result.line).toContain("no human approval is inferred and no merge has occurred");
+    expect(result.line).toContain("does not authorize an agent merge");
+    expect(own.reviews).toHaveLength(1);
+  });
+  it.each([
+    [{ checks: [{ ...greenCheck(), conclusion: "FAILURE" }] }, "checks-green"],
+    [{ reviews: [] }, "rounds-owed"],
+    [{ unresolved_threads: 1 }, "unresolved-threads"],
+    [{ author: "someone-else" }, "approvals-at-head"],
+    [{ author: undefined }, "approvals-at-head"],
+    [{ author_type: "Bot" }, "approvals-at-head"],
+    [{ author_type: undefined }, "approvals-at-head"],
+  ])("retains other conditions and refuses an unverified author: %j", (change, failure) => {
+    const result = evaluateReady(ids, { ...own, ...(change as object) }, OPTIONS);
+    expect(result.ready).toBe(false);
+    expect(result.failing).toContain(failure);
+  });
+  it("does not promise readiness in the approval limb while another condition fails", () => {
+    const result = evaluateReady(ids, { ...own, unresolved_threads: 1 }, OPTIONS);
+    expect(result.ready).toBe(false);
+    expect(JSON.stringify(result)).not.toContain("ready for the human merge decision");
+    expect(JSON.stringify(result)).toContain("no human approval is inferred");
+  });
+  it("does not deny an actual conditional approval", () => {
+    const conditional = parseGateIdentities("gates.json", { ...config, reviewers: [config.reviewers[0], { ...config.reviewers[1], approves_when_posted_at_head: true }] });
+    const result = evaluateReady(conditional, { ...own, reviews: [{ author: "review-bot", state: "APPROVED", commit_id: HEAD, submitted_at: NOW }] }, OPTIONS);
+    expect(result.ready).toBe(true);
+    expect(result.line).not.toContain("no review approval");
+    expect(result.context.approvers).toEqual(["maintainer", "review-bot"]);
+  });
+  it("does not waive a human's separately configured review round", () => {
+    const withRound = parseGateIdentities("gates.json", { ...config, base_reviewers: ["review-bot", "maintainer"] });
+    expect(evaluateReady(withRound, own, OPTIONS).ready).toBe(false);
+  });
+  it("keeps required-policy behavior unchanged", () => {
+    const required = parseGateIdentities("gates.json", { ...config, approval_policy: "required", base_reviewers: ["review-bot", "maintainer"] });
+    expect(evaluateReady(required, own, OPTIONS).ready).toBe(false);
+  });
+  it("keeps conditional approvers binding", () => {
+    const conditional = parseGateIdentities("gates.json", { ...config, reviewers: [config.reviewers[0], { ...config.reviewers[1], approves_when_posted_at_head: true }] });
+    expect(evaluateReady(conditional, own, OPTIONS).firstFailing).toBe("approvals-at-head");
   });
 });
