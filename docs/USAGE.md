@@ -3299,8 +3299,9 @@ lines, and reports every number/source. The prefix is uppercase letters and
 digits, starting with a letter. A PR counts only the rows it introduces: for
 each ID, the added rows beyond how many its own merge base already carries.
 Editing a row keeps that count, so an edited row is neither a new ID nor a
-collision; adding a second row with an ID the merge base already holds raises
-it and is reported as a collision. Every open PR is read, whoever opened it.
+collision. When a diff edits a row and adds a duplicate, replacements in the
+same edit block are paired first so the collision reports the introduced row.
+Every open PR is read, whoever opened it.
 A clean read yields maximum+1; any collision
 names all observed sources and refuses allocation (`nextId:null`). Missing
 base file, incomplete reads or unsafe integer IDs never invent an empty ID
@@ -3314,7 +3315,7 @@ This is an observation, not a lock or a write: refetch before acting.
 ids: [{id, source, line}], collisions, errors }`; top-level failures carry
 `complete:false, reason`. Exit 0 complete/collision-free, 1 collision, unsafe
 ID or unreadable evidence, 2 malformed invocation. The same completeness budgets as
-`added-lines` apply; base text is capped at 100,000 rows.
+`added-lines` apply. Base text is capped at 100,000 rows, with or without a final LF.
 
 ### `nen pr fetch`
 

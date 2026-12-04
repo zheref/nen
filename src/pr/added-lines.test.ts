@@ -91,6 +91,36 @@ describe("complete open-PR added lines and next stable id (#456)", () => {
     expect(duplicate.collisions).toEqual([3]);
     expect(duplicate.ids.filter((row) => row.id === 3).map((row) => row.source)).toEqual([`base ${A}`, `PR #1 (effort-1@${H})`]);
   });
+  it("points to the introduced duplicate when the same PR edits the existing row", () => {
+    const edited = BASE.replace("two", "two, reworded");
+    for (const [head, expectedLine] of [
+      [edited + "| PT-2 | duplicate |\n", 4],
+      ["| PT-2 | duplicate |\n" + edited, 1],
+    ] as const) {
+      const report = nextId(fixture({ head }).seams, target, path, "PT", null);
+      expect(report.nextId).toBe(null);
+      expect(report.collisions).toEqual([2]);
+      expect(report.ids.filter((row) => row.source.startsWith("PR #1"))).toEqual([
+        { id: 2, source: `PR #1 (effort-1@${H})`, line: expectedLine },
+      ]);
+    }
+  });
+  it("treats a row moved across unchanged lines as an existing ID", () => {
+    const head = BASE.replace("| PT-1 | one |\n", "") + "| PT-1 | one, moved |\n";
+    const report = nextId(fixture({ head }).seams, target, path, "PT", null);
+    expect(report.complete).toBe(true);
+    expect(report.nextId).toBe(4);
+    expect(report.ids.map((row) => row.source)).toEqual([`base ${A}`, `base ${A}`, `base ${A}`]);
+  });
+  it("allows exactly 100,000 base rows with or without a terminal LF", () => {
+    const base = "row\n".repeat(99_999) + "| PT-1 | last |";
+    for (const suffix of ["", "\n"]) {
+      const report = nextId(fixture({ base: base + suffix, noPulls: true }).seams, target, path, "PT", null);
+      expect(report.complete).toBe(true);
+      expect(report.nextId).toBe(2);
+      expect(report.ids[0]?.line).toBe(100_000);
+    }
+  });
   it("refuses an id beyond the safe integer range by name at exit 1, never throwing", async () => {
     const huge = nextId(fixture({ head: BASE + "| PT-99999999999999999999 | huge |\n" }).seams, target, path, "PT", null);
     expect(huge.complete).toBe(false);

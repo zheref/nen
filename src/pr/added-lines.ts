@@ -3,7 +3,7 @@ import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { GH, type Seams } from "../seam/exec.js";
 import type { Target } from "../github/target.js";
-import { changedLines } from "../release/linediff.js";
+import { changedLines, type ChangedLine } from "../release/linediff.js";
 import type { ReleaseLineMatcher } from "../schema/releasepattern.js";
 export const ADDED_LINES_CONTRACT = "nen.pr.added-lines/v0.1";
 export const NEXT_ID_CONTRACT = "nen.pr.next-id/v0.1";
@@ -154,14 +154,16 @@ function pullUnmoved(current: Record<string, unknown>, pull: Pull): boolean {
   return head === pull.head && base === pull.base && current["state"] === "open";
 }
 export function addedLines(seams: Seams, target: Target, path: string, pattern: ReleaseLineMatcher | null = null): AddedLinesReport {
-  return readAddedLines(seams, target, path, pattern, new ImmutableFiles(seams, target));
+  return readAddedLines(seams, target, path, pattern);
 }
-function readAddedLines(seams: Seams, target: Target, path: string, pattern: ReleaseLineMatcher | null, files: ImmutableFiles): AddedLinesReport {
+function readAddedLines(seams: Seams, target: Target, path: string, pattern: ReleaseLineMatcher | null, introducedPrefix: string | null = null): AddedLinesReport {
   validateReadPath(path);
   const pulls = openPulls(seams, target);
   const keep = boundedFilter(pattern);
+  const files = new ImmutableFiles(seams, target);
   const lines: AddedLine[] = [];
   const results: PullRead[] = [];
+  let selectedCount = 0;
   for (const pull of pulls) {
     if ("error" in pull) {
       results.push(pull);
@@ -177,8 +179,10 @@ function readAddedLines(seams: Seams, target: Target, path: string, pattern: Rel
       const selected = changes.filter((change) => change.side === "added" && keep(change.text));
       const current = object(readJson(seams, `repos/${target.slug}/pulls/${pull.number}`), "PR reread");
       if (!pullUnmoved(current, pull)) throw new Error("PR head/base/state moved during the read; refetch before reserving an id");
-      if (lines.length + selected.length > MAX_ROWS) throw new Error("added-line row budget exceeded");
-      lines.push(...selected.map((change) => ({ pr: pull.number, headRef: pull.headRef, headSha: pull.head, baseSha: base, line: change.line, text: change.text })));
+      if (selectedCount + selected.length > MAX_ROWS) throw new Error("added-line row budget exceeded");
+      const reported = introducedPrefix === null ? selected : introducedIdRows(changes, introducedPrefix);
+      lines.push(...reported.map((change) => ({ pr: pull.number, headRef: pull.headRef, headSha: pull.head, baseSha: base, line: change.line, text: change.text })));
+      selectedCount += selected.length;
       results.push({ pr: pull.number, headRef: pull.headRef, error: null });
     } catch (error) { results.push({ pr: pull.number, headRef: pull.headRef, error: error instanceof Error ? error.message : String(error) }); }
   }
@@ -203,27 +207,59 @@ function idDigits(text: string, prefix: string): string | null {
 function idKey(digits: string): string {
   return BigInt(digits).toString();
 }
-/** How many rows carry each id in one text. */
-function idCounts(text: string, prefix: string): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const line of text.split("\n")) {
-    const digits = idDigits(line, prefix);
-    if (digits !== null) counts.set(idKey(digits), (counts.get(idKey(digits)) ?? 0) + 1);
+/** Split edits at unchanged lines, using one cursor for each side of the diff. */
+function* editBlocks(changes: readonly ChangedLine[]): Iterable<readonly ChangedLine[]> {
+  let baseLine = 1;
+  let headLine = 1;
+  let block: ChangedLine[] = [];
+  for (const change of changes) {
+    const gap = change.line - (change.side === "removed" ? baseLine : headLine);
+    if (gap > 0 && block.length > 0) {
+      yield block;
+      block = [];
+    }
+    baseLine += gap;
+    headLine += gap;
+    if (change.side === "removed") baseLine++;
+    else headLine++;
+    block.push(change);
   }
-  return counts;
+  if (block.length > 0) yield block;
 }
+
 /**
- * Per id, how many rows a PR's head carries beyond its own merge base: the
- * rows the PR INTRODUCES. An edit (the diff's removed-plus-added pair) leaves
- * the count unchanged and introduces nothing; a second row with an id the
- * merge base already holds raises it and is a new row like any other.
+ * Match replacements by id within each edit block before pairing unmatched
+ * removals and additions across blocks. The latter covers rows moved within
+ * the file. Only the remaining additions increase the merge base's counts.
  */
-function introducedIds(mergeBase: string, head: string, prefix: string): Map<string, number> {
-  const before = idCounts(mergeBase, prefix);
-  const introduced = new Map<string, number>();
-  for (const [key, count] of idCounts(head, prefix)) {
-    const extra = count - (before.get(key) ?? 0);
-    if (extra > 0) introduced.set(key, extra);
+function introducedIdRows(changes: readonly ChangedLine[], prefix: string): ChangedLine[] {
+  const unmatchedRemovals = new Map<string, number>();
+  const additions: { change: ChangedLine; key: string }[] = [];
+  for (const block of editBlocks(changes)) {
+    const removals = new Map<string, number>();
+    for (const change of block) {
+      if (change.side !== "removed") continue;
+      const digits = idDigits(change.text, prefix);
+      if (digits === null) continue;
+      const key = idKey(digits);
+      removals.set(key, (removals.get(key) ?? 0) + 1);
+    }
+    for (const change of block) {
+      if (change.side !== "added") continue;
+      const digits = idDigits(change.text, prefix);
+      if (digits === null) continue;
+      const key = idKey(digits);
+      const count = removals.get(key) ?? 0;
+      if (count > 0) removals.set(key, count - 1);
+      else additions.push({ change, key });
+    }
+    for (const [key, count] of removals) unmatchedRemovals.set(key, (unmatchedRemovals.get(key) ?? 0) + count);
+  }
+  const introduced: ChangedLine[] = [];
+  for (const { change, key } of additions) {
+    const count = unmatchedRemovals.get(key) ?? 0;
+    if (count > 0) unmatchedRemovals.set(key, count - 1);
+    else introduced.push(change);
   }
   return introduced;
 }
@@ -237,11 +273,10 @@ export function nextId(seams: Seams, target: Target, path: string, prefix: strin
   if (typeof commit !== "string" || !SHA.test(commit)) throw new Error("base ref did not resolve to an immutable commit");
   const text = new ImmutableFiles(seams, target).read(path, commit);
   if (text === null) throw new Error(`'${path}' is absent at base ${commit}; no id space was read`);
-  if (text.split("\n").length > MAX_ROWS) throw new Error("base row budget exceeded");
-  // The PR reads keep their own budgets; the merge-base texts re-read below
-  // come out of this instance's cache, never a second network read.
-  const files = new ImmutableFiles(seams, target);
-  const added = readAddedLines(seams, target, path, null, files);
+  const baseRows = text.split("\n");
+  if (baseRows.at(-1) === "") baseRows.pop();
+  if (baseRows.length > MAX_ROWS) throw new Error("base row budget exceeded");
+  const added = readAddedLines(seams, target, path, null, prefix);
   const finalBase = object(readJson(seams, baseEndpoint), "base ref reread")["sha"];
   if (finalBase !== commit) throw new Error("base ref moved during the read; refetch before reserving an id");
   const ids: IdSighting[] = [];
@@ -251,29 +286,13 @@ export function nextId(seams: Seams, target: Target, path: string, prefix: strin
     if (Number.isSafeInteger(id)) ids.push({ id, source, line });
     else unsafe.push(`unsafe-id: ${prefix}-${digits} at ${source}:${line} is beyond the safe integer range; refusing to allocate`);
   };
-  text.split("\n").forEach((line, index) => {
+  baseRows.forEach((line, index) => {
     const digits = idDigits(line, prefix);
     if (digits !== null) record(digits, `base ${commit}`, index + 1);
   });
-  // A PR reserves only the rows it INTRODUCES: for each id, the added rows
-  // beyond the count its own merge base already carries. A row it edits keeps
-  // that count, so it is neither a new id nor a collision with the base; a
-  // second row reusing a merge-base id raises the count and is recorded, so
-  // it collides with the base's row. Both texts come out of the read cache.
-  const remaining = new Map<number, Map<string, number>>();
   for (const line of added.lines) {
     const digits = idDigits(line.text, prefix);
-    if (digits === null) continue;
-    let left = remaining.get(line.pr);
-    if (left === undefined) {
-      left = introducedIds(files.read(path, line.baseSha) ?? "", files.read(path, line.headSha) ?? "", prefix);
-      remaining.set(line.pr, left);
-    }
-    const key = idKey(digits);
-    const count = left.get(key) ?? 0;
-    if (count <= 0) continue;
-    left.set(key, count - 1);
-    record(digits, `PR #${line.pr} (${line.headRef}@${line.headSha})`, line.line);
+    if (digits !== null) record(digits, `PR #${line.pr} (${line.headRef}@${line.headSha})`, line.line);
   }
   const counts = new Map<number, number>();
   let maximum = 0;
