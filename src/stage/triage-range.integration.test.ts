@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFamily, type Io } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS, REAL_PROCESS_HOOK_MS } from "../testing/suite-budget.js";
 import { stageCommand } from "./command.js";
 
 const WHO = ["-c", "user.name=nen test", "-c", "user.email=nen@example.invalid", "-c", "commit.gpgsign=false"];
@@ -99,7 +100,12 @@ function buckets(run: Run): Omit<Doc, "read"> {
   return { clean, flagged, ignored };
 }
 
-describe.skipIf(!HAVE_GIT)("nen stage triage --range, against the real git (zheref/nen#337)", () => {
+// These real-git cases timed out at the 5s default on the shared Windows pool
+// (failed runs on main 8ec2f186 and on PR heads, 2026-11-30); the platform rule
+// and the evidence are in src/testing/suite-budget.ts.
+// Its beforeAll builds the whole range fixture and timed out at the 10s hook default.
+
+describe.skipIf(!HAVE_GIT)("nen stage triage --range, against the real git (zheref/nen#337)", REAL_PROCESS_SUITE_OPTIONS, () => {
   let root = "";
   let repo = "";
   let init = "";
@@ -224,7 +230,7 @@ describe.skipIf(!HAVE_GIT)("nen stage triage --range, against the real git (zher
     mustGit(repo, [...WHO, "merge", "--quiet", "--no-ff", "-m", "merge the side", "leaky-side"]);
 
     mustGit(repo, ["checkout", "--quiet", "main"]);
-  });
+  }, REAL_PROCESS_HOOK_MS);
 
   afterAll(() => {
     if (root !== "") rmSync(root, { recursive: true, force: true });

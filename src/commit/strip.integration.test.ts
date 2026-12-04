@@ -31,6 +31,7 @@ import type { Command } from "../cli/command.js";
 import { renderCommitMsgHook } from "../scaffold/hook.js";
 import { parseWorkflow, refusedTrailerKeys, trailerAdmitted } from "../schema/workflow.js";
 import { makeTempDir } from "../testing/tempdir.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { commitCommand } from "./command.js";
 
 function git(cwd: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env): { code: number; stdout: string; stderr: string } {
@@ -194,7 +195,11 @@ const sidecar = (repo: string): string => join(repo, ".git", `nen-stripped-trail
 /** Every strip sidecar under the repository's git dir, whatever run wrote it. */
 const sidecars = (repo: string): string[] => readdirSync(join(repo, ".git")).filter((name): boolean => name.startsWith("nen-stripped-trailers"));
 
-describe.skipIf(!HAVE_GIT)("commits.stripInjected through the real hooks (zheref/nen#594)", () => {
+// These real-git cases timed out at the 5s default on the shared Windows pool
+// (failed runs on main 8ec2f186 and on PR heads, 2026-11-30); the platform rule
+// and the evidence are in src/testing/suite-budget.ts.
+
+describe.skipIf(!HAVE_GIT)("commits.stripInjected through the real hooks (zheref/nen#594)", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("(a) opt-in + nen commit write: the commit lands WITHOUT the injected key, the composed trailers intact, exit 4 (AC-1)", async () => {
     const repo = repository(OPT_IN);
     installHarness(repo);

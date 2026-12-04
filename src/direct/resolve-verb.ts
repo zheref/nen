@@ -58,11 +58,11 @@ function mismatchLine(mismatch: Mismatch): string {
     if (compare.verdict === "unread") return `${compare.field} unread`;
     return `${compare.field} ${compare.session} != ${compare.recommended ?? "-"}`;
   });
-  return `mismatch: ${mismatch.match ? "no" : "yes"} (${parts.join("; ")})`;
+  return `mismatch: ${mismatch.match ? "no" : "yes"} (${parts.join("; ")})${mismatch.within === undefined ? "" : `; within: ${mismatch.within}`}${mismatch.readable === false ? "; unread: no readable compare" : ""}`;
 }
 
 export function renderResolution(resolution: Resolution, recorded: string | null): string[] {
-  const { winner, runnerUp, domain, effort } = resolution;
+  const { winner, runnerUp, fallback, domain, effort } = resolution;
   if (resolution.undirectable !== null || winner === null || domain === null || effort === null) {
     const lines = [`undirectable: ${resolution.undirectable ?? "nothing to direct"}`];
     if (recorded !== null) lines.push(`recorded ${recorded}`);
@@ -72,8 +72,15 @@ export function renderResolution(resolution: Resolution, recorded: string | null
     ["", "alias", "surface/tier", "model alias", "restart"],
     sideRow("winner", winner),
     ...(runnerUp === null ? [] : [sideRow("runner-up", runnerUp)]),
+    ...(fallback === null || fallback.basis !== "aggregate" ? [] : [sideRow("fallback (aggregate)", fallback)]),
+    ...(resolution.recommended === null ? [] : [sideRow("recommended", resolution.recommended)]),
   ]);
   if (runnerUp === null) lines.push("runner-up: none distinct");
+  if (fallback !== null && fallback.basis === "aggregate") {
+    lines.push(`fallback: ${fallback.alias} (aggregate)${fallback.substitutes === null ? "" : `, beside runner-up ${fallback.substitutes} in the winner's pool`}`);
+  } else if (fallback === null && runnerUp !== null) {
+    lines.push(`fallback: none in another pool (aggregate); runner-up ${runnerUp.alias} shares the winner's provider and surface`);
+  }
   for (const side of [winner, runnerUp]) {
     if (side !== null && side.substituted !== null) lines.push(`note: ${side.alias} stands in for ${side.substituted}`);
   }
@@ -93,6 +100,7 @@ export function renderResolution(resolution: Resolution, recorded: string | null
     lines.push(`note: nen/workflow.json spells no alias for ${winner.alias} on ${winner.surface ?? "-"} (models block missing or without tier ${winner.tier ?? "-"}); the restart line keeps its placeholder.`);
   }
   for (const pair of resolution.pairs) {
+    if (pair.companion) lines.push(`companion ${pair.job}: role ${pair.role ?? "undeclared"}`);
     const phase = `${pair.phase} ${pair.phaseName}`;
     lines.push(
       `pair ${pair.job} x ${pair.lang}: ${pair.winner.alias}${pair.winner.substituted === null ? "" : ` (for ${pair.winner.substituted})`}, runner-up ${pair.runnerUp.alias}${pair.runnerUp.substituted === null ? "" : ` (for ${pair.runnerUp.substituted})`}  [${pair.domain}, ${phase}, cell ${pair.cell}]`,
@@ -161,6 +169,8 @@ export function runResolve(context: CommandContext): number {
     aggregate: resolution.aggregate,
     winner: resolution.winner,
     runnerUp: resolution.runnerUp,
+    fallback: resolution.fallback,
+    recommended: resolution.recommended,
     effort: resolution.effort,
     mismatch: resolution.mismatch,
     effortId: record ?? null,

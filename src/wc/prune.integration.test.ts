@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runFamily, type Io } from "../index.js";
 import { defaultSeams, type Seams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
 import { parsePrunePlan, type PruneReport } from "./prune.js";
 import { scrubbedGitEnv } from "./worktree.js";
@@ -43,7 +44,11 @@ const local = { kind: "local-branch", ref: "refs/heads/topic", base };
 const remoteItem = { kind: "remote-branch", remote: "origin", ref: "refs/heads/topic", base };
 const tracking = { kind: "remote-ref", remote: "origin", ref: "refs/remotes/origin/topic", base };
 
-describe("wc prune -- explicit targets, real disposable repositories", () => {
+// These real-git cases timed out at the 5s default on the shared Windows pool
+// (failed runs on main 8ec2f186 and on PR heads, 2026-11-30); the platform rule
+// and the evidence are in src/testing/suite-budget.ts.
+
+describe("wc prune -- explicit targets, real disposable repositories", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("honestly refuses unsupported local removals in the default dry run without writes", async () => {
     const w = world(); git(w.repo, "worktree", "add", w.tree, "topic");
     const before = git(w.repo, "show-ref"); const calls: string[][] = [];
