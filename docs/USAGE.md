@@ -12,7 +12,7 @@ repository — the two are the same program, and every example below is written
 with the `nen` spelling. This document covers the binary this repository
 builds — `nen --version` names it, and [CHANGELOG.md](../CHANGELOG.md) says
 what each version changed: 51 command
-families, 190 verbs, every flag checked against that binary.
+families, 191 verbs, every flag checked against that binary.
 
 ## Conventions
 
@@ -1079,7 +1079,7 @@ job that already has one `nen` and wants a pinned second one.
 
 ## Verb index
 
-All 190 verbs, grouped as the README groups them. **Reads** is what a
+All 191 verbs, grouped as the README groups them. **Reads** is what a
 verb actually opens — a taxonomy file under `--repo`, a caller-supplied
 file, `git`, or GitHub through `gh`; it is the fastest way to tell which
 verbs need a token and which run offline. Every verb accepts the global
