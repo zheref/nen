@@ -42,7 +42,9 @@
     "test": {
       "exe": "node",
       "argv": [
-        "node_modules/jest/bin/jest.js",
+        "--eval",
+        "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+        "--",
         "--config",
         "jest.config.cjs",
         "--runInBand",
@@ -52,7 +54,7 @@
       "artifacts": [
         "jest-results.json"
       ],
-      "why": "Recommended adoption recipe, not an observed anonymoussite command. Requires repository-local Jest 29+, babel-jest, babel-preset-gatsby, React Testing Library, jest-environment-jsdom and the fixture-backed jest.config.cjs/preprocessor/setup/mocks. Executes the local pinned Jest entrypoint without npx or implicit installation. Consumer declarations remain the sole execution authority.",
+      "why": "Adoption recipe for Jest 29 and React Testing Library. Node resolves Jest from the lane, including packages hoisted by a workspace. Install the fixture's dependencies and adopt its config, preprocessor, setup and mocks before applying the recipe.",
       "source": "https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/; https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/; fixtures/gatsby-jest (pinned Gatsby 5/React 18/Jest 29 proof)"
     },
     "ui-test": {
@@ -124,7 +126,9 @@
     "coverage": {
       "exe": "node",
       "argv": [
-        "node_modules/jest/bin/jest.js",
+        "--eval",
+        "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+        "--",
         "--config",
         "jest.config.cjs",
         "--runInBand",
@@ -170,7 +174,7 @@
       ],
       "versionFrom": "first-semver-on-stdout",
       "installer": "verify-only",
-      "why": "The repository's floor is Node 18; its CI pins 20. Verify-only for the same reason as every other JS lane: a Node install is a system-wide decision nen does not make. The host Node runtime also executes the repository-local pinned Jest entrypoint after explicit adoption; no global Jest is required.",
+      "why": "The repository's floor is Node 18; its CI pins 20. Verify-only for the same reason as every other JS lane: a Node install is a system-wide decision nen does not make. The host Node runtime resolves Jest from the lane after dependency installation.",
       "source": "anonymoussite/package.json; .github/workflows/deploy.yml",
       "hostTool": true
     },
@@ -249,16 +253,21 @@
         "test",
         "coverage"
       ],
-      "dependency": "jest",
-      "why": "Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no \"jest\" dependency, so node_modules/jest/bin/jest.js would not exist; no test or coverage command is inferred."
-    },
-    {
-      "verbs": [
-        "test",
-        "coverage"
+      "dependencies": [
+        "@babel/core",
+        "@testing-library/dom",
+        "@testing-library/jest-dom",
+        "@testing-library/react",
+        "babel-jest",
+        "babel-preset-gatsby",
+        "gatsby",
+        "identity-obj-proxy",
+        "jest",
+        "jest-environment-jsdom",
+        "react",
+        "react-dom"
       ],
-      "dependency": "babel-preset-gatsby",
-      "why": "Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no \"babel-preset-gatsby\" dependency, which the recipe's preprocessor needs; no test or coverage command is inferred."
+      "why": "Adopt the documented Gatsby/Jest dependencies before using the test or coverage recipe."
     }
   ]
 }

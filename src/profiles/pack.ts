@@ -466,8 +466,8 @@ export interface ProfileMarker {
 export interface ProfileCrossCheck {
   /** The verbs this evidence gates. Each is one of the index's own verbs. */
   readonly verbs: readonly string[];
-  /** An exact package name in the lane root's package.json, or null for a file or plugin check. */
-  readonly dependency: string | null;
+  /** Exact package names required in the lane root's package.json, or null for file and plugin checks. */
+  readonly dependencies: readonly string[] | null;
   /** Any ONE of these matching in the lane's tree is the evidence. */
   readonly markers: readonly ProfileMarker[];
   /**
@@ -906,12 +906,20 @@ function parseCrossChecks(
         "gates no verb. A cross-check exists to withhold a row; one that gates none can never fire, and a rule that can never fire reads exactly like a satisfied one",
       );
     }
-    const dependency = optionalString(path, `${pointer}.dependency`, raw["dependency"]);
+    const dependencyPointer = `${pointer}.dependencies`;
+    const dependencies = raw["dependencies"] === undefined
+      ? null
+      : requireArray(path, dependencyPointer, raw["dependencies"]).map((dependency, at) =>
+          requireString(path, `${dependencyPointer}[${at}]`, dependency),
+        );
     const answered = requireAnsweredToken(path, `${pointer}.answers`, raw["answers"]);
-    if (dependency !== null && (raw["markers"] !== undefined || raw["plugin"] != null || answered !== null)) {
-      throw new SchemaError(path, `${pointer}.dependency`, "a manifest dependency check cannot also declare markers, apply a plugin check, or answer a token");
+    if (dependencies?.length === 0) {
+      throw new SchemaError(path, dependencyPointer, "a manifest dependency check requires at least one package name");
     }
-    const markers = dependency === null
+    if (dependencies !== null && (raw["markers"] !== undefined || raw["plugin"] != null || answered !== null)) {
+      throw new SchemaError(path, dependencyPointer, "a manifest dependency check cannot also declare markers, apply a plugin check, or answer a token");
+    }
+    const markers = dependencies === null
       ? parseMarkers(
           path,
           `${pointer}.markers`,
@@ -932,7 +940,7 @@ function parseCrossChecks(
         }
         return verb;
       }),
-      dependency,
+      dependencies,
       markers,
       answers: answered,
       plugin: parsePluginRule(path, `${pointer}.plugin`, raw["plugin"], markers, answered),

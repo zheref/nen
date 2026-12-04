@@ -339,8 +339,9 @@ function renderProfileSection(pack: ProfilesPack, profile: StackProfile): string
   // gets no heading, which is most of them.
   for (const check of profile.crossChecks) {
     const heading = `### Cross-checks for ${check.verbs.map(code).join(", ")}`;
-    if (check.dependency !== null) {
-      lines.push(heading, "", `${check.why} The lane's own ${code("package.json")} must declare ${code(check.dependency)} as a dependency.`, "");
+    if (check.dependencies !== null) {
+      const packages = check.dependencies.map(code).join(", ");
+      lines.push(heading, "", `${check.why} The lane's own ${code("package.json")} must declare every package in this list: ${packages}.`, "");
       continue;
     }
     const rule = check.plugin;

@@ -953,21 +953,21 @@ describe("the two fields that widen what `detect` will propose", () => {
 
   it("loads a package dependency cross-check without a file marker", () => {
     const parsed = parseProfile(AT, "example", VERBS, profile({
-      crossChecks: [{ verbs: ["test"], dependency: "@example/test", why: "local runner" }],
+      crossChecks: [{ verbs: ["test"], dependencies: ["@example/test"], why: "local runner" }],
     }));
-    expect(parsed.crossChecks[0]).toMatchObject({ dependency: "@example/test", markers: [] });
+    expect(parsed.crossChecks[0]).toMatchObject({ dependencies: ["@example/test"], markers: [] });
   });
 
   it("rejects a package dependency cross-check with a file marker", () => {
     const error = refusal(() => parseProfile(AT, "example", VERBS, profile({
       crossChecks: [{
         verbs: ["test"],
-        dependency: "@example/test",
+        dependencies: ["@example/test"],
         markers: [{ pattern: "package.json", why: "manifest file" }],
         why: "local runner",
       }],
     })));
-    expect(error.pointer).toBe("crossChecks[0].dependency");
+    expect(error.pointer).toBe("crossChecks[0].dependencies");
   });
 
   // ── `crossChecks[].plugin`, the shape zheref/nen#128 added ───────────────

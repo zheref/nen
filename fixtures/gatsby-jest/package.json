@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand --json --outputFile=jest-results.json",
-    "coverage": "node node_modules/jest/bin/jest.js --config jest.config.cjs --runInBand --coverage --coverageReporters=lcov --coverageDirectory=coverage"
+    "test": "node --eval \"const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)\" -- --config jest.config.cjs --runInBand --json --outputFile=jest-results.json",
+    "coverage": "node --eval \"const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)\" -- --config jest.config.cjs --runInBand --coverage --coverageReporters=lcov --coverageDirectory=coverage"
   },
   "dependencies": {
     "gatsby": "5.16.0",

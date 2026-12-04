@@ -13,7 +13,9 @@
         "test": {
           "exe": "node",
           "argv": [
-            "node_modules/jest/bin/jest.js",
+            "--eval",
+            "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+            "--",
             "--config",
             "jest.config.cjs",
             "--runInBand",
@@ -23,12 +25,14 @@
           "artifacts": [
             "jest-results.json"
           ],
-          "why": "Recommended adoption recipe, not an observed anonymoussite command. Requires repository-local Jest 29+, babel-jest, babel-preset-gatsby, React Testing Library, jest-environment-jsdom and the fixture-backed jest.config.cjs/preprocessor/setup/mocks. Executes the local pinned Jest entrypoint without npx or implicit installation. Consumer declarations remain the sole execution authority."
+          "why": "Adoption recipe for Jest 29 and React Testing Library. Node resolves Jest from the lane, including packages hoisted by a workspace. Install the fixture's dependencies and adopt its config, preprocessor, setup and mocks before applying the recipe."
         },
         "coverage": {
           "exe": "node",
           "argv": [
-            "node_modules/jest/bin/jest.js",
+            "--eval",
+            "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+            "--",
             "--config",
             "jest.config.cjs",
             "--runInBand",

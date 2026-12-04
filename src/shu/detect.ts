@@ -4961,13 +4961,17 @@ export function readStack(
   // Reading it after would walk the graph of the build and then propose a row
   // addressing a file outside it.
   const evidenceRoots: TreeFile[] = [];
-  const packageJson = profile.crossChecks.some((check): boolean => check.dependency !== null)
+  const packageJson = profile.crossChecks.some((check): boolean => check.dependencies !== null)
     ? readJson(join(laneDirectory, "package.json"))
     : null;
   for (const check of profile.crossChecks) {
-    if (check.dependency !== null) {
-      if (!dependsOn(packageJson, check.dependency)) {
-        for (const verb of check.verbs) withheld.set(verb, check.why);
+    if (check.dependencies !== null) {
+      const missing = check.dependencies.filter((dependency) => !dependsOn(packageJson, dependency));
+      if (missing.length > 0) {
+        const names = missing.map((dependency) => JSON.stringify(dependency)).join(", ");
+        const noun = missing.length === 1 ? "dependency" : "dependencies";
+        const reason = `${check.why} This lane's package.json declares no ${names} ${noun}.`;
+        for (const verb of check.verbs) withheld.set(verb, reason);
       }
       continue;
     }
