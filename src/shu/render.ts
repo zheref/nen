@@ -28,7 +28,7 @@
 import { VerbUsageError } from "../cli/command.js";
 import { pointerSegment, visibleKey } from "../schema/gates.js";
 import { plainLine } from "../cli/plain.js";
-import { EXIT_UNSUPPORTED_HOST, EXIT_UNSUPPORTED_VERB, ShuRefusal } from "./exit.js";
+import { DeclaredUnsupported, EXIT_UNSUPPORTED_HOST, EXIT_UNSUPPORTED_VERB, ShuRefusal } from "./exit.js";
 import {
   LAUNCH_VERBS,
   SELECTABLE_VERB,
@@ -713,10 +713,7 @@ export function renderInvocation(
     );
   }
   if (invocation.kind === "unsupported") {
-    throw new ShuRefusal(
-      EXIT_UNSUPPORTED_VERB,
-      `'${request.verb}' is unsupported on lane '${lane}' (${declaredLane.stack}). The declaration's own reason: ${invocation.reason}`,
-    );
+    throw new DeclaredUnsupported(lane, declaredLane.stack, request.verb, invocation.reason);
   }
 
   const declaredHosts = declaredHostsFor(project, request.verb);
