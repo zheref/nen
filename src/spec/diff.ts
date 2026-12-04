@@ -8,10 +8,11 @@
 // reported once, at the top. Identical inputs -- or inputs differing only in
 // their commit -- produce an empty diff.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { readFileSync } from "node:fs";
 import { SPEC_INVENTORY_CONTRACT, type InventoryRow } from "./inventory.js";
 
-export const SPEC_DIFF_CONTRACT = "nen.spec.diff/v0.1";
+export const SPEC_DIFF_CONTRACT = "nen.spec.diff/v1";
 
 export type DiffVerdict = "identical" | "differs" | "could-not-read";
 const COMPARED = ["kind", "path", "lines", "excerptSha256", "tier", "ruleId"] as const;
@@ -41,7 +42,8 @@ export function loadInventory(file: string): LoadedInventory {
   }
   const doc = raw as Record<string, unknown> | null;
   if (doc === null || typeof doc !== "object" || Array.isArray(doc)) throw new InventoryReadError(`${file} is not a JSON object`);
-  if (doc["contract"] !== SPEC_INVENTORY_CONTRACT) throw new InventoryReadError(`${file} is not a ${SPEC_INVENTORY_CONTRACT} document (contract ${JSON.stringify(doc["contract"] ?? null)})`);
+  // Compare saved 0.x inventories without changing either input file.
+  if (doc["contract"] !== SPEC_INVENTORY_CONTRACT && doc["contract"] !== LEGACY_STATE_IDS.specInventory) throw new InventoryReadError(`${file} is not a ${SPEC_INVENTORY_CONTRACT} document (contract ${JSON.stringify(doc["contract"] ?? null)})`);
   if (doc["verdict"] === "could-not-read") throw new InventoryReadError(`${file} records an inventory that could not be read (${String(doc["reason"] ?? "no reason")}); it holds no rows to compare`);
   if (!Array.isArray(doc["rows"])) throw new InventoryReadError(`${file} carries no rows[] list`);
   const ids = new Set<string>();

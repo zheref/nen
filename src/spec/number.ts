@@ -17,7 +17,7 @@ import { GH, GIT, outputLines, type Seams } from "../seam/exec.js";
 import type { Target } from "../github/target.js";
 import { matchFolder, type SpecLayout } from "./layout.js";
 
-export const SPEC_NUMBER_CONTRACT = "nen.spec.number/v0.1";
+export const SPEC_NUMBER_CONTRACT = "nen.spec.number/v1";
 
 export interface TakenFolder {
   readonly nnn: string;

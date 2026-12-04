@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.profile/v0.1",
+  "$schema": "nen.profile/v1",
   "$comment": "Documentation reference pack. It proposes no project kind and no executable lint tool.",
   "id": "prose",
   "displayName": "Prose / Markdown canon",

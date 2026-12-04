@@ -21,7 +21,7 @@ function fakeTool(tool: string, suffix = ".exe"): { path: string; seams: Pick<Se
   const bin = temp(); const path = join(bin, tool + suffix); writeFileSync(path, ""); chmodSync(path, 0o755);
   return { path, seams: { platform: "win32", env: { PATH: bin } } };
 }
-const policy = (root: string): void => { mkdirSync(join(root, "nen")); writeFileSync(join(root, "nen", "workflow.json"), JSON.stringify({ $schema: "nen.workflow/v0.1", commits: { allowedAttributionTrailers: ["Fixture-Agent"] } })); };
+const policy = (root: string): void => { mkdirSync(join(root, "nen")); writeFileSync(join(root, "nen", "workflow.json"), JSON.stringify({ $schema: "nen.workflow/v1", commits: { allowedAttributionTrailers: ["Fixture-Agent"] } })); };
 
 describe("confirmed documentation scaffolding", () => {
   it("proposes a Markdown-only tree, but init still requires confirmation", () => {

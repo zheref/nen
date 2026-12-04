@@ -8,7 +8,7 @@
   - `companions.role` keys that are taxonomy jobs marked `companion: true` (refused by `resolve` and `matrix`, which read the taxonomy).
 
   Hatsu's `contracts/direct.registry.json` and `contracts/classify.taxonomy.json` on `main` already validate.
-- **`nen direct resolve --json` adds `fallback` and `recommended`** beside `winner` and `runnerUp`, `pairs[].companion`/`role`, and `mismatch.within`/`readable`/`compares[].primary`; `nen direct registry --json` aliases add `escalation`. The contract stays `nen.direct.resolve/v0.1` (additive): `runnerUp` is computed as before, and callers comparing these documents by exact equality must add the new keys.
+- **`nen direct resolve --json` adds `fallback` and `recommended`** beside `winner` and `runnerUp`, `pairs[].companion`/`role`, and `mismatch.within`/`readable`/`compares[].primary`; `nen direct registry --json` aliases add `escalation`. The contract stays `nen.direct.resolve/v1` (additive): `runnerUp` is computed as before, and callers comparing these documents by exact equality must add the new keys.
 
 ### Added
 

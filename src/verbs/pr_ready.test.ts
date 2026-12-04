@@ -293,7 +293,7 @@ describe("resolveIdentities", () => {
     writeFileSync(
       join(decoy, "nen", "gates.json"),
       JSON.stringify({
-        version: 1,
+        $schema: "nen.gates/v1", version: 1,
         reviewers: [{ name: "decoy", login_pattern: { pattern: "decoy", ignoreCase: true } }],
         default_approvers: ["decoy"],
         base_reviewers: ["decoy"],
@@ -1312,7 +1312,7 @@ describe("prReady -- the happy path and the frozen --json contract", () => {
     const code = await prReady(input(), io, stubDeps(stubSource()));
     expect(code).toBe(0);
     const report = JSON.parse(out.join("\n")) as ReadyReport;
-    expect(report.contract).toBe("nen.pr.ready/v0.1");
+    expect(report.contract).toBe("nen.pr.ready/v1");
     expect(
       report.conjuncts.map(({ id, order, clause, title }) => ({ id, order, clause, title })),
     ).toEqual([
@@ -2297,7 +2297,7 @@ describe("prReady -- every nen/gates.json input is read at the PR's base (zheref
   // A delivery author nobody here is, so the CON-40 carve-out never fires.
   const DELIVERY = { author_pattern: { pattern: "^delivery-bot\\[bot\\]$", ignoreCase: false }, head_ref_prefixes: ["integration/"], labels: [] };
   const STRICT = {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     delivery: DELIVERY,
     reviewers: [{ name: "rev", login_pattern: { pattern: "^rev-bot\\[bot\\]$", ignoreCase: false } }],
     approval_policy: "review-round-only",
@@ -2312,7 +2312,7 @@ describe("prReady -- every nen/gates.json input is read at the PR's base (zheref
   };
   // A quorum of two over two bots, where only one has a round.
   const QUORUM_OF_TWO = {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     delivery: DELIVERY,
     reviewers: [
       { name: "alpha", login_pattern: { pattern: "^alpha\\[bot\\]$", ignoreCase: false } },
@@ -2429,7 +2429,7 @@ describe("prReady -- every nen/gates.json input is read at the PR's base (zheref
     for (const [label, text] of [
       ["unread key", JSON.stringify({ ...STRICT, future_stricter_rule: {} })],
       ["not JSON", "{ not json"],
-      ["unsupported version", JSON.stringify({ ...STRICT, version: 2 })],
+      ["unsupported version", JSON.stringify({ ...STRICT, $schema: "nen.gates/v1", version: 2 })],
     ] as const) {
       const { code, report } = await run(root, source(["intruder"], async (): Promise<string | null> => text));
       expect(code, label).toBe(1);
@@ -2514,7 +2514,7 @@ describe("prReady -- every nen/gates.json input is read at the PR's base (zheref
     // judged at 2025-01-01T00:00Z -- 60 minutes. The head declares a 120-minute
     // bound (not stalled); the base 30 (stalled).
     const exempt = (stallMinutes: number): Record<string, unknown> => ({
-      version: 1,
+      $schema: "nen.gates/v1", version: 1,
       delivery: DELIVERY,
       reviewers: [{ name: "bot", login_pattern: { pattern: "^bot\\[bot\\]$", ignoreCase: false }, bounded_policy_exempt: true }],
       approval_policy: "review-round-only",
@@ -3063,7 +3063,7 @@ describe("pr ready trusted aiReviewers policy (#408)", () => {
   const roots: string[] = [];
   afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
   const gates = (kind: "bot" | "human" | null = "bot", pattern = "^robot$"): Record<string, unknown> => ({
-    version: 1, reviewers: [{ name: "robot", ...(kind === null ? {} : { kind }), login_pattern: { pattern, ignoreCase: false } }],
+    $schema: "nen.gates/v1", version: 1, reviewers: [{ name: "robot", ...(kind === null ? {} : { kind }), login_pattern: { pattern, ignoreCase: false } }],
     base_reviewers: ["robot"], default_approvers: [], approval_policy: "review-round-only",
     round_quorum: { any_of: ["robot"], minimum: 1 },
     delivery: { author_pattern: { pattern: "^delivery$", ignoreCase: false }, head_ref_prefixes: ["delivery/"] },

@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.scaffold.template/v0.1",
+  "$schema": "nen.scaffold.template/v1",
   "$comment": "templates/full/template.json -- the template the pack names `full`: a stack whose whole tree nen can honestly write, because every file in it is a config nen can state completely rather than a binary, a wrapper or an IDE document. Read every byte below before scaffolding with it; that is the point of a template being data.",
   "name": "full",
   "why": "the pack's `scaffoldTemplate: \"full\"` -- a stack whose skeleton is text nen can write in full, and whose CI a runner can exercise on any platform.",

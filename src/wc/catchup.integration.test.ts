@@ -355,7 +355,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
     const stopped = await wc(["catch-up", "--repo", work, "--base", "main", "--strategy", "merge"]);
     expect(stopped.code).toBe(1);
     expect(stopped.doc).toMatchObject({
-      contract: "nen.wc.catch-up/v0.2",
+      contract: "nen.wc.catch-up/v1",
       declaration: "declared",
       declarationError: null,
       classes: { manifest: 2, changelog: 1, mirror: 1, other: 1 },

@@ -50,7 +50,7 @@ describe("per-effort ledgers live in the git common dir (zheref/nen#509)", () =>
     const { tree, common } = repoWithWorktree();
     const record = join(common, ".nen", "direct", "NN-IS-%2312.json");
     mkdirSync(join(common, ".nen", "direct"), { recursive: true });
-    writeFileSync(record, JSON.stringify({ contract: "nen.direct.resolve/v0.1", effortId: "NN-IS-#12" }));
+    writeFileSync(record, JSON.stringify({ contract: "nen.direct.resolve/v1", effortId: "NN-IS-#12" }));
     const answered = await nen(["direct", "answer", "--record", "NN-IS-#12", "--answer", "stop", "--repo", tree]);
     expect(answered.code).toBe(0);
     expect((JSON.parse(readFileSync(record, "utf8")) as { decision: { answer: string } }).decision.answer).toBe("stop");
@@ -60,7 +60,7 @@ describe("per-effort ledgers live in the git common dir (zheref/nen#509)", () =>
     const { tree, common } = repoWithWorktree();
     const old = join(tree, ".nen", "phases", "e2.json");
     mkdirSync(join(tree, ".nen", "phases"), { recursive: true });
-    writeFileSync(old, JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "e2", phases: [{ phase: "breath", startedAt: "2026-01-01T00:00:00.000Z", endedAt: "2026-01-01T00:00:01.000Z", durationMs: 1000, exitCode: 0, surface: null, model: null, note: null, steps: [], dial: null }] }));
+    writeFileSync(old, JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "e2", phases: [{ phase: "breath", startedAt: "2026-01-01T00:00:00.000Z", endedAt: "2026-01-01T00:00:01.000Z", durationMs: 1000, exitCode: 0, surface: null, model: null, note: null, steps: [], dial: null }] }));
     const show = await nen(["phase", "show", "--effort", "e2", "--repo", tree]);
     expect(show.code).toBe(0);
     expect(show.err).toContain(`read the older worktree-local ledger ${old}`);
@@ -76,7 +76,7 @@ describe("per-effort ledgers live in the git common dir (zheref/nen#509)", () =>
 
   it("AC-4: a ledger in both homes is refused at exit 1 naming both, never merged or shadowed", async () => {
     const { tree, common } = repoWithWorktree();
-    const doc = JSON.stringify({ contract: "nen.usage.ledger/v0.1", effort: "e3", entries: [] });
+    const doc = JSON.stringify({ contract: "nen.usage.ledger/v1", effort: "e3", entries: [] });
     mkdirSync(join(tree, ".nen", "usage"), { recursive: true });
     mkdirSync(join(common, ".nen", "usage"), { recursive: true });
     writeFileSync(join(tree, ".nen", "usage", "e3.json"), doc);
@@ -107,7 +107,7 @@ describe("per-effort ledgers live in the git common dir (zheref/nen#509)", () =>
   it("SEC-7: a symlink at an older ledger's name is refused, never read through and never moved", async () => {
     const { tree, common } = repoWithWorktree();
     const outside = join(mkdtempSync(join(tmpdir(), "nen-home-outside-")), "secret.json");
-    writeFileSync(outside, JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "e5", phases: [] }));
+    writeFileSync(outside, JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "e5", phases: [] }));
     mkdirSync(join(tree, ".nen", "phases"), { recursive: true });
     symlinkSync(outside, join(tree, ".nen", "phases", "e5.json"));
     const show = await nen(["phase", "show", "--effort", "e5", "--repo", tree]);
@@ -133,14 +133,14 @@ describe("per-effort ledgers live in the git common dir (zheref/nen#509)", () =>
     const { tree } = repoWithWorktree();
     const old = join(tree, ".nen", "phases", "e7.json");
     mkdirSync(join(tree, ".nen", "phases"), { recursive: true });
-    writeFileSync(old, JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "e7", phases: [] }));
+    writeFileSync(old, JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "e7", phases: [] }));
     expect((await nen(["phase", "begin", "--effort", "e7", "--repo", tree])).code).toBe(2);
     expect(existsSync(old)).toBe(true);
   });
 
   it("report data skips, with a warning, an effort whose ledger sits in both homes", async () => {
     const { tree, common } = repoWithWorktree();
-    const doc = JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "dup", phases: [{ phase: "breath", startedAt: "2026-01-01T00:00:00.000Z", endedAt: null }] });
+    const doc = JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "dup", phases: [{ phase: "breath", startedAt: "2026-01-01T00:00:00.000Z", endedAt: null }] });
     mkdirSync(join(tree, ".nen", "phases"), { recursive: true });
     mkdirSync(join(common, ".nen", "phases"), { recursive: true });
     writeFileSync(join(tree, ".nen", "phases", "dup.json"), doc);
@@ -155,7 +155,7 @@ describe("per-effort ledgers live in the git common dir (zheref/nen#509)", () =>
     const { tree } = repoWithWorktree();
     const old = join(tree, ".nen", "phases", "e8.json");
     mkdirSync(join(tree, ".nen", "phases"), { recursive: true });
-    writeFileSync(old, JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "e8", phases: [{ phase: "breath", startedAt: "2026-01-01T00:00:00.000Z", endedAt: null, durationMs: null, exitCode: null, surface: null, model: null, note: null, steps: [], dial: null }] }));
+    writeFileSync(old, JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "e8", phases: [{ phase: "breath", startedAt: "2026-01-01T00:00:00.000Z", endedAt: null, durationMs: null, exitCode: null, surface: null, model: null, note: null, steps: [], dial: null }] }));
     expect((await nen(["phase", "begin", "--effort", "e8", "--phase", "breath", "--repo", tree])).code).toBe(2);
     expect((await nen(["phase", "end", "--effort", "e8", "--phase", "kokusen", "--repo", tree])).code).toBe(2);
     expect(existsSync(old)).toBe(true);
@@ -166,7 +166,7 @@ describe("per-effort ledgers live in the git common dir (zheref/nen#509)", () =>
   it("SEC-7: a symlinked older ledger directory is refused, never scanned (Bugbot on #516)", async () => {
     const { tree, common } = repoWithWorktree();
     const other = mkdtempSync(join(tmpdir(), "nen-home-otherdir-"));
-    writeFileSync(join(other, "e9.json"), JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "e9", phases: [] }));
+    writeFileSync(join(other, "e9.json"), JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "e9", phases: [] }));
     mkdirSync(join(tree, ".nen"), { recursive: true });
     symlinkSync(other, join(tree, ".nen", "phases"));
     const result = await nen(["phase", "show", "--effort", "e9", "--repo", tree]);

@@ -44,7 +44,7 @@
 import { GH, GIT, outputLines, type Seams } from "../seam/exec.js";
 import type { Target } from "../github/target.js";
 
-export const OPEN_CONTRACT = "nen.pr.open/v0.1";
+export const OPEN_CONTRACT = "nen.pr.open/v1";
 
 /** KEY ORDER IS THE CONTRACT; ./open.test.ts pins it. */
 export interface OpenReport {

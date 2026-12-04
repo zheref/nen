@@ -8,29 +8,14 @@
  * rule rather than a preference: `nen/` is committed configuration and `.nen/`
  * is generated output, so a `git add nen/` after a stop cannot stage this file.
  */
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import type { GateId } from "../schema/decisions.js";
 import { isEffortId } from "../ledger/effort.js";
 
 export const MARKER_FILE = ".nen/last-stop.json";
 
-/** `nen.stop.mark/v0.1` -- the marker's own versioned contract string. */
-export const STOP_MARK_CONTRACT = "nen.stop.mark/v0.1";
-/**
- * `nen.stop.mark/v0.2` -- written INSTEAD of v0.1 whenever the stop carries
- * any of the new fields (zheref/nen#216): a title, a body, a report link, the
- * lettered options, a proposed process issue. A stop that carries none keeps
- * writing v0.1, so a hook reading the old shape sees nothing change until its
- * caller starts saying more.
- */
-export const STOP_MARK_CONTRACT_V2 = "nen.stop.mark/v0.2";
-/**
- * `nen.stop.mark/v0.3` -- the PER-GATE marker (zheref/nen#513): every v0.2 key,
- * every one present, plus `effort` (the effort id the stop belongs to, or
- * null). Written only at `<git-common-dir>/.nen/marks/<effort>/<gate>.json`
- * (./marks.ts); `.nen/last-stop.json` keeps writing v0.1/v0.2 unchanged, so a
- * hook reading the single file sees nothing change.
- */
-export const STOP_MARK_CONTRACT_V3 = "nen.stop.mark/v0.3";
+/** The full marker shape written at both locations. */
+export const STOP_MARK_CONTRACT = "nen.stop.mark/v1";
 /** The v0.1 marker's keys, in written order. */
 const MARKER_KEYS_V1: readonly string[] = ["contract", "who", "gate", "notified", "at"];
 /** What v0.2 adds, in written order; every one present, null when empty. */
@@ -116,28 +101,22 @@ export function parseProposedIssue(document: unknown, display: string): Proposed
 }
 
 /**
- * The marker read back and validated -- v0.1 or v0.2 -- or a one-line reason
+ * The marker read back and validated, or a one-line reason
  * it is not a marker. Shared by stop show and schema check --ledger.
  */
 export function parseMarker(document: unknown): { ok: true; marker: Record<string, unknown> } | { ok: false; reason: string } {
   if (typeof document !== "object" || document === null || Array.isArray(document)) return { ok: false, reason: "not a JSON object" };
   const m = document as Record<string, unknown>;
   const contract = m["contract"];
-  if (contract !== STOP_MARK_CONTRACT && contract !== STOP_MARK_CONTRACT_V2 && contract !== STOP_MARK_CONTRACT_V3) {
-    return { ok: false, reason: `contract is ${JSON.stringify(contract)}; expected '${STOP_MARK_CONTRACT}', '${STOP_MARK_CONTRACT_V2}' or '${STOP_MARK_CONTRACT_V3}'` };
+  // Validate each persisted 0.x shape against its own keys before normalizing it in memory.
+  const full = contract === STOP_MARK_CONTRACT || contract === LEGACY_STATE_IDS.stopGateMarker;
+  const rich = full || contract === LEGACY_STATE_IDS.stopRichMarker;
+  if (!rich && contract !== LEGACY_STATE_IDS.stopMarker) {
+    return { ok: false, reason: `contract is ${JSON.stringify(contract)}; expected '${STOP_MARK_CONTRACT}' or a supported legacy marker` };
   }
-  const rich = contract === STOP_MARK_CONTRACT_V2 || contract === STOP_MARK_CONTRACT_V3;
-  // THE KEY SET IS THE CONTRACT. v0.1 is exactly its five keys and v0.2 is
-  // exactly those plus its five, every one PRESENT (null where the stop
-  // carried nothing) -- an absent key is a defect, not a null, and a key
-  // neither contract names is a marker written by something else (Copilot
-  // review on zheref/nen#217).
-  const expected =
-    contract === STOP_MARK_CONTRACT_V3
-      ? [...MARKER_KEYS_V1, ...MARKER_KEYS_V2_EXTRA, ...MARKER_KEYS_V3_EXTRA]
-      : contract === STOP_MARK_CONTRACT_V2
-        ? [...MARKER_KEYS_V1, ...MARKER_KEYS_V2_EXTRA]
-        : MARKER_KEYS_V1;
+  const expected = full
+    ? [...MARKER_KEYS_V1, ...MARKER_KEYS_V2_EXTRA, ...MARKER_KEYS_V3_EXTRA]
+    : rich ? [...MARKER_KEYS_V1, ...MARKER_KEYS_V2_EXTRA] : MARKER_KEYS_V1;
   const str = (key: string): string | null => {
     if (!Object.hasOwn(m, key)) throw new Error(`${key} is missing`);
     const v = m[key];
@@ -154,7 +133,7 @@ export function parseMarker(document: unknown): { ok: true; marker: Record<strin
     if (typeof m["notified"] !== "boolean") throw new Error("notified must be a boolean");
     const at = str("at");
     if (at === null || Number.isNaN(Date.parse(at))) throw new Error("at must be an ISO-8601 instant");
-    if (contract === STOP_MARK_CONTRACT_V3) {
+    if (full) {
       const effort = str("effort");
       if (effort !== null && !isEffortId(effort)) throw new Error(`effort '${effort}' is not an effort id`);
     }
@@ -168,6 +147,15 @@ export function parseMarker(document: unknown): { ok: true; marker: Record<strin
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }
-  return { ok: true, marker: m };
+  return { ok: true, marker: {
+    ...m,
+    contract: STOP_MARK_CONTRACT,
+    title: m["title"] ?? null,
+    body: m["body"] ?? null,
+    reportUrl: m["reportUrl"] ?? null,
+    options: m["options"] ?? null,
+    proposedIssue: m["proposedIssue"] ?? null,
+    effort: m["effort"] ?? null,
+  } };
 }
 

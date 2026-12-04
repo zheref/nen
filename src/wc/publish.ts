@@ -127,7 +127,7 @@ import { GIT, outputLines, type Seams } from "../seam/exec.js";
 import { SquashStateError } from "./squash.js";
 import { scrubbedGitEnv } from "./worktree.js";
 
-export const PUBLISH_CONTRACT = "nen.wc.publish/v0.1";
+export const PUBLISH_CONTRACT = "nen.wc.publish/v1";
 /** The remote a branch with no upstream goes to when the caller names none; catch-up's base always lives here. */
 export const REMOTE = "origin";
 /** `git fetch --end-of-options` landed in git 2.24; below it the guard is refused, never dropped. */

@@ -31,6 +31,7 @@
 // rather than silently reported as satisfied or as wrong. Refusing by name is
 // the opposite of guessing which of the two a `^9` meant.
 
+import { V1_REPIN } from "../schema/schema-id.js";
 import { VerbUsageError } from "../cli/command.js";
 import type { VersionFrom } from "../schema/contract.js";
 import { COMPATIBLE_MINOR_FLOOR, VERSION } from "../version.js";
@@ -504,6 +505,7 @@ function ceilingOf(floor: Floor, build: Build): ParsedVersion {
  * tuple, and a `minimum` names none.
  */
 export function satisfiesMinimum(floor: Floor, found: string, build: Build = thisBuild()): boolean {
+  if (needsV1Repin(floor, build)) return false;
   const observed = parseVersion(found);
   if (observed === null) return false;
   if (compareVersions(observed, { numbers: [floor.major, floor.minor, 0], prerelease: null }) < 0) {
@@ -511,6 +513,10 @@ export function satisfiesMinimum(floor: Floor, found: string, build: Build = thi
   }
   const asReleased: ParsedVersion = { numbers: observed.numbers, prerelease: null };
   return compareVersions(asReleased, ceilingOf(floor, build)) < 0;
+}
+
+function needsV1Repin(floor: Floor, build: Build): boolean {
+  return floor.major === 0 && build.version.numbers[0] === 1;
 }
 
 /**
@@ -529,6 +535,9 @@ export function satisfiesMinimum(floor: Floor, found: string, build: Build = thi
  * again in a fortnight".
  */
 export function minimumBelowFloor(floor: Floor, build: Build = thisBuild()): string | null {
+  if (needsV1Repin(floor, build)) {
+    return `minimum '${renderFloor(floor)}' pins a 0.x binary and cannot be satisfied by this 1.x build. ${V1_REPIN}`;
+  }
   if (!floorApplies(floor, build) || floor.minor >= build.floor.minor) return null;
   const wanted = renderFloor(build.floor);
   return `minimum '${renderFloor(floor)}' is below this build's compatibility floor '${wanted}' -- the ${wanted} line declared breaking consumer notes, so no ${VERSION} binary satisfies a pin under '${wanted}', whatever the host answers. Repin to '${wanted}'. A pin at or above the floor is satisfied by every later 0.x release that keeps it, so a repin is owed again when the floor moves and not when the minor does.`;

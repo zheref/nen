@@ -235,9 +235,9 @@ describe("nen phase list -- AC-3: an unreadable ledger is one row, never the who
     };
     write("bad-json.json", "{ not json");
     write("array.json", "[]");
-    write("foreign.json", JSON.stringify({ contract: "nen.usage.ledger/v0.1", effort: "foreign", phases: [] }));
-    write("newer.json", JSON.stringify({ contract: "nen.phase.ledger/v0.2", effort: "newer", phases: [] }));
-    write("newer-major.json", JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "newer-major", phases: [] }));
+    write("foreign.json", JSON.stringify({ contract: "nen.usage.ledger/v1", effort: "foreign", phases: [] }));
+    write("newer.json", JSON.stringify({ contract: "nen.phase.ledger/v2", effort: "newer", phases: [] }));
+    write("newer-major.json", JSON.stringify({ contract: "nen.phase.ledger/v3", effort: "newer-major", phases: [] }));
     write("mismatch.json", JSON.stringify({ contract: PHASE_CONTRACT, effort: "someone-else", phases: [] }));
     write("no-effort.json", JSON.stringify({ contract: PHASE_CONTRACT, phases: [] }));
     write("no-phases.json", JSON.stringify({ contract: PHASE_CONTRACT, effort: "no-phases", phases: {} }));
@@ -263,8 +263,8 @@ describe("nen phase list -- AC-3: an unreadable ledger is one row, never the who
     expect(reasons["bad-json.json"]).toBe("not readable JSON");
     expect(reasons["array.json"]).toBe("not a JSON object");
     expect(reasons["foreign.json"]).toBe(`does not carry contract '${PHASE_CONTRACT}'`);
-    expect(reasons["newer.json"]).toBe(`written under the newer contract 'nen.phase.ledger/v0.2'; this build reads '${PHASE_CONTRACT}'`);
-    expect(reasons["newer-major.json"]).toMatch(/newer contract 'nen\.phase\.ledger\/v1'/);
+    expect(reasons["newer.json"]).toBe(`written under the newer contract 'nen.phase.ledger/v2'; this build reads '${PHASE_CONTRACT}'`);
+    expect(reasons["newer-major.json"]).toMatch(/newer contract 'nen\.phase\.ledger\/v3'/);
     expect(reasons["mismatch.json"]).toBe("names effort 'someone-else', but its file name decodes to 'mismatch'");
     expect(reasons["no-effort.json"]).toBe("carries no effort id");
     expect(reasons["no-phases.json"]).toBe("'phases' is not an array");

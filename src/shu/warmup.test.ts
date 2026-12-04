@@ -212,7 +212,7 @@ function happyPath(overrides: readonly ScriptedCall[] = []): readonly ScriptedCa
 /** A `nen/contract.json` written into a temporary repository. */
 function writeDeclaration(dir: string, project: unknown): void {
   mkdirSync(join(dir, "nen"), { recursive: true });
-  writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project }));
+  writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project }));
 }
 
 async function withDeclaration(

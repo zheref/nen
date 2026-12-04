@@ -3,8 +3,8 @@ import { exclusionsAtBoth, type BaseGatesRead } from "./base_exclusions.js";
 import { parseCheckExclusions } from "../schema/gates.js";
 
 const RULING = { name: "ci / windows", reason: "no runner", ruled: "2026-01-01", until: "2026-12-31" };
-const read = (entries: readonly unknown[]): BaseGatesRead => ({ kind: "read", text: JSON.stringify({ version: 1, checks: { excluded: entries } }) });
-const local = parseCheckExclusions("local", { version: 1, checks: { excluded: [RULING] } });
+const read = (entries: readonly unknown[]): BaseGatesRead => ({ kind: "read", text: JSON.stringify({ $schema: "nen.gates/v1", version: 1, checks: { excluded: entries } }) });
+const local = parseCheckExclusions("local", { $schema: "nen.gates/v1", version: 1, checks: { excluded: [RULING] } });
 const resolve = (base: BaseGatesRead, tip: BaseGatesRead): ReturnType<typeof exclusionsAtBoth> => exclusionsAtBoth(
   { read: base, source: "o/r@base:nen/gates.json" }, { read: tip, source: "o/r@default:nen/gates.json" }, local,
 );

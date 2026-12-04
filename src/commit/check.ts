@@ -25,6 +25,7 @@
 // `git status` also creates and `gc` collects. Nothing a later reader can
 // observe as a change, which is what ../parse/izanami.ts's read-only row means.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { emit, requireRepoFlag, VerbUsageError, type CommandContext } from "../cli/command.js";
 import { assertRepoRoot } from "../repo/root.js";
 import type { Seams } from "../seam/exec.js";
@@ -37,8 +38,8 @@ import {
   type BuildProof,
 } from "../shu/proof.js";
 
-/** `nen.commit.check/v0.1` -- KEY ORDER IS THE CONTRACT; ./check.test.ts pins it. */
-export const CHECK_CONTRACT = "nen.commit.check/v0.1";
+/** `nen.commit.check/v1` -- KEY ORDER IS THE CONTRACT; ./check.test.ts pins it. */
+export const CHECK_CONTRACT = "nen.commit.check/v1";
 
 export interface ProofCheckReport {
   readonly contract: string;
@@ -97,7 +98,8 @@ function narrow(document: unknown): { proof: BuildProof | null; wrong: string | 
     return { proof: null, wrong: "its 'exitCode' is not a number" };
   }
   const proof: BuildProof = {
-    contract: raw["contract"] as string,
+    // Accept the legacy on-disk proof id. The normal lane and tree checks still apply.
+    contract: raw["contract"] === LEGACY_STATE_IDS.proof ? PROOF_CONTRACT : raw["contract"] as string,
     lane: raw["lane"] as string,
     verb: raw["verb"] as string,
     treeHash: raw["treeHash"] as string,

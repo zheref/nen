@@ -238,7 +238,7 @@ export function runStatus(context: CommandContext): number {
   if (context.json) {
     context.io.out(
       JSON.stringify(
-        { contract: "nen.classify.status/v0.1", target: target.slug, truncated, issues, summary, declared, github },
+        { contract: "nen.classify.status/v1", target: target.slug, truncated, issues, summary, declared, github },
         null,
         2,
       ),

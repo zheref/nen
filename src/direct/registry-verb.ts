@@ -13,7 +13,7 @@ import { requireValue, type CommandContext } from "../cli/command.js";
 import { assertRepoRoot } from "../repo/root.js";
 import { countRoutingCells, loadDirectRegistry, type DirectRegistry } from "./registry.js";
 
-export const REGISTRY_CONTRACT = "nen.direct.registry/v0.1";
+export const REGISTRY_CONTRACT = "nen.direct.registry/v1";
 
 function snapshotText(registry: DirectRegistry, alias: string): string {
   const quote = registry.snapshot.aliases[alias];

@@ -22,6 +22,7 @@
 // ../cli/inputs.ts's `readTextFile` grew its `raw` flag for `issue comment
 // --body-file`.
 
+import { DATA_CONTRACT } from "./data.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { VerbUsageError } from "../cli/command.js";
@@ -29,7 +30,7 @@ import { readJsonFile, readTextFile } from "../cli/inputs.js";
 import { realContainment } from "../repo/contain.js";
 import { parseTemplate, renderTemplate, TemplateError } from "./template.js";
 
-export const RENDER_CONTRACT = "nen.report.render/v0.1";
+export const RENDER_CONTRACT = "nen.report.render/v1";
 
 export interface RenderOptions {
   /** `--template`, exactly as the caller typed it. */
@@ -154,6 +155,10 @@ export function renderFilled(repoRoot: string, options: Omit<RenderOptions, "out
     repoRoot,
     "The data document is what every token in the template is answered from; there is no empty default for it.",
   );
+  const contract = typeof read === "object" && read !== null ? (read as Record<string, unknown>)["contract"] : null;
+  if (typeof contract === "string" && /^nen\.report\.data\/v\d/.test(contract) && contract !== DATA_CONTRACT) {
+    throw new VerbUsageError(`--data '${options.data}' declares '${contract}'; expected '${DATA_CONTRACT}'. Regenerate the report data with this nen.`);
+  }
   // THE INJECTION IS APPLIED TO A COPY, never to the file. `report render` has
   // no write path other than `--out` (./data.ts's sibling rule), and a verb
   // that rewrote the document it was handed would make two runs of the same

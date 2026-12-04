@@ -46,9 +46,10 @@
 // way `project.verbs` is open, so no key inside it is refused for resembling
 // another -- there is nothing there for it to silently fail to be.
 //
-// A `$`-PREFIXED KEY IS METADATA (`$schema`, `$comment`), read by nobody and
+// A `$`-PREFIXED KEY IS GENERALLY METADATA (`$comment`, for example) and
 // preserved by `raw` -- the same convention every loader in this family follows.
 
+import { checkNenSchema } from "./schema-id.js";
 import {
   describeValue,
   optionalString,
@@ -2491,6 +2492,7 @@ function parseCi(path: string, value: unknown): CiPolicy | null {
 
 export function parseWorkflow(path: string, value: unknown): Workflow {
   const raw = requireRecord(path, "(root)", value);
+  checkNenSchema(path, raw["$schema"], "nen.workflow/v1");
   refuseNearMissKey(path, "", raw, ROOT_KEYS, "A workflow's twenty-three blocks are");
   const monitor = parseMonitor(path, raw["monitor"]);
   const idle = parseIdle(path, raw["idle"]);
@@ -2500,9 +2502,7 @@ export function parseWorkflow(path: string, value: unknown): Workflow {
     throw new SchemaError(path, "idle.localSlotFrees", `is '${idle.localSlotFrees}' while monitor.localSlotFrees is '${monitor.localSlotFrees}'. State the rule once (idle.localSlotFrees is read under an idle profile), or state the same value in both`);
   }
   return {
-    // `$schema` IS A `$`-KEY LIKE EVERY OTHER -- surfaced when it happens to be
-    // a string, ignored otherwise, and preserved either way by `raw`. The same
-    // rule ../schema/contract.ts states for the same field.
+    // A Nen id was checked above. Other schema metadata is preserved in raw.
     schema: typeof raw["$schema"] === "string" && raw["$schema"] !== "" ? raw["$schema"] : null,
     severity: parseSeverity(path, raw["severity"]),
     branch: parseBranch(path, raw["branch"]),
@@ -2657,7 +2657,7 @@ function parseCanonPolicy(path: string, value: unknown): CanonPolicy | null {
   const lintRaw = raw["lint"];
   if (lintRaw === undefined || lintRaw === null) return { lint: null, raw };
   const lint = block(path, "canon.lint", lintRaw, CANON_LINT_KEYS, "A canon lint policy's keys are");
-  if (lint["rules"] === undefined) throw new SchemaError(path, "canon.lint.rules", "is required: the rules contract nen canon lint reads (nen.prose-lint/v0.1). A lint with no rules checks nothing");
+  if (lint["rules"] === undefined) throw new SchemaError(path, "canon.lint.rules", "is required: the rules contract nen canon lint reads (nen.prose-lint/v1). A lint with no rules checks nothing");
   const rules = repoRelativePath(path, "canon.lint.rules", lint["rules"]);
   const baseline = lint["baseline"] === undefined || lint["baseline"] === null ? null : repoRelativePath(path, "canon.lint.baseline", lint["baseline"]);
   let skillPaths: string[] | null = null;

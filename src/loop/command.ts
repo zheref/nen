@@ -434,7 +434,7 @@ function iterate(context: CommandContext): number {
       context.io.out(
         JSON.stringify(
           {
-            contract: existing?.contract ?? "nen.loop.iterate/v0.1",
+            contract: existing?.contract ?? "nen.loop.iterate/v1",
             id,
             claimed: false,
             capReached: true,
@@ -523,7 +523,7 @@ function readLedger(path: string): LoopLedger | null {
   const ledger = parseLedger(value);
   if (ledger === null) {
     throw new VerbUsageError(
-      `the file at ${path} is not a '${"nen.loop.iterate/v0.1"}' ledger. Refusing rather than overwriting it: something else owns that path, or it was written by a build with a different ledger shape.`,
+      `the file at ${path} is not a '${"nen.loop.iterate/v1"}' ledger. Refusing rather than overwriting it: something else owns that path, or it was written by a build with a different ledger shape.`,
     );
   }
   return ledger;

@@ -37,7 +37,7 @@ describe("trusted aiReviewers policy", () => {
 });
 
 const gates = (kind: string | null = "bot", pattern = "^bot$"): Record<string, unknown> => ({
-  version: 1,
+  $schema: "nen.gates/v1", version: 1,
   reviewers: [{ name: "bot", ...(kind === null ? {} : { kind }), login_pattern: { pattern, ignoreCase: false } }],
   base_reviewers: ["bot"], default_approvers: [], approval_policy: "review-round-only",
   delivery: { author_pattern: { pattern: "^delivery$", ignoreCase: false }, head_ref_prefixes: ["delivery/"] },

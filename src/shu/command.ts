@@ -493,7 +493,7 @@ flags:
                    committed '<base>...HEAD' diff onto each lane's
                    project.lanes.<name>.paths globs and report selected
                    lanes, uncovered paths and lanes with no paths
-                   (nen.shu.changed/v0.1, executed: false). Takes only
+                   (nen.shu.changed/v1, executed: false). Takes only
                    --repo, --base, --dry-run and --json; exit 1 when Git
                    cannot be read faithfully.
   --effort <id>    On every executing verb: the 'nen phase' effort whose OPEN
@@ -890,7 +890,7 @@ flags:
                    nulls: it is the exit-1 'install it, or put it on PATH'
                    refusal, with no document at all.
                    On 'tools' it is a different contract
-                   ('nen.shu.tools/v0.1'), keys in order:
+                   ('nen.shu.tools/v1'), keys in order:
                    { contract, lane, stack, mode, compatibleMinorFloor,
                      summary, tools, exitCode },
                    where compatibleMinorFloor is MAJOR.MINOR -- the lowest
@@ -940,7 +940,7 @@ flags:
                    on stderr and an empty stdout, so a --json reader never has
                    to tell a report from an error object on one stream.
                    On 'coverage' it is a FOURTH contract
-                   ('nen.shu.coverage/v0.1'), keys in order:
+                   ('nen.shu.coverage/v1'), keys in order:
                    { contract, lane, stack, total, targets, threshold, report,
                      exitCode, touched, ladder }, where 'total' is
                    { lines: { covered, total, percent } } plus a 'branches'
@@ -977,7 +977,7 @@ flags:
                    --touched, or a --threshold that replaced it), never that
                    the repository has none. STILL NEVER GATES.
                    On 'test-report' it is a FIFTH contract
-                   ('nen.shu.test-report/v0.1'), keys in order:
+                   ('nen.shu.test-report/v1'), keys in order:
                    { contract, lane, stack, report, tests, passed, failed,
                      skipped, total, exitCode }, where each tests[] row is
                    { name, suite, status, durationMs } and 'status' is
@@ -1006,7 +1006,7 @@ flags:
                    not a document. '--dry-run --json' is their machine-readable
                    pre-flight.
                    On 'evidence' it is a FIFTH contract entirely
-                   ('nen.shu.evidence/v0.1'), keys in order:
+                   ('nen.shu.evidence/v1'), keys in order:
                    { contract, base, mechanism, rows, suites }. There is no
                    'lane', 'stack', 'steps', 'cwd', 'env' or 'host' -- this verb
                    runs no declared invocation, so none of those questions

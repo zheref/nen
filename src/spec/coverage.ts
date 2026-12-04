@@ -30,7 +30,7 @@ import { matchFolder, type SpecLayout } from "./layout.js";
 
 const foldAsciiCase = (value: string): string => value.replace(/[A-Z]/g, (char): string => char.toLowerCase());
 
-export const SPEC_COVERAGE_CONTRACT = "nen.spec.coverage/v0.1";
+export const SPEC_COVERAGE_CONTRACT = "nen.spec.coverage/v1";
 
 export type CoverageVerdict = "measured" | "partial" | "accounted" | "unaccounted" | "could-not-read";
 

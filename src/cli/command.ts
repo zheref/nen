@@ -79,7 +79,7 @@ export interface Command {
    */
   readonly exits?: readonly ExitCode[];
   /**
-   * The subcommands whose refusals are a `nen.refusal/v0.1` envelope on
+   * The subcommands whose refusals are a `nen.refusal/v1` envelope on
    * stdout under `--json` instead of `nen: <reason>` prose on stderr (Hatsu
    * SDD plan N5, finding B3). Read by ../index.ts's `runFamily` for a refusal
    * that is THROWN; a verb that refuses by returning a code calls ./refusal.ts's

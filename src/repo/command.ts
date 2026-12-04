@@ -154,7 +154,7 @@ family:
   case-insensitively. Exit 2 when the registry declares no families, or
   <name> is not one of them (the declared names are listed); exit 1 when a
   member's code cannot be resolved to an owner/name. --json prints
-  { contract: "nen.repo.family/v0.1", family, spec: { repo, role, gate },
+  { contract: "nen.repo.family/v1", family, spec: { repo, role, gate },
   members: [{ code, repo, platform }], source }.`;
 
 function render(resolution: Resolution): string[] {

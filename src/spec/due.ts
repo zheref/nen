@@ -40,7 +40,7 @@ import { resolveProductCode } from "../verbs/pr_ready.js";
 import { assertInsideRepo, SpecContainmentError } from "./check.js";
 import { InventoryReadError, loadInventory } from "./diff.js";
 
-export const SPEC_DUE_CONTRACT = "nen.spec.due/v0.1";
+export const SPEC_DUE_CONTRACT = "nen.spec.due/v1";
 
 export const DUE_ANSWERS = ["due", "current", "no-capture", "not-decided"] as const;
 export type DueAnswer = (typeof DUE_ANSWERS)[number];

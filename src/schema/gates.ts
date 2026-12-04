@@ -174,6 +174,7 @@
 // zheref/nen#8 item 3 and zheref/nen#6 item 2 are the same code path, filed
 // twice from two different reviews, and both are answered there.
 
+import { SchemaIdError } from "./schema-id.js";
 import {
   describeValue,
   isRecord,
@@ -306,6 +307,7 @@ export interface DeliveryIdentity {
  * numbers.
  */
 export const GATES_SCHEMA_VERSION = 1;
+export const GATES_SCHEMA_ID = "nen.gates/v1";
 
 /**
  * CON-30's review carve-out for an automated dependency author, as data.
@@ -1126,6 +1128,7 @@ function refuseUnknownKeys(path: string, root: Record<string, unknown>): void {
  * cannot version-check is a ruling read under rules nobody stated.
  */
 function requireGatesVersion(path: string, root: Record<string, unknown>): void {
+  if (root["$schema"] !== GATES_SCHEMA_ID) throw new SchemaIdError(path, "$schema", root["$schema"], GATES_SCHEMA_ID);
   const rawVersion = root["version"];
   if (rawVersion === undefined || rawVersion === null) {
     throw new SchemaError(

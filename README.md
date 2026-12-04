@@ -292,7 +292,7 @@ nen pr ready 42 --gh-repo owner/name --repo . --explain
 The ref is either `<CODE>#<N>` against the target repository's own product
 codes (`KP#42`, or `KP42` — the `#` is optional) or, as here, a bare number
 with `--gh-repo owner/name`. `--json` carries the same verdict behind a stable
-contract line, `"contract": "nen.pr.ready/v0.1",`. A non-zero exit never means
+contract line, `"contract": "nen.pr.ready/v1",`. A non-zero exit never means
 cleared: with no readable token the verdict is `unevaluated` at exit 1.
 The gate reads `aiReviewers` at the pinned PR base and default-branch tip;
 optional/off waive only consistently declared bots, with provenance and waivers
@@ -391,7 +391,7 @@ Every verb that reports something rather than just doing it supports
 two renderings, never two separate code paths that can drift apart. A
 machine caller — a CI job, an editor plugin, a script — gets a stable,
 versioned shape to parse (`nen pr ready`'s JSON carries a `contract` field,
-`"nen.pr.ready/v0.1"`, precisely so a consumer can tell a future breaking
+`"nen.pr.ready/v1"`, precisely so a consumer can tell a future breaking
 change from a compatible one). A human at a terminal gets a plain-text
 verdict and, on request (`--explain`), the full table of conditions in the
 order they're evaluated, including which ones the gate does *not* decide.

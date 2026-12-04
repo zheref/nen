@@ -8,7 +8,7 @@
 // effort had nothing durable to read. The slice puts that record on the PR,
 // where the PR's own access rules hold it.
 //
-// THE SHAPE, `nen.pr.ledger/v0.1`. { contract, effort, repo, pr, head, phases[]
+// THE SHAPE, `nen.pr.ledger/v1`. { contract, effort, repo, pr, head, phases[]
 // (the phase ledger's entries, verbatim), usage { entries, totals[] } (the
 // usage ledger's totals per surface and model), findings { schema { id,
 // sha256 }, document } | null (the caller's findings file, validated against
@@ -38,7 +38,7 @@ import { encodeEffortId } from "../ledger/effort.js";
 import type { PhaseEntry } from "../phase/ledger.js";
 import type { UsageTotal } from "../usage/command.js";
 
-export const PR_LEDGER_CONTRACT = "nen.pr.ledger/v0.1";
+export const PR_LEDGER_CONTRACT = "nen.pr.ledger/v1";
 /** GitHub's limit on an issue or pull request comment body, in characters. */
 export const GITHUB_COMMENT_LIMIT = 65_536;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -136,7 +136,7 @@ export function parseComment(body: string, effort: string, repo: string, pr: num
   return problem === null ? { ok: true, slice: value as LedgerSlice } : { ok: false, reason: problem };
 }
 
-/** Why `value` is not this effort's `nen.pr.ledger/v0.1` slice on this PR, or null. */
+/** Why `value` is not this effort's `nen.pr.ledger/v1` slice on this PR, or null. */
 export function sliceProblem(value: unknown, effort: string, repo: string, pr: number): string | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return "the document is not a JSON object";
   const doc = value as Record<string, unknown>;

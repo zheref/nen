@@ -163,8 +163,8 @@ published contract (zheref/nen#338), held by a test per file.
 
 schema check
 
-Effort ledger contracts: nen.phase.ledger/v0.1 (phases),
-nen.usage.ledger/v0.1 (usage), nen.session.ledger/v0.1 (sessions).
+Effort ledger contracts: nen.phase.ledger/v1 (phases),
+nen.usage.ledger/v1 (usage), nen.session.ledger/v1 (sessions).
 These generated ledgers are read by report data; schema check validates
 the declaration files below, and --ledger additionally checks last-stop.
 
@@ -232,8 +232,8 @@ key this build does not read.
 
   --repo <path>    The target repository's working-tree root. Defaults to the
                    current directory.
-  --ledger         Also validate .nen/last-stop.json as nen.stop.mark/v0.1 or
-                   v0.2. Absent or consumed is optional; malformed is exit 1.
+  --ledger         Also validate .nen/last-stop.json as 'nen.stop.mark/v1' or a
+                   supported legacy marker. Absent or consumed is optional; malformed is exit 1.
   --json           Machine-readable output:
                    { root, ok, checks: [...], deprecations: [...],
                      unknownKeys: [...] }.
@@ -300,7 +300,7 @@ failure after the rename is read-back-mismatch with written: true.
   --gate-change         Required for a gate change (above), refused on any
                         other edit.
   --dry-run             Validate and print before -> after; write nothing.
-  --json                { contract: "nen.schema.set/v0.1", ok, file, pointer,
+  --json                { contract: "nen.schema.set/v1", ok, file, pointer,
                           op: "replace"|"add", before (null for an add),
                           after, changed, read, gateChange, repaired, dryRun,
                           written, target, line, failure: null|{ code,
@@ -497,7 +497,7 @@ export async function run(argv: readonly string[], io: Io, seams: Seams = defaul
   }
 }
 
-/** Whether `family`'s `subcommand` refuses in a `nen.refusal/v0.1` envelope here. */
+/** Whether `family`'s `subcommand` refuses in a `nen.refusal/v1` envelope here. */
 function envelopes(family: Command, subcommand: string | undefined, json: boolean): boolean {
   return json && subcommand !== undefined && (family.jsonRefusals ?? []).includes(subcommand);
 }

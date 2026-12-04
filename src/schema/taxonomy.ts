@@ -19,6 +19,7 @@
 // times a verb happened to ask, and a schema file does not become valid by being
 // re-read.
 
+import { SchemaIdError, zeroMajorRepin } from "./schema-id.js";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { MARKER_FILE, parseMarker } from "../stop/marker.js";
@@ -58,6 +59,7 @@ import {
   LABELS_FILE,
   REPOS_FILE,
   resolveSchemaFile,
+  readSchemaJson,
 } from "./source.js";
 
 export interface Taxonomy {
@@ -222,6 +224,7 @@ function run(
     // dangling symlink reads as ENOENT here but is `kept` there, and naming a
     // command that would not create the file sends the caller round a loop.
     const message = error instanceof SchemaError ? error.message : String(error);
+    const repin = error instanceof SchemaIdError && relative !== CONTRACT_FILE ? repinHint(root) : "";
     const hint =
       isAbsentFileError(error) && !legacy && isSeeded(relative) && probePath(path).kind === "absent"
         ? ` ${createHint(root)}`
@@ -230,7 +233,7 @@ function run(
       file,
       path,
       ok: false,
-      detail: `${message}${hint}`,
+      detail: `${message}${hint}${repin}`,
       // ABSENT AND CORRUPT ARE NOT THE SAME FINDING, and conflating them was a
       // real hole. `required` is what decides whether the overall report fails,
       // and gates.json is declared optional because only the readiness verbs
@@ -263,6 +266,15 @@ function run(
 // The sentence a seeded file's absent row ends with: what the verb promises,
 // then the command LAST and unwrapped, so a root that needs its own quotes is
 // never nested inside a second pair and the line can be copied from the colon.
+function repinHint(root: string): string {
+  try {
+    return zeroMajorRepin(readSchemaJson(root, CONTRACT_FILE).value);
+  } catch {
+    // The contract has its own check row for unreadable or malformed JSON.
+    return "";
+  }
+}
+
 function createHint(root: string): string {
   return `To create it (only absent seeded files are written; existing config is left untouched), run: ${migrateCommand(root)}`;
 }
@@ -565,7 +577,7 @@ function precedenceRestatementCheck(root: string): SchemaCheck | null {
 /**
  * The `canon.lint` row (zheref/nen#481): the rules contract and the baseline
  * the block names, validated with the very readers `nen canon lint` runs --
- * the contract as `nen.prose-lint/v0.1` (every rule's class, severity, the
+ * the contract as `nen.prose-lint/v1` (every rule's class, severity, the
  * keys its class needs, every pattern compiling) and the baseline's shape
  * (rows of path, rule, text and count; no unknown key; one row per key; no
  * row for a rule the contract never baselines). A FAIL-capable pointer row:

@@ -148,6 +148,12 @@ describe("parseRunManifest / readRunManifest", () => {
     expect(parseRunManifest("m.json", JSON.parse(JSON.stringify(good)))).toEqual(good);
   });
 
+  it("reads a legacy manifest with its PRs and normalizes the in-memory id", () => {
+    const old = { ...good, contract: "nen.run/v0.1" };
+    expect(parseRunManifest("m.json", old)).toEqual(good);
+    expect(old.contract).toBe("nen.run/v0.1");
+  });
+
   it("refuses a document this build did not write, field by field, and never reads it as empty", () => {
     const bad: unknown[] = [
       null,
@@ -169,7 +175,7 @@ describe("parseRunManifest / readRunManifest", () => {
       { ...good, parked: [{ issue: "NN#1", row: "Bad Row", at: NOW }] },
       { ...good, parked: [{ issue: "NN#1", row: "r", at: "1" }] },
     ];
-    for (const value of bad) expect(() => parseRunManifest("m.json", value)).toThrow(/is not a nen.run\/v0.1 manifest/);
+    for (const value of bad) expect(() => parseRunManifest("m.json", value)).toThrow(/is not a nen.run\/v1 manifest/);
   });
 
   it("carries a claims value verbatim, readable or not, so a rewrite never drops it (zheref/nen#521)", () => {

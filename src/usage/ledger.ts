@@ -17,6 +17,7 @@
 // used no cache"); null is the absence of one, and the totals `nen usage show`
 // prints and the `usage[]` rows `nen report data` carries keep the two apart.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { encodeEffortId } from "../ledger/effort.js";
@@ -24,7 +25,7 @@ import { withLedgerLock, writeLedgerAtomically, type LedgerLockOptions } from ".
 
 /** The directory's last two segments: under the git common dir since #509, under --repo outside git. */
 export const USAGE_LEDGER_DIR = ".nen/usage";
-export const USAGE_CONTRACT = "nen.usage.ledger/v0.1";
+export const USAGE_CONTRACT = "nen.usage.ledger/v1";
 
 /** KEY ORDER IS THE CONTRACT; ./command.test.ts pins it. */
 export interface UsageEntry {
@@ -71,7 +72,9 @@ export function readUsageLedger(path: string, effort: string): UsageLedger {
   } catch (error) {
     throw new Error(`'${path}' is not readable JSON (${error instanceof Error ? error.message : String(error)}). A usage ledger nen cannot read is not rewritten over; move it aside.`);
   }
-  if (typeof parsed !== "object" || parsed === null || (parsed as { contract?: unknown }).contract !== USAGE_CONTRACT) {
+  const contract = (parsed as { contract?: unknown } | null)?.contract;
+  // Legacy ledger reads preserve the file. A normal append serializes the current id.
+  if (contract !== USAGE_CONTRACT && contract !== LEGACY_STATE_IDS.usage) {
     throw new Error(`'${path}' does not carry contract '${USAGE_CONTRACT}'. A ledger written by something else is not appended to.`);
   }
   const entries = (parsed as { entries?: unknown }).entries;

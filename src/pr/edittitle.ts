@@ -37,7 +37,7 @@ import { INVISIBLE_CLASS } from "../cli/plain.js";
 import type { Target } from "../github/target.js";
 
 /** The contract id of `--json`. */
-export const EDIT_TITLE_CONTRACT = "nen.pr.edit-title/v0.1";
+export const EDIT_TITLE_CONTRACT = "nen.pr.edit-title/v1";
 
 /** The longest title this verb sends: nen's bound, so no write depends on how GitHub treats a longer one. */
 export const MAX_TITLE_CHARACTERS = 256;

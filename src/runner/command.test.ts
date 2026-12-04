@@ -125,7 +125,7 @@ describe("nen runner plan", () => {
     const result = await run([...flags, "--repo", root, "--out", "plan.json", "--json"], [...inventoryCalls(), windowsServicesCall()]);
     expect(result.code, result.err).toBe(0);
     const plan = JSON.parse(result.out);
-    expect(plan.contract).toBe("nen.runner.plan/v0.2");
+    expect(plan.contract).toBe("nen.runner.plan/v1");
     expect(plan.consumerCode).toBe("NN");
     expect(plan.machineCode).toBe("NZ");
     expect(plan.runners.map((runner: { name: string }) => runner.name)).toEqual(["NZ-NNR1", "NZ-NNR2", "NZ-NNR3"]);

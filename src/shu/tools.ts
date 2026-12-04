@@ -63,8 +63,8 @@ import {
   type ToolState,
 } from "./toolchain.js";
 
-/** `nen.shu.tools/v0.1` -- this verb's own versioned contract string. */
-export const TOOLS_CONTRACT = "nen.shu.tools/v0.1";
+/** `nen.shu.tools/v1` -- this verb's own versioned contract string. */
+export const TOOLS_CONTRACT = "nen.shu.tools/v1";
 
 /**
  * Which of the three things this invocation is doing.
@@ -345,12 +345,7 @@ export function buildPlans(
       satisfiedBy: (found): boolean => satisfiesMinimum(floor, found, build),
       install: {
         kind: "by-hand",
-        // THE ONE ROW WHOSE WAY OUT CAN BE "THE PIN IS WRONG, NOT THE HOST".
-        // A `minimum` below this build's compatibility floor cannot be
-        // satisfied by any version of this binary, so a reader told only
-        // "WRONG" beside the version they have just installed would go and
-        // install it again. The sentence is a fact about the declaration and
-        // is appended before any probe runs.
+        // A refused declaration needs a repin even if the operator retries the bootstrap.
         why: `the bootstrap this repository pins installs ${dependency.pinnedRef}. Re-pinning ${dependencyName} is the bootstrap's job and this repository's decision; this verb reports the version and never changes it.${belowFloor === null ? "" : ` ${belowFloor}`}`,
       },
       why: dependency.raw["minimum_semantics"] === undefined ? null : String(dependency.raw["minimum_semantics"]),

@@ -32,7 +32,7 @@ import { loadRepoRegistry, type RepoRegistry } from "../schema/repos.js";
 import { redactRemoteUrl, type Seams } from "../seam/exec.js";
 import { ownerNameFromRemote } from "./resolve.js";
 
-export const CLASSIFY_CONTRACT = "nen.repo.classify/v0.1";
+export const CLASSIFY_CONTRACT = "nen.repo.classify/v1";
 
 export type RepoRole = "canon" | "consumer" | "spec" | "unregistered";
 export type RepoKind = "product" | "process" | "library" | "unknown";

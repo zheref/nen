@@ -16,7 +16,7 @@ function repo(rows: unknown[] | null, raw?: string): string {
   const root = join(scratch, `r-${++n}`);
   mkdirSync(join(root, "nen"), { recursive: true });
   if (raw !== undefined) writeFileSync(join(root, "nen/decisions.json"), raw);
-  else if (rows !== null) writeFileSync(join(root, "nen/decisions.json"), JSON.stringify({ contract: "nen.decisions/v0.1", rows }));
+  else if (rows !== null) writeFileSync(join(root, "nen/decisions.json"), JSON.stringify({ contract: "nen.decisions/v1", rows }));
   return root;
 }
 
@@ -42,7 +42,7 @@ describe("nen decisions summary", () => {
     expect(r.code, r.err).toBe(0);
     const j = JSON.parse(r.out) as Record<string, unknown>;
     expect(Object.keys(j)).toEqual(["contract", "repo", "path", "rows", "classes", "gates", "g5"]);
-    expect(j["contract"]).toBe("nen.decisions.summary/v0.1");
+    expect(j["contract"]).toBe("nen.decisions.summary/v1");
     expect(j["rows"]).toBe(5);
     expect(j["classes"]).toEqual({ autonomous: 1, "ask-once-per-run": 1, "human-gate": 3 });
     expect(j["gates"]).toEqual({ G1: 0, "G1-M": 0, G2: 1, G3: 0, G4: 0, G5: 2, none: 2 });

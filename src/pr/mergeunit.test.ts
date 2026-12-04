@@ -945,7 +945,7 @@ describe("merge unit shares trusted bot policy verdict (#408)", () => {
   function policySource(policy: string, kind: string | null = "bot", redCheck = false): PrStateSource {
     const plain = readySource();
     const gates = {
-      version: 1, reviewers: [{ name: "robot", ...(kind === null ? {} : { kind }), login_pattern: { pattern: "^robot$", ignoreCase: false } }],
+      $schema: "nen.gates/v1", version: 1, reviewers: [{ name: "robot", ...(kind === null ? {} : { kind }), login_pattern: { pattern: "^robot$", ignoreCase: false } }],
       base_reviewers: ["robot"], default_approvers: [], approval_policy: "review-round-only",
       round_quorum: { any_of: ["robot"], minimum: 1 },
       delivery: { author_pattern: { pattern: "^delivery$", ignoreCase: false }, head_ref_prefixes: ["delivery/"] },
