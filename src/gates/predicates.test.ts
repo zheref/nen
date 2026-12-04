@@ -150,6 +150,27 @@ const DELIVERY_REVIEWS: Review[] = [
 // --- latestChecks ------------------------------------------------------------
 
 describe("latestChecks", () => {
+  it.each([false, true])("judges a cancellation ahead of a success with either input order (equal times: %s)", (equalTimes) => {
+    const success = checkRun({
+      name: "ci / build",
+      status: "COMPLETED",
+      conclusion: "SUCCESS",
+      startedAt: "2025-06-01T10:00:00Z",
+      completedAt: "2025-06-01T10:01:00Z",
+    });
+    const cancelled = checkRun({
+      ...success,
+      conclusion: "CANCELLED",
+      startedAt: equalTimes ? success.startedAt : null,
+      completedAt: equalTimes ? success.completedAt : null,
+    });
+
+    expect(latestChecks([success, cancelled], "judge-latest")).toEqual([cancelled]);
+    expect(latestChecks([cancelled, success], "judge-latest")).toEqual([cancelled]);
+    expect(latestChecks([success, cancelled])).toEqual([success]);
+    expect(latestChecks([cancelled, success])).toEqual([success]);
+  });
+
   it("discards a CANCELLED attempt that started AFTER the SUCCESS -- concurrency retires the superseded run, it is not a verdict", () => {
     // The live shape observed on bankai-core#577's own head: five overlapping
     // runs inside 90s, so `kisuke / probe / probe` has a SUCCESS started
