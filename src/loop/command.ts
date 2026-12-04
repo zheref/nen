@@ -80,8 +80,10 @@ read keeps its effort HELD and is listed under 'unread'. A CLAIMED effort
 slot too; one the run parked at or after its latest claim frees it. A claim's
 optional 'fork' is its full commit id at branch creation. With one recorded
 integration PR branch, a changed tip frees only when Git proves the fork is
-its ancestor and the tip is an ancestor of that integration branch. Missing
-forks or unreadable Git facts stay held and appear under 'unread'. A manifest
+its ancestor and the tip is an ancestor of that integration branch. Local
+proof requires Git 2.44 or later and uses the selected repository without
+replacement objects or lazy fetching. Missing forks, missing or ambiguous
+integration branches, and unreadable Git facts stay held under 'unread'. A manifest
 with no 'claims' key counts its PRs only and says 'claims: not recorded'; claim
 rows that will not read are exit 1 with no local slot reported free -- could
 not look, never nothing claimed. --from-run and --efforts are refused

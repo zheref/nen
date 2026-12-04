@@ -222,8 +222,8 @@ describe("nen loop slots --from-run (CLI)", () => {
       run: (command, args): CommandResult => {
         if (command === "git" && args.includes("--git-common-dir")) return { code: 0, stdout: `${common}\n`, stderr: "", spawnFailed: false };
         if (command === "git" && args.includes("worktree")) return { code: 0, stdout: "", stderr: "", spawnFailed: false };
-        if (ancestry && command === "git" && args[0] === "rev-parse") return { code: 0, stdout: (args.at(-1)?.startsWith("a".repeat(40)) ? "a" : "b").repeat(40), stderr: "", spawnFailed: false };
-        if (ancestry && command === "git" && args[0] === "merge-base") return { code: 0, stdout: "", stderr: "", spawnFailed: false };
+        if (ancestry && command === "git" && args.includes("rev-parse")) return { code: 0, stdout: (args.at(-1)?.startsWith("a".repeat(40)) ? "a" : "b").repeat(40), stderr: "", spawnFailed: false };
+        if (ancestry && command === "git" && args.includes("merge-base")) return { code: 0, stdout: "", stderr: "", spawnFailed: false };
         if (command === "gh") {
           const n = Number(args[2]);
           return { code: 0, stdout: JSON.stringify({ number: n, state: live[n], mergedAt: live[n] === "MERGED" ? NOW : null, baseRefName: "integration/x", headRefName: `b${n}`, headRefOid: "abcdef1" }), stderr: "", spawnFailed: false };
