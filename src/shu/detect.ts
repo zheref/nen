@@ -4961,7 +4961,16 @@ export function readStack(
   // Reading it after would walk the graph of the build and then propose a row
   // addressing a file outside it.
   const evidenceRoots: TreeFile[] = [];
+  const packageJson = profile.crossChecks.some((check): boolean => check.dependency !== null)
+    ? readJson(join(laneDirectory, "package.json"))
+    : null;
   for (const check of profile.crossChecks) {
+    if (check.dependency !== null) {
+      if (!dependsOn(packageJson, check.dependency)) {
+        for (const verb of check.verbs) withheld.set(verb, check.why);
+      }
+      continue;
+    }
     // THE OTHER KIND OF EVIDENCE, ASKED FIRST BECAUSE IT IS A DIFFERENT
     // QUESTION ENTIRELY: not "does a file in this tree contain this word" but
     // "does this build APPLY this plugin", three-valued, comments stripped, and

@@ -351,19 +351,11 @@ Adopt the documented Gatsby/Jest configuration: this lane has no setup-test-env.
 
 ### Cross-checks for `test`, `coverage`
 
-Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no "jest" dependency, so node_modules/jest/bin/jest.js would not exist; no test or coverage command is inferred. Any ONE of the following matching in the lane's tree is the evidence; without it the row is withheld with this reason.
-
-| pattern | must contain | why |
-| --- | --- | --- |
-| `package.json` | `"jest"` | The recipe runs the repository-local node_modules/jest/bin/jest.js, so the lane's own manifest must declare Jest as a dependency. |
+Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no "jest" dependency, so node_modules/jest/bin/jest.js would not exist; no test or coverage command is inferred. The lane's own `package.json` must declare `jest` as a dependency.
 
 ### Cross-checks for `test`, `coverage`
 
-Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no "babel-preset-gatsby" dependency, which the recipe's preprocessor needs; no test or coverage command is inferred. Any ONE of the following matching in the lane's tree is the evidence; without it the row is withheld with this reason.
-
-| pattern | must contain | why |
-| --- | --- | --- |
-| `package.json` | `"babel-preset-gatsby"` | The fixture's jest-preprocess.cjs transforms sources with babel-preset-gatsby, so the lane's own manifest must declare it. |
+Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no "babel-preset-gatsby" dependency, which the recipe's preprocessor needs; no test or coverage command is inferred. The lane's own `package.json` must declare `babel-preset-gatsby` as a dependency.
 
 ### Toolchain minimums (advisory)
 

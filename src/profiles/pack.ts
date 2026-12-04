@@ -466,6 +466,8 @@ export interface ProfileMarker {
 export interface ProfileCrossCheck {
   /** The verbs this evidence gates. Each is one of the index's own verbs. */
   readonly verbs: readonly string[];
+  /** An exact package name in the lane root's package.json, or null for a file or plugin check. */
+  readonly dependency: string | null;
   /** Any ONE of these matching in the lane's tree is the evidence. */
   readonly markers: readonly ProfileMarker[];
   /**
@@ -904,13 +906,19 @@ function parseCrossChecks(
         "gates no verb. A cross-check exists to withhold a row; one that gates none can never fire, and a rule that can never fire reads exactly like a satisfied one",
       );
     }
-    const markers = parseMarkers(
-      path,
-      `${pointer}.markers`,
-      "states no marker. A cross-check with no evidence to look for withholds its verbs always, which is what an `unsupported` cell says properly",
-      raw["markers"],
-    );
+    const dependency = optionalString(path, `${pointer}.dependency`, raw["dependency"]);
     const answered = requireAnsweredToken(path, `${pointer}.answers`, raw["answers"]);
+    if (dependency !== null && (raw["markers"] !== undefined || raw["plugin"] != null || answered !== null)) {
+      throw new SchemaError(path, `${pointer}.dependency`, "a manifest dependency check cannot also declare markers, apply a plugin check, or answer a token");
+    }
+    const markers = dependency === null
+      ? parseMarkers(
+          path,
+          `${pointer}.markers`,
+          "states no marker. A cross-check with no evidence to look for withholds its verbs always, which is what an `unsupported` cell says properly",
+          raw["markers"],
+        )
+      : [];
     return {
       verbs: verbs.map((item, at): string => {
         const where = `${pointer}.verbs[${at}]`;
@@ -924,6 +932,7 @@ function parseCrossChecks(
         }
         return verb;
       }),
+      dependency,
       markers,
       answers: answered,
       plugin: parsePluginRule(path, `${pointer}.plugin`, raw["plugin"], markers, answered),

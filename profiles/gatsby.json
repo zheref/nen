@@ -249,13 +249,7 @@
         "test",
         "coverage"
       ],
-      "markers": [
-        {
-          "pattern": "package.json",
-          "contains": "\"jest\"",
-          "why": "The recipe runs the repository-local node_modules/jest/bin/jest.js, so the lane's own manifest must declare Jest as a dependency."
-        }
-      ],
+      "dependency": "jest",
       "why": "Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no \"jest\" dependency, so node_modules/jest/bin/jest.js would not exist; no test or coverage command is inferred."
     },
     {
@@ -263,13 +257,7 @@
         "test",
         "coverage"
       ],
-      "markers": [
-        {
-          "pattern": "package.json",
-          "contains": "\"babel-preset-gatsby\"",
-          "why": "The fixture's jest-preprocess.cjs transforms sources with babel-preset-gatsby, so the lane's own manifest must declare it."
-        }
-      ],
+      "dependency": "babel-preset-gatsby",
       "why": "Adopt the documented Gatsby/Jest dependencies: this lane's package.json declares no \"babel-preset-gatsby\" dependency, which the recipe's preprocessor needs; no test or coverage command is inferred."
     }
   ]

@@ -951,6 +951,25 @@ describe("the two fields that widen what `detect` will propose", () => {
     expect(parsed.crossChecks[0]?.answers).toBeNull();
   });
 
+  it("loads a package dependency cross-check without a file marker", () => {
+    const parsed = parseProfile(AT, "example", VERBS, profile({
+      crossChecks: [{ verbs: ["test"], dependency: "@example/test", why: "local runner" }],
+    }));
+    expect(parsed.crossChecks[0]).toMatchObject({ dependency: "@example/test", markers: [] });
+  });
+
+  it("rejects a package dependency cross-check with a file marker", () => {
+    const error = refusal(() => parseProfile(AT, "example", VERBS, profile({
+      crossChecks: [{
+        verbs: ["test"],
+        dependency: "@example/test",
+        markers: [{ pattern: "package.json", why: "manifest file" }],
+        why: "local runner",
+      }],
+    })));
+    expect(error.pointer).toBe("crossChecks[0].dependency");
+  });
+
   // ── `crossChecks[].plugin`, the shape zheref/nen#128 added ───────────────
   //
   // EVERY REFUSAL HERE IS ABOUT SILENCE. This block switches a whole reading

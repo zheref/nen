@@ -338,9 +338,14 @@ function renderProfileSection(pack: ProfilesPack, profile: StackProfile): string
   // and this one's is "and only where the tree shows this". A stack with none
   // gets no heading, which is most of them.
   for (const check of profile.crossChecks) {
+    const heading = `### Cross-checks for ${check.verbs.map(code).join(", ")}`;
+    if (check.dependency !== null) {
+      lines.push(heading, "", `${check.why} The lane's own ${code("package.json")} must declare ${code(check.dependency)} as a dependency.`, "");
+      continue;
+    }
     const rule = check.plugin;
     lines.push(
-      `### Cross-checks for ${check.verbs.map(code).join(", ")}`,
+      heading,
       "",
       rule === null
         ? `${check.why} Any ONE of the following matching in the lane's tree is the evidence; without it the row is withheld with this reason${

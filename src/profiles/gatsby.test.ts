@@ -80,6 +80,24 @@ describe("Gatsby recommended Jest adoption (#530)", () => {
       expect(lane?.verbs.test).toMatchObject({ unsupported: expect.stringContaining(`declares no "${dependency}"`) });
       expect(lane?.verbs.coverage).toMatchObject({ unsupported: expect.stringContaining(`declares no "${dependency}"`) });
     });
+
+    it(`does not count ${dependency} in scripts or configuration as a dependency`, () => {
+      const root = withoutDevDependencies([dependency]);
+      const manifestPath = join(root, "package.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown> & {
+        scripts: Record<string, string>;
+      };
+      manifest.scripts[dependency] = `${dependency} --version`;
+      manifest["jest"] = { testEnvironment: "jsdom" };
+      manifest["babel"] = { presets: ["babel-preset-gatsby"] };
+      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+      const nested = join(root, "examples");
+      mkdirSync(nested);
+      writeFileSync(join(nested, "package.json"), JSON.stringify({ dependencies: { [dependency]: "1.0.0" } }));
+      const lane = detect(root, "linux").lanes.find((entry) => entry.stack === "gatsby");
+      expect(lane?.verbs.test).toMatchObject({ unsupported: expect.stringContaining(`declares no "${dependency}"`) });
+      expect(lane?.verbs.coverage).toMatchObject({ unsupported: expect.stringContaining(`declares no "${dependency}"`) });
+    });
   }
 
   it("withholds the local Jest command when only a script and a differently scoped package name Jest", () => {
@@ -92,7 +110,16 @@ describe("Gatsby recommended Jest adoption (#530)", () => {
     manifest.scripts.jest = "jest --version";
     manifest.devDependencies["@example/jest"] = "1.0.0";
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
-    const lane = detect(root, "linux").lanes.find((entry) => entry.stack === "gatsby");
+    const pack = loadProfilesPack();
+    const gatsby = profileById(pack, "gatsby");
+    const withoutDependencyChecks = {
+      ...pack,
+      profiles: {
+        ...pack.profiles,
+        gatsby: { ...gatsby, crossChecks: gatsby.crossChecks.filter((check) => check.dependency === null) },
+      },
+    };
+    const lane = detect(root, "linux", withoutDependencyChecks).lanes.find((entry) => entry.stack === "gatsby");
     expect(lane?.verbs.test).toBeUndefined();
     expect(lane?.verbs.coverage).toBeUndefined();
     expect(lane?.notes.join("\n")).toContain("node_modules/jest/bin/jest.js");
