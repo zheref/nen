@@ -30,6 +30,9 @@ import { join } from "node:path";
 import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
+import { readBack } from "../commit/readback.js";
+import { loadWorkflow } from "../schema/workflow.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
 import { renderCommand, shellWord } from "./mechanical.js";
 
@@ -60,9 +63,9 @@ function usableGit(): boolean {
 const HAVE_GIT = usableGit();
 
 // NN#712: the shared Windows pool took 5.2–5.6s for the fork case's
-// sequential local Git operations. Keep a finite per-test budget here;
-// other platforms inherit the runner timeout and explicit cases keep their limits.
-const REAL_GIT_SUITE_OPTIONS = process.platform === "win32" ? { timeout: 15_000 } : {};
+// sequential local Git operations, and the macOS pool timed out "REBASE conflict:
+// `ours` is this branch's side" at 5s (run 46529019356, head 5b6ff904). The
+// platform rule is in src/testing/suite-budget.ts; explicit cases keep their limits.
 
 function pin(repo: string): void {
   mustGit(repo, ["config", "core.autocrlf", "false"]);
@@ -82,7 +85,7 @@ async function wc(argv: readonly string[], json = true): Promise<Run> {
   const out: string[] = [];
   const err: string[] = [];
   const io: Io = { out: (line): void => void out.push(line), err: (line): void => void err.push(line) };
-  const code = await runFamily(wcCommand, ["wc", ...argv], null, json, io, defaultSeams());
+  const code = await runFamily(wcCommand, ["wc", ...argv, ...(argv[0] === "catch-up" ? ["--trailer", "Hatsu-Agent: tester"] : [])], null, json, io, defaultSeams());
   const doc = json && out.length > 0 ? (JSON.parse(out.join("\n")) as Record<string, unknown>) : {};
   return { code, out, err, doc };
 }
@@ -143,7 +146,7 @@ afterAll(() => {
   }
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("REBASE conflict: `ours` is this branch's side even though git holds it in stage 3, and a staged resolution resumes", async () => {
     const work = branchWith("rebase-conflict", { "README.md": "branch side\n" });
     advanceMain({ "README.md": "main side\n" }, "docs: main side");
@@ -215,7 +218,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", REAL_GIT_SUI
     const stopped = await wc(["catch-up", "--repo", work, "--base", "main", "--strategy", "merge"]);
     expect(stopped.code).toBe(1);
     // git's own default would C-quote the first one; the verb asks for the bytes.
-    expect(mustGit(work, ["diff", "--name-only", "--diff-filter=U"])).toContain('"docs/\\303\\274n\\303\\257.md"');
+    expect(mustGit(work, ["-c", "core.quotePath=true", "diff", "--name-only", "--diff-filter=U"])).toContain('"docs/\\303\\274n\\303\\257.md"');
     const byPath = new Map(conflicts(stopped).map((c): [string, Conflict] => [c.path, c]));
     expect([...byPath.keys()].sort()).toEqual(["docs/ünï.md", "sp ace.txt"]);
     expect(byPath.get("docs/ünï.md")).toEqual({ path: "docs/ünï.md", class: "other", ours: "branch ü\n", theirs: "main ü\n" });
@@ -223,6 +226,40 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up, against the real git", REAL_GIT_SUI
     const text = await wc(["catch-up", "--repo", work, "--base", "main", "--strategy", "merge"], false);
     expect(text.out.join("\n")).toContain("  docs/ünï.md\n    ours  :\n      branch ü\n    theirs:\n      main ü");
     mustGit(work, ["merge", "--abort"]);
+  });
+
+  it("a CONFLICTED catch-up merge resumed under a different alias: exact message, no '# Conflicts:' lines, exactly one trailer (Nobunaga r2 on #617)", async () => {
+    const work = branchWith("resumed-attributed-merge", { "README.md": "resumed side\n" });
+    advanceMain({ "README.md": "main for resume\n" }, "docs: main for resume");
+    mustGit(work, [...PINNED, "push", "--quiet", "-u", "origin", "resumed-attributed-merge"]);
+    const stopped = await wc(["catch-up", "--repo", work, "--base", "main"]); // started as Hatsu-Agent: tester
+    expect(stopped.code).toBe(1);
+    expect(stopped.doc["strategy"]).toBe("merge");
+    writeFileSync(join(work, "README.md"), "resolved\n");
+    mustGit(work, ["add", "README.md"]);
+    const out: string[] = [], err: string[] = [];
+    const io: Io = { out: (line): void => void out.push(line), err: (line): void => void err.push(line) };
+    const code = await runFamily(wcCommand, ["wc", "catch-up", "--repo", work, "--base", "main", "--trailer", "Hatsu-Agent: closer"], null, true, io, defaultSeams());
+    expect(code, err.join("\n")).toBe(0);
+    expect(JSON.parse(out.join("\n"))).toMatchObject({ strategy: "merge", resumed: true });
+    expect(mustGit(work, ["log", "-1", "--format=%B"])).toBe("Merge origin/main\n\nHatsu-Agent: closer");
+    expect(mustGit(work, ["log", "-1", "--format=%(trailers:key=Hatsu-Agent,valueonly)"]).trim()).toBe("closer");
+  });
+
+  it("NN#445/AC-2 clean catch-up merge passes attribution without an amend", async () => {
+    const work = branchWith("clean-attributed-merge", { "own-attributed.txt": "branch\n", "nen/workflow.json": JSON.stringify({ commits: { allowedAttributionTrailers: ["Hatsu-Agent"] } }) });
+    advanceMain({ "other-attributed.txt": "main\n" }, "chore: attributed merge base");
+    const before = mustGit(work, ["rev-parse", "HEAD"]);
+    const result = await wc(["catch-up", "--repo", work, "--base", "main", "--strategy", "merge"]);
+    expect(result.code, result.err.join("\n")).toBe(0);
+    expect(result.doc).toMatchObject({ strategy: "merge", noOp: false, conflicted: [] });
+    const head = mustGit(work, ["rev-parse", "HEAD"]);
+    expect(mustGit(work, ["show", "-s", "--format=%P", "HEAD"]).split(" ")).toContain(before);
+    expect(mustGit(work, ["log", "-1", "--format=%(trailers:key=Hatsu-Agent,valueonly)"]).trim()).toBe("tester");
+    const attribution = readBack(defaultSeams(), work, head, [{ key: "Hatsu-Agent", value: "tester" }], loadWorkflow(work));
+    expect(attribution.injected).toEqual([]);
+    expect(attribution.findings).toEqual([]);
+    expect(mustGit(work, ["rev-parse", "HEAD"])).toBe(head);
   });
 
   it("a clean catch-up rebases the unpublished branch onto the fresh origin/main", async () => {
@@ -309,7 +346,7 @@ const releaseEdits = (dir: string, version: string, extra: Readonly<Record<strin
   ...extra,
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the real git (#326)", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the real git (#326)", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("a MIXED stop: every path classed and counted, the mechanical commands printed, and still exit 1 because one path is 'other'", async () => {
     seedCase("mixed");
     const work = branchWith("mixed-classes", releaseEdits("mixed", "0.2.0", { "mixed/src.ts": "export const x = 2;\n" }));
@@ -344,7 +381,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
     expect(out).toContain("  other (1): a judgement nen does not make -- mixed/src.ts");
     expect(out).toContain("to back out: git merge --abort");
     // It resolved nothing: every path is still unmerged.
-    expect(mustGit(work, ["diff", "--name-only", "--diff-filter=U"]).split("\n").sort()).toEqual(Object.keys(byPath).sort());
+    expect(mustGit(work, ["-c", "core.quotePath=true", "diff", "--name-only", "--diff-filter=U"]).split("\n").sort()).toEqual(Object.keys(byPath).sort());
     expect(stopped.doc["cwd"]).toBe(work);
     expect(groups(stopped).every((g): boolean => g.cwd === work)).toBe(true);
     // The root is rendered through the verb's own quoting: on win32 a path like
@@ -383,7 +420,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
     expect(text.out.join("\n")).toContain("    $ nen surface mirror generate --surface codex --out allmech/surfaces/codex");
     expect(text.out.join("\n")).toContain(`    $ ${renderCommand(["git", "-C", work, "add", "-A", "--", ":(top,glob)allmech/surfaces/codex/**"])}`);
     // Nothing was resolved by the verb.
-    expect(mustGit(work, ["diff", "--name-only", "--diff-filter=U"]).split("\n")).toHaveLength(4);
+    expect(mustGit(work, ["-c", "core.quotePath=true", "diff", "--name-only", "--diff-filter=U"]).split("\n")).toHaveLength(4);
 
     // The caller's part: a version, both changelog sections, then the mirror steps.
     for (const manifest of ["allmech/package.json", "allmech/.claude-plugin/plugin.json"]) writeFileSync(join(work, manifest), '{ "version": "0.4.0" }\n');
@@ -392,6 +429,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
     followSteps(work, stopped, (): void => writeFileSync(join(work, "allmech/surfaces/codex/a.md"), "generated a 0.4.0\n"));
     const resumed = await wc(["catch-up", "--repo", work, "--base", "main"]);
     expect(resumed.code).toBe(0);
+    expect(mustGit(work, ["log", "-1", "--format=%B"])).toContain("Hatsu-Agent: tester");
     expect(resumed.doc).toMatchObject({ resumed: true, conflicted: [], declaration: "not-read", mechanical: false });
     expect(mustGit(work, ["show", "HEAD:allmech/surfaces/codex/a.md"])).toBe("generated a 0.4.0");
     expect(mustGit(work, ["merge-base", "--is-ancestor", "origin/main", "HEAD"])).toBe("");
@@ -480,7 +518,7 @@ describe.skipIf(!HAVE_GIT)("nen wc catch-up classifies a conflict, against the r
   }, GIT_CASE_MS);
 });
 
-describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", REAL_GIT_SUITE_OPTIONS, () => {
+describe.skipIf(!HAVE_GIT)("nen wc publish, against the real git", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("first bare publish sets upstream and preserves subsequent fast-forward routing", async () => {
     const work = branchWith("plain-push", { "push.txt": "push\n" });
     const sha = mustGit(work, ["rev-parse", "HEAD"]);

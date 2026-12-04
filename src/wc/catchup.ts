@@ -36,7 +36,7 @@
 // `--strategy` finds the rebase or merge in progress (`git rebase
 // --show-current-patch` / `MERGE_HEAD`, asked of git through the seam so a
 // worktree's relocated git directory changes nothing) and CONTINUES it -- `git rebase --continue`
-// under `GIT_EDITOR=true`, or `git commit --no-edit` -- reporting `resumed:
+// under `GIT_EDITOR=true`, or `resumeMergeArgv`'s commit -- reporting `resumed:
 // true`. Unmerged paths or leftover conflict markers still in the index are
 // reported as `conflicted[]` again, at exit 1, with the abort line; nothing
 // is continued over them. `--abort` runs the matching abort and reports
@@ -61,6 +61,7 @@
 // remote-tracking ref this repository already keeps and never a branch, and
 // this module never pushes.
 
+import { renderCommand } from "./mechanical.js";
 import { plainBlock, plainLine } from "../cli/plain.js";
 import { GIT, outputLines, type Seams } from "../seam/exec.js";
 import { rawLines } from "../seam/lines.js";
@@ -156,6 +157,19 @@ interface GitCall {
   readonly spawnFailed: boolean;
   readonly signal: string | null;
   readonly error: string;
+}
+
+/**
+ * The argv that concludes a paused catch-up merge (Nobunaga r2 on #617).
+ *
+ * `--cleanup=strip` drops the `# Conflicts:` / `#\t<path>` lines git leaves in
+ * MERGE_MSG, which `--no-edit` alone keeps in the commit. `trailer.ifexists=
+ * replace` makes the resuming `--trailer` REPLACE a same-key trailer the merge
+ * was started with, so a different alias on resume never leaves two identities:
+ * the commit carries exactly one, the identity of whoever concluded it.
+ */
+export function resumeMergeArgv(trailer: string): readonly string[] {
+  return ["-c", "trailer.ifexists=replace", "commit", "--cleanup=strip", "--no-edit", "--trailer", trailer];
 }
 
 function runGit(seams: Seams, cwd: string, args: readonly string[], env?: Readonly<Record<string, string>>): GitCall {
@@ -309,6 +323,7 @@ export function collectConflicts(seams: Seams, cwd: string, strategy: Strategy):
 
 export interface CatchUpOptions {
   readonly base: string;
+  readonly trailer?: string;
   readonly strategy: RequestedStrategy;
   readonly dryRun: boolean;
   readonly abort: boolean;
@@ -472,17 +487,18 @@ export function catchUp(seams: Seams, cwd: string, options: CatchUpOptions): Cat
       lines.push(abortLine(pending));
       return done(null, stillConflicted);
     }
+    if (pending === "merge" && !options.trailer) return { kind: "refused", reason: "--trailer <Key: alias> is required to attribute the catch-up merge; nothing continued." };
     if (dryRun) {
-      lines.push(pending === "rebase" ? "would run: git rebase --continue  (GIT_EDITOR=true)" : "would run: git commit --no-edit");
+      lines.push(pending === "rebase" ? "would run: git rebase --continue  (GIT_EDITOR=true)" : `would run: ${renderCommand(["git", ...resumeMergeArgv(options.trailer!)])}`);
       return done(null, []);
     }
     const resumed = pending === "rebase"
       ? runGit(seams, cwd, ["rebase", "--continue"], { GIT_EDITOR: "true" })
-      : runGit(seams, cwd, ["commit", "--no-edit"]);
+      : runGit(seams, cwd, resumeMergeArgv(options.trailer!));
     if (resumed.code !== 0) {
       const conflicted = collectConflicts(seams, cwd, pending);
       if (conflicted.length === 0) {
-        throw new SquashStateError(`could not continue the ${pending} ('git ${pending === "rebase" ? "rebase --continue" : "commit --no-edit"}' failed: ${resumed.error}). The tree is as git left it.`);
+        throw new SquashStateError(`could not continue the ${pending} ('${pending === "rebase" ? "git rebase --continue" : renderCommand(["git", ...resumeMergeArgv(options.trailer!)])}' failed: ${resumed.error}). The tree is as git left it.`);
       }
       lines.push(`continued the ${pending}; a later commit conflicted on ${conflicted.length} path(s) -- nen picked no side:`);
       lines.push(abortLine(pending));
@@ -561,9 +577,10 @@ export function catchUp(seams: Seams, cwd: string, options: CatchUpOptions): Cat
     lines.push(`already up to date with ${remoteBase} (${aheadBefore} ahead, 0 behind) -- nothing to do`);
     return done(before, true, []);
   }
-  const argv = strategy === "rebase" ? ["rebase", remoteBase] : ["merge", "--no-edit", remoteBase];
+  if (strategy === "merge" && !options.trailer) return { kind: "refused", reason: "--trailer <Key: alias> is required to attribute the catch-up merge; nothing merged." };
+  const argv = strategy === "rebase" ? ["rebase", remoteBase] : ["merge", "--no-edit", "-m", `Merge ${remoteBase}\n\n${options.trailer}`, remoteBase];
   if (dryRun) {
-    lines.push(`would run: git ${argv.join(" ")}  (${aheadBefore} ahead, ${behindBefore} behind)`);
+    lines.push(`would run: ${renderCommand(["git", ...argv])}  (${aheadBefore} ahead, ${behindBefore} behind)`);
     return done(null, false, []);
   }
   const ran = runGit(seams, cwd, argv);

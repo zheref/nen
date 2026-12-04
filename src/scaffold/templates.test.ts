@@ -940,8 +940,6 @@ describe("every bundled CI body", () => {
 describe("laneWorkflow", () => {
   const templated = (): readonly string[] =>
     knownStacks().filter((stack): boolean => templateForStack(stack) !== null);
-  const untemplated = (): readonly string[] =>
-    knownStacks().filter((stack): boolean => templateForStack(stack) === null);
 
   it("writes one job per lane, in lane order, on each lane's own stack runner", () => {
     const [first, second] = templated();
@@ -965,9 +963,16 @@ describe("laneWorkflow", () => {
     expect(result.body.match(/NEN_REF: v1\.2\.3$/gm)).toHaveLength(2);
   });
 
+  it("uses Bash for every job when a WinUI lane joins a mixed workflow", () => {
+    const result = laneWorkflow([{ lane: "windows", stack: "dotnet-winui" }, { lane: "web", stack: "nextjs" }], "v1.2.3");
+    expect(result.kind).toBe("written");
+    if (result.kind !== "written") return;
+    expect(result.body).toContain("runs-on: windows-latest");
+    expect(result.body.match(/    defaults:\n      run:\n        shell: bash/g)).toHaveLength(2);
+  });
+
   it("covers nothing when one lane's stack has no template, and names every such lane", () => {
-    const missing = untemplated()[0] as string;
-    expect(missing, "the pack must hold a stack with no template").toBeDefined();
+    const missing = "fixture-without-template";
     const result = laneWorkflow(
       [
         { lane: "web", stack: templated()[0] as string },
