@@ -5,17 +5,27 @@ import { emit, requireRepoFlag, requireValue, VerbUsageError, type CommandContex
 import { assertRepoRoot } from "../repo/root.js";
 import { GIT, type Seams } from "../seam/exec.js";
 import { loadWorkflow, type Workflow } from "../schema/workflow.js";
-import { runVerb } from "../shu/run.js";
+import { shuCommand } from "../shu/command.js";
 import { catchUp } from "./catchup.js";
 import { publish } from "./publish.js";
 import { scrubbedGitEnv } from "./worktree.js";
 
 class GateFailure extends Error {}
 
+function gatedGitEnv(seams: Seams): Record<string, string | undefined> {
+  return {
+    ...scrubbedGitEnv(seams.env),
+    // Verify and publish against the same object contents and ancestry.
+    GIT_NO_REPLACE_OBJECTS: "1",
+    GIT_GRAFT_FILE: seams.platform === "win32" ? "NUL" : "/dev/null",
+  };
+}
+
 /** Same identity/trailer and clean-base-merge tests as the outgoing author guard. */
 export function outgoingAuthorship(seams: Seams, root: string, upstream: string, trunk: string, persona: string): void {
+  const options = { cwd: root, env: gatedGitEnv(seams) };
   const git = (args: string[]): string => {
-    const result = seams.run(GIT, args, { cwd: root, env: scrubbedGitEnv(seams.env) });
+    const result = seams.run(GIT, args, options);
     if (result.spawnFailed || result.code !== 0) throw new GateFailure(`authorship wiring: git ${args[0]} failed (${result.code})`);
     return result.stdout.trim();
   };
@@ -36,9 +46,9 @@ export function outgoingAuthorship(seams: Seams, root: string, upstream: string,
     const parents = (parentText ?? "").split(" ").filter(Boolean);
     let cleanBaseMerge = false;
     if (parents.length === 2) {
-      const onBase = seams.run(GIT, ["merge-base", "--is-ancestor", parents[1]!, trunkSha], { cwd: root, env: scrubbedGitEnv(seams.env) });
+      const onBase = seams.run(GIT, ["merge-base", "--is-ancestor", parents[1]!, trunkSha], options);
       if (!onBase.spawnFailed && onBase.code === 0) {
-        const merged = seams.run(GIT, ["merge-tree", "--write-tree", parents[0]!, parents[1]!], { cwd: root, env: scrubbedGitEnv(seams.env) });
+        const merged = seams.run(GIT, ["merge-tree", "--write-tree", parents[0]!, parents[1]!], options);
         cleanBaseMerge = !merged.spawnFailed && merged.code === 0 && merged.stdout.trim() === git(["rev-parse", `${sha}^{tree}`]);
       }
     }
@@ -67,7 +77,17 @@ export async function runGatedPublish(context: CommandContext): Promise<number> 
   let current = 0;
   let label = "git repository";
   let pushed = false;
-  const seams: Seams = { ...context.seams, now: context.seams.now.bind(context.seams), probePort: context.seams.probePort.bind(context.seams), runInteractive: context.seams.runInteractive.bind(context.seams), runStreamed: context.seams.runStreamed.bind(context.seams), run: (command, args, options) => context.seams.run(command, args, command === GIT ? { ...options, env: { ...options?.env, ...scrubbedGitEnv(context.seams.env) } } : options) };
+  const gitEnv = gatedGitEnv(context.seams);
+  const seams: Seams = {
+    ...context.seams,
+    now: context.seams.now.bind(context.seams),
+    probePort: context.seams.probePort.bind(context.seams),
+    runInteractive: context.seams.runInteractive.bind(context.seams),
+    runStreamed: context.seams.runStreamed.bind(context.seams),
+    run: (command, args, options) => context.seams.run(command, args, command === GIT
+      ? { ...options, env: { ...options?.env, ...gitEnv } }
+      : options),
+  };
   const git = (args: string[]): string => {
     const result = seams.run(GIT, args, { cwd: root });
     if (result.spawnFailed || result.code !== 0) throw new GateFailure(`git ${args[0]} failed (${result.code})`);
@@ -91,9 +111,15 @@ export async function runGatedPublish(context: CommandContext): Promise<number> 
     ok(`${upname} ${upstream}`);
     current = 4; label = "declared iteration checks";
     for (const check of workflow.iteration.checks) {
-      const stdout: string[] = []; const stderr: string[] = [];
+      const stderr: string[] = [];
       // The wrapper's dry run still runs iteration checks; it only previews catch-up/push.
-      const code = await runVerb({ ...context, seams, json: true, io: { out: (line) => void stdout.push(line), err: (line) => void stderr.push(line) } }, root, { verb: check, lane, dryRun: false, target: null, run: false });
+      const code = await shuCommand.run({
+        repoFlag: root,
+        seams,
+        json: true,
+        args: { positionals: ["shu", check], values: { lane }, booleans: new Set(), lists: {}, passthrough: [], rest: [] },
+        io: { out: () => {}, err: (line) => void stderr.push(line) },
+      });
       if (code !== 0) throw new GateFailure(`${check} exited ${code}; ${stderr.join(" ")}`);
       ok(`${check}: exit 0`);
     }

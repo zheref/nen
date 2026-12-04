@@ -1,4 +1,4 @@
-import { stripComments } from "../pr/template.js";
+import { stripComments, validFenceOpening } from "../pr/template.js";
 // src/changelog/fragment.ts -- "does this change owe a changelog fragment?",
 // ported from bankai-core's `scripts/changelog_unreleased_check.sh`.
 //
@@ -112,21 +112,42 @@ export function isFragmentPath(path: string, dir: string): boolean {
 // non-empty. A bare `no CHANGELOG entry:` is not an opt-out; it is the word
 // without the justification the rule asks for.
 const OPT_OUT = /no CHANGELOG entry:[ \t]*[^ \t\r\n]/i;
+const QUOTE_PREFIX = /^ {0,3}>[ \t]?/;
+
+function stripQuotePrefixes(line: string, limit = Infinity): { text: string; depth: number } {
+  let depth = 0;
+  while (depth < limit) {
+    const prefix = QUOTE_PREFIX.exec(line);
+    if (prefix === null) break;
+    line = line.slice(prefix[0].length);
+    depth++;
+  }
+  return { text: line, depth };
+}
 
 export function bodyHasOptOut(body: string | null): boolean {
   if (body === null) return false;
   let comment = false;
-  let fence: string | null = null;
+  let fence: { marker: string; depth: number } | null = null;
   for (const line of body.replace(/\r\n?/g, "\n").split("\n")) {
     if (fence !== null) {
-      const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
-      if (close !== null && close[1] !== undefined && close[1][0] === fence[0] && close[1].length >= fence.length) fence = null;
-      continue;
+      const quoted = stripQuotePrefixes(line, fence.depth);
+      if (quoted.depth === fence.depth) {
+        const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(quoted.text)?.[1];
+        if (close !== undefined && close[0] === fence.marker[0] && close.length >= fence.marker.length) fence = null;
+        continue;
+      }
+      // The quote ended before the fence closed. Read this line in its own container.
+      fence = null;
     }
     const visible = stripComments(line, comment);
     comment = visible.open;
-    const open = /^ {0,3}(`{3,}|~{3,})/.exec(visible.text);
-    if (open?.[1] !== undefined) { fence = open[1]; continue; }
+    const quoted = stripQuotePrefixes(visible.text);
+    const marker = validFenceOpening(quoted.text);
+    if (marker !== null) {
+      fence = { marker, depth: quoted.depth };
+      continue;
+    }
     if (OPT_OUT.test(visible.text)) return true;
   }
   return false;

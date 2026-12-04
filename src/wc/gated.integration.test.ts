@@ -16,14 +16,16 @@ function git(root: string, ...args: string[]): string {
   if (result.status !== 0) throw new Error(`fixture git ${args.join(" ")}: ${result.stderr}`);
   return result.stdout.trim();
 }
-function world(options: { message?: string; foreignIdentity?: boolean; redCheck?: boolean } = {}): { root: string; repo: string; remote: string; proved: string; published: string } {
+function world(options: { message?: string; foreignIdentity?: boolean; redCheck?: boolean; checkCoverage?: boolean } = {}): { root: string; repo: string; remote: string; proved: string; published: string } {
   const root = makeTempDir("nen-gated-"); roots.push(root);
   const repo = join(root, "repo"); const remote = join(root, "remote.git"); git(root, "init", "--bare", remote); git(root, "init", "--initial-branch=main", repo);
   git(repo, "config", "user.name", "fixture"); git(repo, "config", "user.email", "fixture@example.invalid"); git(repo, "config", "commit.gpgsign", "false"); git(repo, "config", "core.hooksPath", "/dev/null");
   mkdirSync(join(repo, "nen")); writeFileSync(join(repo, ".gitignore"), ".nen/\n");
-  writeFileSync(join(repo, "nen", "workflow.json"), JSON.stringify({ iteration: { checks: ["build", "lint"], lane: "unit" } }));
-  const row = (code: number): unknown => ({ exe: process.execPath, argv: ["-e", `process.exit(${code})`] });
-  writeFileSync(join(repo, "nen", "contract.json"), JSON.stringify({ project: { defaultLane: "unit", lanes: { unit: { stack: "bun-cli", cwd: "." } }, verbs: { unit: { build: row(options.redCheck ? 1 : 0), lint: row(0) } } } }));
+  const checks = options.checkCoverage ? ["build", "coverage"] : ["build", "lint"];
+  writeFileSync(join(repo, "nen", "workflow.json"), JSON.stringify({ iteration: { checks, lane: "unit" } }));
+  const row = (code: number): { exe: string; argv: string[] } => ({ exe: process.execPath, argv: ["-e", `process.exit(${code})`] });
+  const coverage = { ...row(0), artifacts: ["coverage/lcov.info"] };
+  writeFileSync(join(repo, "nen", "contract.json"), JSON.stringify({ project: { defaultLane: "unit", lanes: { unit: { stack: "bun-cli", cwd: "." } }, verbs: { unit: { build: row(options.redCheck ? 1 : 0), lint: row(0), coverage } } } }));
   git(repo, "add", "nen", ".gitignore"); git(repo, "commit", "-m", "base"); git(repo, "remote", "add", "origin", remote); git(repo, "push", "-u", "origin", "main");
   git(repo, "switch", "-c", "feature"); git(repo, "push", "-u", "origin", "feature"); const published = git(repo, "rev-parse", "HEAD");
   writeFileSync(join(repo, "own.txt"), "own\n"); git(repo, "add", "own.txt");
@@ -48,6 +50,30 @@ describe("gated published update", () => {
   });
   it("stops at a red iteration check", async () => {
     const w = world({ redCheck: true }); const result = await run(w); expect(result.code).toBe(1); expect(result.report.gates.at(-1)?.gate).toBe(4); expect(git(w.remote, "rev-parse", "refs/heads/feature")).toBe(w.published);
+  });
+  it("requires the declared coverage report even when the coverage process succeeds", async () => {
+    const w = world({ checkCoverage: true });
+    const result = await run(w);
+    expect(result.code).toBe(1);
+    expect(result.report.gates.at(-1)).toMatchObject({ gate: 4, ok: false });
+    expect(git(w.remote, "rev-parse", "refs/heads/feature")).toBe(w.published);
+  });
+  it("uses canonical Git history settings throughout a normal gated push", async () => {
+    const w = world();
+    const real = defaultSeams();
+    const gitCalls: (readonly string[])[] = [];
+    const seams: Seams = { ...real, run: (command, args, options) => {
+      if (command === "git") {
+        gitCalls.push(args);
+        expect(options?.env).toMatchObject({
+          GIT_NO_REPLACE_OBJECTS: "1",
+          GIT_GRAFT_FILE: real.platform === "win32" ? "NUL" : "/dev/null",
+        });
+      }
+      return real.run(command, args, options);
+    } };
+    expect((await run(w, [], seams)).code).toBe(0);
+    expect(gitCalls.some(args => args.includes("push"))).toBe(true);
   });
   it("refuses a different proved SHA and a branch tracking its base", async () => {
     const w = world(); const original = w.proved; w.proved = w.published;

@@ -42,5 +42,18 @@ describe("report template conformance", () => {
   it.each(["other", 123])("applies the actual renderer's variant contract %j", async (variant) => { const result = await check(markdown, html, "hello", false, ["desk"], variant); expect(result.code).toBe(1); expect(result.out).toContain("variant"); });
   it("refuses undeclared HTML sections", async () => { const result = await check(markdown, html + '<section id="surprise">extra</section>'); expect(result.code).toBe(1); expect(result.out).toContain("undeclared:surprise"); });
   it("does not mistake data-id for an actual section id", async () => { expect((await check(markdown, html.replace('id="desk"', 'data-id="desk"'))).code).toBe(1); });
+  it("counts actual elements and ignores markup examples in other HTML contexts", async () => {
+    const examples = '<!-- <section id="example"> --><textarea><section id="example"></textarea><span title=\'<section id="example">\'></span>';
+    expect((await check(markdown, examples + html)).code).toBe(0);
+  });
+  it("flags duplicate attributes even when the declared block is present", async () => {
+    const result = await check(markdown, html.replace('id="desk"', 'id="desk" class="first" CLASS="second"'));
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("duplicate HTML attribute");
+  });
+  it("allows shared ask data in a variant without a desk", async () => {
+    const result = await check('<!-- sample:block evidence -->\n{{value}}', '<section id="evidence">{{value}}</section>', "hello", false, ["evidence"]);
+    expect(result.code).toBe(0);
+  });
   it("returns wiring for a missing template", async () => { expect((await check(markdown, html, "hello", true)).code).toBe(2); });
 });

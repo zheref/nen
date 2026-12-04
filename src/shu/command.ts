@@ -38,7 +38,8 @@
 // is the ONE flag in this family that decides whether anything is written.
 
 import { assertRepoRoot, resolveRepoRoot } from "../repo/root.js";
-import { emit, requireRepoFlag, requireSubcommand, requireValue, VerbUsageError, type Command, type CommandContext } from "../cli/command.js";
+import { commandErrorExitCode, emit, requireRepoFlag, requireSubcommand, requireValue, VerbUsageError, type Command, type CommandContext } from "../cli/command.js";
+import { plainLine } from "../cli/plain.js";
 import type { FlagSpec } from "../cli/args.js";
 import { commaList } from "../cli/comma.js";
 import { INSTALLERS, VERSION_FROM, type ProjectBlock } from "../schema/contract.js";
@@ -1451,7 +1452,14 @@ async function runTestLanes(context: CommandContext): Promise<number> {
     const booleans = new Set(context.args.booleans);
     if (dry) booleans.add("dry-run"); else booleans.delete("dry-run");
     const stdout: string[] = []; const stderr: string[] = [];
-    const exitCode = await shuCommand.run({ ...context, json: true, args: { ...context.args, values, booleans }, io: { out: (line) => void stdout.push(line), err: (line) => void stderr.push(line) } });
+    let exitCode: number;
+    try {
+      exitCode = await shuCommand.run({ ...context, json: true, args: { ...context.args, values, booleans }, io: { out: (line) => void stdout.push(line), err: (line) => void stderr.push(line) } });
+    } catch (error) {
+      exitCode = commandErrorExitCode(error);
+      const message = error instanceof Error ? error.message : String(error);
+      stderr.push(`${PROGRAM} shu: ${message.split(/\r?\n/).map(plainLine).join("\n")}`);
+    }
     let report: unknown = null;
     try { report = JSON.parse(stdout.join("\n")) as unknown; } catch { /* retain non-JSON diagnostics below */ }
     const steps = report && typeof report === "object" && Array.isArray((report as { steps?: unknown }).steps) ? (report as { steps: { exitCode?: unknown }[] }).steps : [];

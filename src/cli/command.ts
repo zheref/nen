@@ -17,6 +17,7 @@
 // rest against its OWN spec plus the global flags.
 
 import type { Io } from "../index.js";
+import { RepoRootError } from "../repo/root.js";
 import type { Seams } from "../seam/exec.js";
 import type { FlagSpec, ParsedArgs } from "./args.js";
 import { escapeInvisibleJson } from "./plain.js";
@@ -128,6 +129,10 @@ export class VerbUsageError extends Error {
     super(message);
     this.name = "VerbUsageError";
   }
+}
+
+export function commandErrorExitCode(error: unknown): 1 | 2 {
+  return error instanceof VerbUsageError || error instanceof RepoRootError ? 2 : 1;
 }
 
 /** The subcommand a family was asked for, or a refusal naming the ones it has. */

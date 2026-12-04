@@ -168,6 +168,16 @@ it("keeps subsection examples inside longer and mixed fences verbatim", () => {
   expect(result).toContain("### Added\n- real");
 });
 
+it("coalesces headings after an inline backtick span at the start of a line", () => {
+  const fragments = [
+    { name: "1.md", content: "```example```\n### Fixed\n- one\n" },
+    { name: "2.md", content: "### Fixed\n- two\n" },
+  ];
+  const result = collateIntoChangelog("## v1.0.0 — prior\n", "v1.1.0", "new", fragments);
+  expect(result.match(/^### Fixed$/gm)).toHaveLength(1);
+  expect(result).toContain("### Fixed\n- one\n- two");
+});
+
 it("retains meaningful indentation in grouped subsection bodies", () => {
   const output = collateIntoChangelog("## v1.0.0 — prior\n", "v1.1.0", "new", [{ name: "1.md", content: "### Fixed\n    indented code\n" }]);
   expect(output).toContain("### Fixed\n    indented code");

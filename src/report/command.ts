@@ -877,8 +877,10 @@ function runRender(context: CommandContext): number {
       ...(graph === null ? {} : graphInjection(graph)),
     },
   });
-  if (result.content !== undefined) context.io.out(result.content);
-  else emit(context.io, context.json, result.report, result.lines);
+  if (result.content !== undefined) {
+    if (context.io.write !== undefined) context.io.write(result.content);
+    else context.io.out(result.content);
+  } else emit(context.io, context.json, result.report, result.lines);
   return 0;
 }
 

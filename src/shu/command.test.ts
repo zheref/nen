@@ -289,6 +289,39 @@ describe("explicit multi-lane test envelope", () => {
     const report = JSON.parse(out.join("\n")); expect(report.preflightPassed).toBe(true);
     expect(report.lanes.map((row: { executed: boolean }) => row.executed)).toEqual([true, false]); expect(base.calls).toHaveLength(1);
   });
+  it("reports a lane declaration refusal and continues to the next lane", async () => {
+    const root = fixture(), file = join(root, "nen/contract.json");
+    const doc = JSON.parse(readFileSync(file, "utf8"));
+    doc.project.lanes.three = { ...doc.project.lanes.two };
+    doc.project.verbs.three = { test: { exe: "fixture-test", argv: ["three"] } };
+    writeFileSync(file, JSON.stringify(doc));
+    const base = new ScriptedSeams([
+      { match: "fixture-test one", result: { code: 0 } },
+      { match: "fixture-test three", result: { code: 0 } },
+    ], { platform: "linux" });
+    const seams = new Proxy(base, { get(target, key): unknown {
+      const value = Reflect.get(target, key);
+      if ((key === "run" || key === "runStreamed") && typeof value === "function") return (...args: unknown[]): unknown => {
+        if (args[0] === "fixture-test" && Array.isArray(args[1]) && args[1][0] === "one") {
+          delete doc.project.lanes.two;
+          delete doc.project.verbs.two;
+          writeFileSync(file, JSON.stringify(doc));
+        }
+        return value.apply(target, args);
+      };
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const out: string[] = [];
+    const code = await runFamily(shuCommand, ["shu", "test", "--lanes", "one,two,three", "--json"], root, false, { out: line => out.push(line), err: () => {} }, seams);
+    const report = JSON.parse(out.join("\n"));
+    expect(report.preflightPassed).toBe(true);
+    expect(code).toBe(2);
+    expect(report.lanes).toMatchObject([
+      { lane: "one", executed: true, exitCode: 0 },
+      { lane: "two", executed: false, exitCode: 2, stderr: [expect.stringContaining("two")] },
+      { lane: "three", executed: true, exitCode: 0 },
+    ]);
+  });
   it("preflights all lanes and spawns nothing for an unknown lane, malformed set or preview", async () => {
     const root = fixture();
     for (const flags of [["--lanes", "one,absent"], ["--lanes", "one,one"], ["--lanes", "one,"], ["--lanes", "one,two", "--lane", "one"], ["--lanes", "one,two", "--dry-run"]]) {

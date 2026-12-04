@@ -532,7 +532,7 @@ function runGeneratePlan(context: CommandContext): number {
     return readInputs({ ...context, args: { ...context.args, values } }, false);
   });
   for (const [index, input] of prepared.entries()) for (const other of prepared.slice(index + 1)) {
-    if (input.row.surface === other.row.surface || isContained(input.outDir, other.outDir) || isContained(other.outDir, input.outDir)) throw new VerbUsageError("--plan repeats a surface or overlaps output directories; no surface was written.");
+    if (input.row.surface === other.row.surface || isContained(input.links.outDir, other.links.outDir) || isContained(other.links.outDir, input.links.outDir)) throw new VerbUsageError("--plan repeats a surface or overlaps output directories; no surface was written.");
   }
   for (const input of prepared) writeSurfaceMirror(input.outDir, input.report.files, input.row, true);
   const reports: unknown[] = [];

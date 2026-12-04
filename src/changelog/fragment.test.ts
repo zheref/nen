@@ -251,4 +251,9 @@ describe("opt-out is visible prose, never an example or hidden instruction", () 
     expect(bodyHasOptOut("<!-- hidden --> no CHANGELOG entry: real")).toBe(true);
     expect(bodyHasOptOut("````\n```\nno CHANGELOG entry: hidden\n````\nno CHANGELOG entry: real")).toBe(true);
   });
+  it("recognizes prose after an inline backtick span or an ended quote", () => {
+    expect(bodyHasOptOut("```example```\nno CHANGELOG entry: real")).toBe(true);
+    expect(bodyHasOptOut("> > ```md\n> > sample\n> > ```\n> no CHANGELOG entry: real")).toBe(true);
+    expect(bodyHasOptOut("> ```md\n> sample\nno CHANGELOG entry: real")).toBe(true);
+  });
 });

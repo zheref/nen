@@ -52,7 +52,7 @@
 // not work" want different reactions from a caller.
 
 import { parseArgs, UsageError } from "./cli/args.js";
-import { mergeFlags, VerbUsageError, type Command } from "./cli/command.js";
+import { commandErrorExitCode, mergeFlags, VerbUsageError, type Command } from "./cli/command.js";
 import { escapeInvisibleJson, plainLine } from "./cli/plain.js";
 import { refuse } from "./cli/refusal.js";
 import { COMMANDS, findCommand } from "./cli/registry.js";
@@ -589,16 +589,13 @@ export async function runFamily(
     // nen did not write -- and a terminal executes a control character in it.
     // Line breaks the message itself carries are kept; each line is cleaned.
     const message = error instanceof Error ? error.message : String(error);
-    const code = error instanceof VerbUsageError || error instanceof RepoRootError ? 2 : 1;
+    const code = commandErrorExitCode(error);
     if (envelopes(family, args.positionals[1], args.booleans.has("json") || headJson)) {
       return refuse(io, true, `${family.name} ${args.positionals[1] ?? ""}`, code, [plainLine(message.replace(/\r?\n/g, " "))]);
     }
     io.err(`${PROGRAM} ${family.name}: ${message.split(/\r?\n/).map((line): string => plainLine(line)).join("\n")}`);
-    if (error instanceof VerbUsageError) {
-      io.err(`Run '${PROGRAM} ${family.name} --help'.`);
-      return 2;
-    }
-    return error instanceof RepoRootError ? 2 : 1;
+    if (error instanceof VerbUsageError) io.err(`Run '${PROGRAM} ${family.name} --help'.`);
+    return code;
   }
 }
 

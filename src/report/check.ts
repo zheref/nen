@@ -1,6 +1,7 @@
 import layout from "./layout.json";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { defaultTreeAdapter, ErrorCodes, html as htmlConstants, parse, type DefaultTreeAdapterTypes } from "parse5";
 import { emit, VerbUsageError, type CommandContext } from "../cli/command.js";
 import { assertRepoRoot } from "../repo/root.js";
 import { realContainment } from "../repo/contain.js";
@@ -9,6 +10,15 @@ import { renderReport } from "./render.js";
 import { graphInjection, parseGraph } from "./graph.js";
 
 const same = (a: readonly string[], b: readonly string[]): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+function* reportElements(parent: DefaultTreeAdapterTypes.ParentNode): Iterable<DefaultTreeAdapterTypes.Element> {
+  for (const node of parent.childNodes) {
+    if (!defaultTreeAdapter.isElementNode(node)) continue;
+    if (node.namespaceURI === htmlConstants.NS.HTML && (node.tagName === "header" || node.tagName === "section")) yield node;
+    yield* reportElements(node);
+  }
+}
+
 /** Render every declared variant, with no filesystem writes or external execution. */
 export function runReportCheck(context: CommandContext): number {
   const root = assertRepoRoot({ repoFlag: context.repoFlag });
@@ -48,19 +58,27 @@ export function runReportCheck(context: CommandContext): number {
     for (const [path, text] of [[mdPath, md], [htmlPath, html]]) if (text!.includes("{{")) finding(path!, "unfilled token survives");
     const blocks = [...md.matchAll(/^<!-- [A-Za-z0-9_-]+:block ([A-Za-z0-9_-]+) -->$/gm)].map(match => match[1]!);
     if (!same(blocks, section.blocks)) finding(mdPath, `block sequence ${JSON.stringify(blocks)} differs from declared ${JSON.stringify(section.blocks)}`);
-    const htmlBlocks = [...html.matchAll(/<(header|section)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g)].flatMap(match => {
-      const attributes = Object.fromEntries([...match[2]!.matchAll(/(?:^|\s)([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(attribute => [attribute[1]!.toLowerCase(), attribute[2] ?? attribute[3] ?? ""]));
-      const classes = (attributes["class"] ?? "").split(/\s+/);
+    const document = parse(html, {
+      onParseError(error) {
+        if (error.code === ErrorCodes.duplicateAttribute) finding(htmlPath, `duplicate HTML attribute at line ${error.startLine}, column ${error.startCol}`);
+      },
+    });
+    const htmlBlocks = [...reportElements(document)].flatMap(element => {
+      const classes = (element.attrs.find(attribute => attribute.name === "class")?.value ?? "").split(/[\t\n\f\r ]+/);
+      const elementId = element.attrs.find(attribute => attribute.name === "id")?.value;
       const known = allBlocks.filter(block => {
         const id = block.replace(/[A-Z]/g, char => `-${char.toLowerCase()}`);
-        return block === "masthead" ? match[1] === "header" && classes.includes("mast") : block === "tally" ? classes.includes("tally") : attributes["id"] === id;
+        return block === "masthead" ? element.tagName === "header" && classes.includes("mast") : block === "tally" ? classes.includes("tally") : elementId === id;
       });
-      return known.length ? known : match[1] === "section" && attributes["id"] ? [`undeclared:${attributes["id"]}`] : [];
+      return known.length ? known : element.tagName === "section" && elementId ? [`undeclared:${elementId}`] : [];
     });
     if (!same(htmlBlocks, section.blocks)) finding(htmlPath, `block sequence ${JSON.stringify(htmlBlocks)} differs from declared ${JSON.stringify(section.blocks)}`);
     if (!same(blocks, htmlBlocks)) finding(htmlPath, "HTML and Markdown block sequences disagree");
     const gates = Array.isArray(data["gates"]) ? data["gates"] as { asks?: unknown[] }[] : [];
-    const expectedAsks = gates.length ? gates.reduce((n, gate) => n + (Array.isArray(gate.asks) ? gate.asks.length : 0), 0) : data["ask"] ? 1 : 0;
+    let expectedAsks = 0;
+    if (section.blocks.includes("desk")) {
+      expectedAsks = gates.length ? gates.reduce((n, gate) => n + (Array.isArray(gate.asks) ? gate.asks.length : 0), 0) : data["ask"] ? 1 : 0;
+    }
     const deskStart = /^<!-- [A-Za-z0-9_-]+:block desk -->$/m.exec(md);
     const deskTail = deskStart ? md.slice(deskStart.index + deskStart[0].length) : "";
     const desk = deskTail.split(/^<!-- [A-Za-z0-9_-]+:block [A-Za-z0-9_-]+ -->$/m)[0]!;

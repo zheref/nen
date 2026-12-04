@@ -21,6 +21,7 @@
 // it with the empty placeholder would silently delete release history
 // (bankai-core#403 finding 1). Fails closed, unchanged, rather than guessing.
 
+import { validFenceOpening } from "../pr/template.js";
 import { unreleasedEntryCount } from "./fragment.js";
 
 export interface Fragment {
@@ -68,15 +69,17 @@ export function mergeFragmentSections(fragments: readonly Fragment[], level = 3)
   const order = ["Added", "Changed", "Fixed", "Removed", "Deprecated", "Security", "Breaking / consumer notes"];
   const groups = new Map<string, string[]>(); const prose: string[] = [];
   for (const fragment of fragments) {
-    let group: string[] = prose; let fence: { char: string; size: number } | null = null;
+    let group: string[] = prose;
+    let fence: string | null = null;
     for (const line of fragment.content.replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n")) {
-      const token = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
       const insideFence = fence !== null;
-      if (token) {
-        if (fence === null) fence = { char: token[1]![0]!, size: token[1]!.length };
-        else if (token[1]![0] === fence.char && token[1]!.length >= fence.size && token[2]!.trim() === "") fence = null;
+      if (fence !== null) {
+        const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+        if (close !== undefined && close[0] === fence[0] && close.length >= fence.length) fence = null;
+      } else {
+        fence = validFenceOpening(line);
       }
-      const heading = !insideFence && !token ? /^### ([^#].*?)\s*$/.exec(line) : null;
+      const heading = !insideFence && fence === null ? /^### ([^#].*?)\s*$/.exec(line) : null;
       if (heading) { const key = heading[1]!; if (!groups.has(key)) groups.set(key, []); group = groups.get(key)!; }
       else group.push(line);
     }
