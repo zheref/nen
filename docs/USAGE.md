@@ -1350,6 +1350,14 @@ supply its token variable even when `gh` is already authenticated.
 
 ### `nen pr ready`
 
+The checks verdict uses the newest attempt for each check name and reads GitHub’s
+required status contexts for the base branch. A required context missing from
+the head blocks readiness even when other CI succeeded. When workflow evidence
+ties a head run to a required context, the verdict names its cancellation,
+`ACTION_REQUIRED` or `STARTUP_FAILURE` even if the workflow produced no job.
+Recover a selected cancelled run with [`nen wake verify`](#nen-wake-verify).
+
+
 Reports one pull request's CON-32 readiness: the deterministic gate's
 verdict, quoted, plus every conjunct row — `ready`, `FAILED`, or `unknown`
 with the missing fact named. It is
@@ -1383,7 +1391,7 @@ commit** (`baseRefOid`), through the same REST contents read
 `round_check_pattern`, `enrolment_check_pattern`, `bounded_policy_exempt`,
 `delivery_holistic_pass` and `approves_when_posted_at_head`;
 `default_approvers`, `approval_policy` and `base_reviewers`; `round_quorum`;
-`round_policy` (`stallMinutes`, `minRounds`, `maxRounds`); `delivery`;
+`round_policy` (`stallMinutes`, `enrolmentGraceMinutes`, `minRounds`, `maxRounds`); `delivery`;
 `dependabot_carve_out`; and `checks.excluded`. Under `--repo`, a worktree holds
 the pull request's own head, so a head that widens a `login_pattern`, lowers a
 `round_quorum.minimum` or adds a carve-out does **not** change its own verdict:
@@ -1505,6 +1513,16 @@ minutes and can be overridden per repository with `nen/gates.json`'s
 
 Omitting `round_policy` (or `stallMinutes` within it) keeps the built-in
 30-minute default.
+
+**Enrolment grace.** Set `round_policy.enrolmentGraceMinutes` to a
+non-negative number of minutes. Its default is the effective `stallMinutes`
+(30 minutes when omitted). The clock starts at the later of PR creation and
+the head commit’s commit timestamp. A reviewer with neither a request, a
+check, nor a round is reported as never enrolled at head when that grace
+expires. The configured quorum still applies. A registered request or
+running check is pending and owed, with a separate stall deadline. The
+verdict gives a bounded wait or a stop for the maintainer when a round is
+missing.
 
 **The round caps: `round_policy.minRounds` and `.maxRounds` (from v0.21.0,
 [#240](https://github.com/zheref/nen/issues/240)).** Two more keys in the
@@ -18414,12 +18432,14 @@ Fires or verifies a "wake": a workflow run that was silently swallowed (conclude
 
 ### `nen wake verify`
 
-Scans open pull requests whose author matches `--author-pattern` for a workflow run that concluded `action_required`/`startup_failure` and never executed, and auto-redrives what can safely be redriven (at most once per run), falling back to a comment flag for a human otherwise. `--now` is the sweep's own fixed instant (never the live clock), so a replay is reproducible. A failed redrive or a failed comment POST never aborts the whole sweep -- it warns and moves to the next PR, so one bad PR cannot strand every PR after it unscanned.
+Scans open pull requests whose author matches `--author-pattern` for a workflow run that concluded `action_required` or `startup_failure` before executing. To inspect or recover a specific concurrency-cancelled run, supply `--pr <number> --run-id <id>`. The selected run must belong to the current head of an open, same-repository, non-draft PR.
+
+A cancelled or `action_required` run is eligible for one redrive if it was triggered by `pull_request`, `pull_request_review`, `pull_request_review_comment`, `issue_comment` or `check_suite`, and its workflow has no active sibling on the branch. These conditions apply to Copilot-authored `action_required` runs as well. `startup_failure` and events outside the list yield a flag for human investigation. Use the default dry run to inspect the plan, then add `--run` to perform it. `--now` is the sweep's own fixed instant (never the live clock), so a replay is reproducible. A failed redrive or a failed comment POST never aborts the whole sweep -- it warns and moves to the next PR, so one bad PR cannot strand every PR after it unscanned.
 
 **Usage**
 
 ```text
-nen wake verify --repo-slug <owner/name> --now <ISO-8601> --author-pattern <regex> [--max-prs <n>] [--max-runs-per-pr <n>] [--flag-marker <text>] [--redrive-marker <text>] [--run]
+nen wake verify --repo-slug <owner/name> --now <ISO-8601> --author-pattern <regex> [--pr <number> --run-id <id>] [--max-prs <n>] [--max-runs-per-pr <n>] [--flag-marker <text>] [--redrive-marker <text>] [--run]
                 [--skip-private-name-check] [--private-names-ignore-file <path> [--allow-all-ignored]]
 ```
 
@@ -18432,6 +18452,7 @@ nen wake verify --repo-slug <owner/name> --now <ISO-8601> --author-pattern <rege
 | `--author-pattern <regex>` | yes | Which PR authors are in scope. | Nen carries no repository's own agent-login list, so this has no default; refused at the flag (before any `gh` call) if it has a potentially catastrophic-backtracking shape (e.g. `(a+)+`). |
 | `--flag-marker <text>` | no | The idempotency-stamp phrase a detect-only flag comment carries. | Defaults to `nen-wake-guard`; NOT interoperable at that default with the shell sweep this replaces -- set it to that script's own phrase when migrating alongside it. |
 | `--redrive-marker <text>` | no | The idempotency-stamp phrase a redrive comment carries. | Defaults to `nen-wake-redrive`; same interop note. |
+| `--pr <number> --run-id <id>` | for cancellation recovery | Select exactly one run at that PR’s current head. | Both flags are required together. |
 | `--max-prs <n>` | no | Cap on PRs scanned this tick. | Defaults to 6. |
 | `--max-runs-per-pr <n>` | no | Cap on swallowed runs handled per PR this tick. | Defaults to 3. |
 | `--run` | no | Actually rerun workflows / post comments. | Without it, this is a dry-run report only -- despite the verb's name. |
@@ -18463,6 +18484,13 @@ stubbed `gh` seam -- four open PRs matching `--author-pattern`, one of them
 carrying an `action_required` run on a redrivable event -- since this verb
 reaches GitHub and mutates it under `--run`, it was not pointed at a live
 repository)
+
+Preview a cancelled run shown on PR 42:
+
+```bash
+nen wake verify --repo-slug example/alpha --pr 42 --run-id 123456 \
+  --now "$(date -u +%FT%TZ)" --author-pattern '^release-bot\[bot\]$'
+```
 
 ### `nen wake fire`
 
