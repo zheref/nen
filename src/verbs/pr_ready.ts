@@ -1353,7 +1353,7 @@ function isDeclarationNotice(warning: string): boolean {
   return warning.startsWith("excluded by declaration: ");
 }
 
-export function renderExplain(report: ReadyReport): string[] {
+export function renderExplain(report: ReadyReport, requestHistorySkipped = false): string[] {
   const lines: string[] = [];
   lines.push(`${report.meta.repo}#${report.meta.pr}: ${report.gateLine}`);
   lines.push(judgedHeadLine(report));
@@ -1399,6 +1399,9 @@ export function renderExplain(report: ReadyReport): string[] {
   if (report.meta.roundCounts !== undefined) {
     for (const line of renderRoundCounts(report.meta.roundCounts)) lines.push(line);
   }
+  if (requestHistorySkipped) {
+    lines.push("  pr ready skipped request history because neither round_policy.minRounds nor maxRounds is declared and no request is pending.");
+  }
   for (const check of report.conjuncts.find((row) => row.id === "checks-green")?.checks ?? []) {
     lines.push(`  ${check.excluded ? "EXCLUDED" : "CHECK"} ${check.name}: ${check.conclusion}`);
   }
@@ -1430,9 +1433,6 @@ export function renderExplain(report: ReadyReport): string[] {
     if (conjunct.reason !== null) lines.push(`        └ ${conjunct.reason}`);
     if (conjunct.missing !== null) lines.push(`        └ unknown: ${conjunct.missing}`);
     if (conjunct.id === "rounds-owed" && conjunct.status === "failed") {
-      if (report.meta.roundCounts === undefined) {
-        lines.push("        └ pr ready skips request history when neither round_policy.minRounds nor maxRounds is declared and no request is pending.");
-      }
       lines.push("        └ Without a pending listing or a recorded event, GitHub's evidence cannot distinguish a delayed listing from an unrecorded request.");
     }
     // zheref/nen#663: the limb, its policy source and its read counts.
@@ -1563,7 +1563,7 @@ export async function prReady(
     case "head-mismatch":
       return emitHeadMismatch(io, json, read.report);
     case "verdict":
-      return emit(io, json, explain, read.report);
+      return emit(io, json, explain, read.report, read.requestHistorySkipped);
   }
 }
 
@@ -1580,7 +1580,13 @@ export async function prReady(
 export type ReadyRead =
   | { readonly kind: "usage"; readonly message: string }
   | { readonly kind: "head-mismatch"; readonly report: HeadMismatchReport }
-  | { readonly kind: "verdict"; readonly report: ReadyReport; readonly settlement: Settlement | null; readonly identities?: GateIdentities };
+  | {
+      readonly kind: "verdict";
+      readonly report: ReadyReport;
+      readonly settlement: Settlement | null;
+      readonly identities?: GateIdentities;
+      readonly requestHistorySkipped?: boolean;
+    };
 
 export async function readReady(
   typedRef: string,
@@ -2159,6 +2165,8 @@ export async function readReady(
       mismatch === null ? report : { ...report, meta: { ...report.meta, warnings: [...report.meta.warnings, mismatch] } },
     settlement: evaluation.context.settlement,
     identities: applied.identities,
+    requestHistorySkipped:
+      fetched.state["review_requested_logins"] === undefined && fetched.state["review_request_events"] === undefined,
   };
 }
 
@@ -2420,7 +2428,7 @@ function unevaluatedReport(
   };
 }
 
-function emit(io: Io, json: boolean, explain: boolean, report: ReadyReport): number {
+function emit(io: Io, json: boolean, explain: boolean, report: ReadyReport, requestHistorySkipped?: boolean): number {
   if (report.terminal !== undefined) {
     if (json) io.out(JSON.stringify(report, null, 2));
     else {
@@ -2436,7 +2444,7 @@ function emit(io: Io, json: boolean, explain: boolean, report: ReadyReport): num
     // the stdout a program is parsing.
     io.out(JSON.stringify(report, null, 2));
   } else if (explain) {
-    for (const line of renderExplain(report)) io.out(line);
+    for (const line of renderExplain(report, requestHistorySkipped)) io.out(line);
   } else {
     // The default is the SHELL GATE'S OWN LINE, prefixed with the repository the
     // ref resolved to. Quotable as-is, which is what SKILL.md § 3 asks a caller

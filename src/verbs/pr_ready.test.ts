@@ -2912,9 +2912,10 @@ describe("prReady -- review rounds counted against round_policy (zheref/nen#240)
     expect(text.includes("copilot: no request ever recorded, round owed")).toBe(blocker);
     expect(text.includes("wait up to 25 min")).toBe(!blocker);
     if (count === null) {
-      expect(text).toContain("pr ready skips request history when neither round_policy.minRounds nor maxRounds is declared and no request is pending.");
+      expect(text).toContain("pr ready skipped request history because neither round_policy.minRounds nor maxRounds is declared and no request is pending.");
     } else {
       expect(text).toContain(`copilot: requested ${count} of max 3`);
+      expect(text).not.toContain("pr ready skipped request history");
     }
   });
 
@@ -2953,7 +2954,10 @@ describe("prReady -- review rounds counted against round_policy (zheref/nen#240)
     expect("roundCounts" in report.meta).toBe(false);
     expect(timelineReads).toBe(0);
     const explained = capture();
-    await prReady(input({ booleans: new Set(["explain"]) }), explained.io, stubDeps(stubSource()));
+    const code = await prReady(input({ booleans: new Set(["explain"]) }), explained.io, stubDeps(source));
+    expect(code).toBe(0);
+    expect(timelineReads).toBe(0);
+    expect(explained.out.join("\n")).toContain("pr ready skipped request history");
     expect(explained.out.join("\n")).not.toContain("review rounds");
   });
 });
