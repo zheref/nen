@@ -311,7 +311,7 @@ command family and is not always one (including file schemas).
 - **`issue`** — `nen.issue.body-check/v1` · `nen.issue.criteria/v1` · `nen.issue.edit-body/v1` · `nen.issue.questions/v1` · `nen.issue.questions.batch/v1` · `nen.issue.reconcile/v1`
 - **`loop`** — `nen.loop.iterate/v1`
 - **`phase`** — `nen.phase.ledger/v1` · `nen.phase.list/v1`
-- **`pr`** — `nen.pr.converge/v1` · `nen.pr.edit-body/v1` · `nen.pr.edit-title/v1` · `nen.pr.ledger/v1` · `nen.pr.mark-ready/v1` · `nen.pr.merge-delivery/v1` · `nen.pr.merge-child/v0.1` · `nen.pr.child-merge-ledger/v0.1` · `nen.pr.merge-unit/v1` · `nen.pr.open/v1` · `nen.pr.sections/v1` · `nen.pr.ready.head-mismatch/v1` · `nen.pr.ready/v1` · `nen.pr.threads-settle/v1` · `nen.pr.threads/v1` · `nen.pr.version-collision/v1`
+- **`pr`** — `nen.pr.converge/v1` · `nen.pr.edit-body/v1` · `nen.pr.edit-title/v1` · `nen.pr.ledger/v1` · `nen.pr.mark-ready/v1` · `nen.pr.merge-delivery/v1` · `nen.pr.merge-child/v1` · `nen.pr.child-merge-ledger/v1` · `nen.pr.merge-unit/v1` · `nen.pr.open/v1` · `nen.pr.sections/v1` · `nen.pr.ready.head-mismatch/v1` · `nen.pr.ready/v1` · `nen.pr.threads-settle/v1` · `nen.pr.threads/v1` · `nen.pr.version-collision/v1`
 - **`profile`** — `nen.profile/v1`
 - **`prose-lint`** — `nen.prose-lint/v1` (the `$schema` a [`canon lint`](#nen-canon-lint) rules contract may carry)
 - **`ref`** — `nen.ref.resolve/v1`
@@ -4839,7 +4839,7 @@ Set `childAutonomy.enabled` to `false` in the default branch's workflow to turn
 off this route repository-wide. Removing the block also turns it off. To stop a
 particular branch, actor or author, remove that entry from any one of the three
 allowlists or put the branch in `humanGatedBases`. Draft status is a per-PR hold.
-Child merge reports use `nen.pr.merge-child/v0.1`. The separate delivery and
+Child merge reports use `nen.pr.merge-child/v1`. The separate delivery and
 release-unit routes have their own authority and checks.
 
 <a id="family-gate"></a>
