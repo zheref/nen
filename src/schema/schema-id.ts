@@ -1,6 +1,6 @@
+import { readMinimum } from "../shu/toolchain.js";
+import { V1_REPIN } from "../version.js";
 import { describeValue, SchemaError } from "./errors.js";
-
-export const V1_REPIN = "Repin to '1.0' (dependency.minimum) and 'v1.0.0' (dependency.pinned_ref). In the same PR, rename Nen $schema values to /v1 and add '$schema': 'nen.gates/v1' wherever nen/gates.json exists, keeping its integer version at 1.";
 
 /** Diagnostic fields from the pin. They are never used to run an old declaration. */
 export interface DependencyPin {
@@ -22,7 +22,7 @@ export class SchemaIdError extends SchemaError {
 export function zeroMajorPin(document: unknown): DependencyPin | null {
   const dependency = (document as { dependency?: Record<string, unknown> } | null)?.dependency;
   const minimum = dependency?.["minimum"];
-  if (typeof minimum !== "string" || !/^[vV]?0\.\d+$/.test(minimum)) return null;
+  if (typeof minimum !== "string" || readMinimum(minimum)?.major !== 0) return null;
   const name = dependency?.["name"];
   const pinnedRef = dependency?.["pinned_ref"];
   const probe = dependency?.["version_probe"];

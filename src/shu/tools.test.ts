@@ -755,6 +755,24 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
     }
   });
 
+  it.each([" 0.31 ", "0.31+local"])("recognizes an accepted pin %j when refusing a legacy schema", async (minimum) => {
+    const build = vi.spyOn(toolchain, "thisBuild").mockReturnValue(buildAt("1.0.0", "1.0"));
+    try {
+      const result = await withDeclaration({
+        $schema: "nen.contract/v0.1",
+        dependency: { minimum, pinned_ref: "v0.31.0", version_probe: ["nen", "--version"] },
+      }, ["shu", "tools", "--json"]);
+      expect(result.code).toBe(5);
+      expect(result.seams.calls).toEqual([]);
+      expect(row(result, "nen")).toMatchObject({
+        pinned: ">=0.31.0 <0.32.0",
+        remedy: expect.stringMatching(/nen\.contract\/v1.*Repin to '1\.0'/),
+      });
+    } finally {
+      build.mockRestore();
+    }
+  });
+
   it("refuses a pin ABOVE this build's own minor, floor or no floor", () => {
     // A floor is a floor and never a ceiling. `0.9` is at or above 0.7, and a
     // 0.8.0 binary still does not satisfy it -- the version it has is the

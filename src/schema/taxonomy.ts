@@ -19,10 +19,11 @@
 // times a verb happened to ask, and a schema file does not become valid by being
 // re-read.
 
-import { SchemaIdError, V1_REPIN, zeroMajorPin } from "./schema-id.js";
+import { SchemaIdError, zeroMajorPin } from "./schema-id.js";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { MARKER_FILE, parseMarker } from "../stop/marker.js";
+import { V1_REPIN } from "../version.js";
 import { assertRepoRoot, type RepoRootOptions } from "../repo/root.js";
 import { loadColorVocabulary, type ColorVocabulary } from "./colors.js";
 import { describeContract, loadContract, precedenceRestatementFindings, withinOneEdit, type DeployTarget } from "./contract.js";
