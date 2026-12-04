@@ -256,7 +256,7 @@ including every refusal reason. The raw NUL-delimited stream
 > in its own section below and held there by `src/cli/json-shape.test.ts`.
 
 The list records the current Nen writer contracts and bundled file schemas.
-It covers **127 shapes** and **127 ids**. `nen.shu.<verb>/v1` stands for the
+It covers **129 shapes** and **129 ids**. `nen.shu.<verb>/v1` stands for the
 per-verb contract `nen.shu.${verb}/v1`.
 
 Nen 1.x reads older Nen-written state without changing it on disk. When an
@@ -311,7 +311,7 @@ command family and is not always one (including file schemas).
 - **`issue`** — `nen.issue.body-check/v1` · `nen.issue.criteria/v1` · `nen.issue.edit-body/v1` · `nen.issue.questions/v1` · `nen.issue.questions.batch/v1` · `nen.issue.reconcile/v1`
 - **`loop`** — `nen.loop.iterate/v1`
 - **`phase`** — `nen.phase.ledger/v1` · `nen.phase.list/v1`
-- **`pr`** — `nen.pr.converge/v1` · `nen.pr.edit-body/v1` · `nen.pr.edit-title/v1` · `nen.pr.ledger/v1` · `nen.pr.mark-ready/v1` · `nen.pr.merge-delivery/v1` · `nen.pr.merge-unit/v1` · `nen.pr.open/v1` · `nen.pr.sections/v1` · `nen.pr.ready.head-mismatch/v1` · `nen.pr.ready/v1` · `nen.pr.threads-settle/v1` · `nen.pr.threads/v1` · `nen.pr.version-collision/v1`
+- **`pr`** — `nen.pr.converge/v1` · `nen.pr.edit-body/v1` · `nen.pr.edit-title/v1` · `nen.pr.ledger/v1` · `nen.pr.mark-ready/v1` · `nen.pr.merge-delivery/v1` · `nen.pr.merge-child/v0.1` · `nen.pr.child-merge-ledger/v0.1` · `nen.pr.merge-unit/v1` · `nen.pr.open/v1` · `nen.pr.sections/v1` · `nen.pr.ready.head-mismatch/v1` · `nen.pr.ready/v1` · `nen.pr.threads-settle/v1` · `nen.pr.threads/v1` · `nen.pr.version-collision/v1`
 - **`profile`** — `nen.profile/v1`
 - **`prose-lint`** — `nen.prose-lint/v1` (the `$schema` a [`canon lint`](#nen-canon-lint) rules contract may carry)
 - **`ref`** — `nen.ref.resolve/v1`
@@ -1114,7 +1114,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`pr`](#family-pr) | [`nen pr threads`](#nen-pr-threads) | a pull request's review threads: list them all (paginated to completion, with path, line, author, first comment and url), reply to one, resolve one, or settle a batch from one file | github (gh api graphql: one read walk; one mutation for reply/resolve, one reply and one resolve per entry for settle, unless --dry-run) | yes |
 | [`pr`](#family-pr) | [`nen pr open`](#nen-pr-open) | open exactly one pull request from a head the remote already holds at the local sha, refusing an unpushed head at exit 2; one already open for the head against the same base is returned as `opened: existing` at exit 0, against another base at exit 1 | git (symbolic-ref, rev-parse, ls-remote), github (gh pr list always; gh pr create unless --dry-run) | yes |
 | [`pr`](#family-pr) | [`nen pr ledger`](#nen-pr-ledger) | post an effort's ledger slice (phases, usage totals, schema-checked findings, proof index; `nen.pr.ledger/v1`) as ONE PR comment, edited in place on a re-post; read it back from the authenticated login's comment only (`ok` / `stale` / `could-not-read`), and `--restore` the phase ledger on a fresh clone | github (gh api pulls, user, graphql comments with author and editor; POST or PATCH a comment unless --dry-run), `<git-common-dir>/.nen/phases|usage/`, the --findings, --findings-schema and --proof files | yes |
-| [`pr`](#family-pr) | [`nen pr merge`](#nen-pr-merge) | the bounded merge, two forms. `--release-unit`: `pr ready` (in-process) + head pin + `pr body-check` (live body, one fetch) + `release unit-check` (policy from the PR's base) + whose-pr. `--delivery`: a run's own PR into a non-main, unprotected base — a protected base is refused by ruling (exit 2), then base + `pr ready` + head pin + `pr body-check` + whose-pr (viewer and run-form head). Every gate must pass; `gh pr merge --merge --match-head-commit` only under `--run` | github (gh pr view, gh repo view, gh pr list, gh api contents/trees/user/branches/rules, gh pr merge unless plan-only), nen/gates.json, nen/workflow.json, nen/repos.json (a `CODE#n` ref) | yes |
+| [`pr`](#family-pr) | [`nen pr merge`](#nen-pr-merge) | the bounded merge, three forms. `--release-unit`: `pr ready` (in-process) + head pin + `pr body-check` (live body, one fetch) + `release unit-check` (policy from the PR's base) + whose-pr. `--delivery`: a run's own PR into a non-main, unprotected base — a protected base is refused by ruling (exit 2), then base + `pr ready` + head pin + `pr body-check` + whose-pr (viewer and run-form head). [`--child`](#nen-pr-merge-child): explicit opt-in on three workflow policies and a passing head-pinned merge guard. Every gate must pass; `gh pr merge --merge --match-head-commit` only under `--run` | github (gh pr view, gh repo view, gh pr list, gh api contents/trees/user/branches/rules, gh pr merge unless plan-only), nen/gates.json, nen/workflow.json, nen/repos.json (a `CODE#n` ref) | yes |
 | [`goal`](#family-goal) | [`nen goal freeze`](#nen-goal-freeze) | capture immutable session scope | goal definition, GitHub; writes snapshot | yes |
 | [`goal`](#family-goal) | [`nen goal check`](#nen-goal-check) | evaluate live or frozen tracker evidence | goal definition, GitHub, optional snapshot; hooks write state/evidence | yes |
 | [`gate`](#family-gate) | [`nen gate derive`](#nen-gate-derive) | derive G2 vs G4 from a changed-file set against two caller-supplied path sets | git diff (for --range), no schema file -- path sets are flags | yes |
@@ -4526,10 +4526,10 @@ restored: /…/.nen/phases/HA%2F12.json
 
 ### `nen pr merge`
 
-THE BOUNDED MERGE THIS BINARY PERFORMS, in exactly two forms — a release
-unit (`--release-unit`, this section) and a run's own delivery into a
-non-main base (`--delivery`, [below](#nen-pr-merge-delivery)) — never a
-general-purpose merge: neither flag, or both, is exit 2. `--release-unit`,
+Nen has three bounded merge forms. Use exactly one of `--release-unit` for
+a release unit, [`--delivery`](#nen-pr-merge-delivery) for a run's own delivery
+into a non-main base, or [`--child`](#nen-pr-merge-child) for an opted-in child PR.
+`--release-unit`,
 the second of the maintainer's 2026-09-26 "make it deterministic" trio,
 evaluates, IN ORDER, five gates, EVERY ONE regardless of an earlier
 failure, and every verdict line is printed VERBATIM, the same sentence the
@@ -4580,7 +4580,7 @@ nen pr merge <n|owner/name#n|CODE#n> --release-unit --requirements-from <path> -
 | Flag | Required | Meaning | Notes |
 |---|---|---|---|
 | `<n\|owner/name#n\|CODE#n>` | **yes** | the pull request to merge | positional; a bare `<n>` resolves against `--repo`'s own `origin` remote; `owner/name#n` and `CODE#n` must name the SAME repository `--repo`'s `origin` does, or exit 2 — see *The ref* below |
-| `--release-unit` | **yes** (or `--delivery`) | says explicitly that this is a bounded release-unit merge | neither form: exit 2, "nen pr merge only merges a release unit (--release-unit) or a run's own delivery pull request into a non-main base (--delivery)"; both: exit 2 — there is no general-purpose merge here |
+| `--release-unit` | **yes** for this form | selects a bounded release-unit merge | use one of the three merge forms per invocation |
 | `--requirements-from <path>` | **yes** | the same `{ name, pattern }` JSON array `pr body-check` takes | validated (exists, non-empty, parseable) BEFORE any `gh` call; checked against the pull request's CURRENT body, read live over `gh` — never a `--body-from` file, which could have drifted from what GitHub will merge |
 | `--repo <path>` | **yes** | the checkout whose `origin` remote and `nen/gates.json` this merge is judged against | required, exit 2 if omitted; `release.unitPaths` itself is read from the PULL REQUEST'S BASE, not this checkout |
 | `--run` | no | execute the merge once every gate passes | omit to see the plan only |
@@ -4787,6 +4787,60 @@ outsideAuthority, mergeArgv, gates: [{ name, ok, lines }] }` — `baseRulesets`
 counts DISTINCT `ruleset_id`s (the transcript prints `N rule(s) from M
 ruleset(s)`); `rereadBase` is the pre-merge re-read's answer, `mergedBase` the
 post-merge one's.
+
+<a id="nen-pr-merge-child"></a>
+
+#### Guarded child merge (`--child`)
+
+An authorized caller can merge a child PR into an exactly allowlisted base, typically an integration branch, with
+`nen pr merge <ref> --child --repo <path> --requirements-from <path> --require-head <sha> --run`.
+Without `--run`, the command evaluates the gates and prints the plan. A push or a Ready
+verdict alone does not trigger a merge. The PR must belong to the checkout's origin and
+its head must be in the same repository. The checkout, the PR base commit and the
+default branch must each enable `childAutonomy` in `nen/workflow.json`. For example,
+
+```json
+{"childAutonomy":{"enabled":true,"allowedBases":["integration/example"],"allowedActors":["maintainer"],"allowedAuthors":["maintainer"],"humanGatedBases":["release/human"]}}
+```
+
+1. All three policies must allow the authenticated GitHub actor, the PR author and the
+   exact base name. Any policy can hold a base for a human through `branch.base` or
+   `humanGatedBases`. GitHub's default branch, protected branches and branches targeted
+   by a ruleset are also refused. Nen checks one hop for an open parent PR whose
+   GitHub auto-merge would carry the child into one of those branches.
+2. `nen pr ready` must return Ready for the SHA selected by `--require-head`, using
+   `nen/gates.json` from the same base commit that authorized the merge. The PR must
+   be mergeable, with zero unresolved threads and the reviewer rounds and approvals
+   required by that policy. The latest run per reported check name must be green
+   under the gate's check rules. At least one check must succeed, and skipped or
+   neutral checks can only accompany a success. Pending, cancelled, failed or empty
+   check results block the merge. Check exclusions count only when the trusted base
+   and default-branch gates agree. A configured round can be satisfied under the
+   repository's bounded review policy, including its declared quorum. With
+   `approval_policy: required`, the required approvers must approve the current head.
+   With `review-round-only`, the configured review rounds suffice for that approval
+   row. `merge-is-approval` reserves the merge decision for the named human.
+3. A draft PR, a GitHub review decision of Changes requested or Review required,
+   and unreadable draft or review state each block the child merge. The caller's
+   body requirements, acceptance criteria and closing-link checks must pass.
+   A child that changes `nen/workflow.json` or `nen/gates.json` is refused.
+4. Immediately before attempting the merge, Nen rereads the PR's open state, head
+   and base commit, the draft and review holds, the three workflow policies, base
+   protections, parent auto-merge status and authorization. It also reevaluates Ready and its
+   approval requirements at the same head and base. It records intent in
+   `<git-common-dir>/.nen/child-merges.json` before asking GitHub for a merge commit
+   matched to the judged head. Every worktree shares this ledger. GitHub pins the
+   head only. Nen checks the resulting base and state, and records an outcome
+   even when the attempt fails or GitHub cannot confirm it. An unreadable intent
+   ledger blocks the attempt. A failed outcome write requires checking the PR
+   before retrying.
+
+Set `childAutonomy.enabled` to `false` in the default branch's workflow to turn
+off this route repository-wide. Removing the block also turns it off. To stop a
+particular branch, actor or author, remove that entry from any one of the three
+allowlists or put the branch in `humanGatedBases`. Draft status is a per-PR hold.
+Child merge reports use `nen.pr.merge-child/v0.1`. The separate delivery and
+release-unit routes have their own authority and checks.
 
 <a id="family-gate"></a>
 
@@ -10381,50 +10435,59 @@ pushes unless `--push` is given.
 
 ### `nen tag cut`
 
-Refuses if the name already exists locally or on origin (never re-tagged),
-if `--at` is not an ancestor of `origin/--trunk` (never tags off-trunk), or
-if either existence check itself fails to run (never cut on an unverified
-name). The tag is always annotated (`git tag -a`).
+Both modes resolve the target once and require an inactive, readable
+`RELEASE_HOLD`, the same previous tag commit locally and on origin, and
+reachability from the refreshed default branch at
+`refs/remotes/origin/<trunk>`. A missing hold must be confirmed by a
+successful repository variables read. The tag name must be unused locally
+and on origin.
+
+- `marker` allows uncollated fragments. The annotation records the mode and fragment count.
+- `release` is the default. Its previous tag must point to an earlier ancestor.
+  It needs a full Git history, an empty or absent Unreleased section, a dated
+  target section, no uncollated fragments, and complete PR citations in that
+  target section. The release heading must have a date or a theme.
+  Citations must name the origin's GitHub host and repository.
+  Nested change headings belong to their enclosing release. A version
+  heading starts a new section, including when its heading level differs.
+  The terminal collation-PR allowance reads the changelog path from the
+  target's Git history. Failed collation checks return before updating any
+  tracking ref or creating a tag.
 
 **Usage**
 
 ```text
-nen tag cut --repo <path> --name <vX.Y.Z> --at <sha> [--message <text>] [--trunk main] [--push]
+nen tag cut --repo <path> --name <vX.Y.Z> --at <sha> --previous-tag <vPrev>
+            [--mode release|marker] [--message <text>] [--trunk <branch>]
+            [--changelog <tree-path>] [--fragment-dir <tree-path>] [--push] [--json]
 ```
 
 **Arguments**
 
-| Flag | Required | Meaning | Notes |
-|---|---|---|---|
-| `--repo <path>` | **yes** | the repository the tag is cut in | unbracketed in usage; omitted is refused at exit 2 (#28) |
-| `--name <vX.Y.Z>` | yes | the tag name | — |
-| `--at <sha>` | yes | the exact commit to pin the tag at | REQUIRED, never defaulted to HEAD — "cut from main" is not an instruction a script can follow |
-| `--message <text>` | no | the annotated tag's message | default: the tag name itself |
-| `--trunk <branch>` | no | checked as `origin/--trunk` for the ancestor test | default `main` |
-| `--push` | no | also `git push origin <name>` | without it the tag is created LOCALLY ONLY, never auto-pushed |
-| `--json` | no | machine-readable cut result | — |
+| Flag | Required | Meaning |
+|---|---|---|
+| `--repo <path>` | yes | Repository where the tag is cut. Git 2.45 or later is required. |
+| `--name <vX.Y.Z>` | yes | Exact new tag name. |
+| `--at <sha>` | yes | Target commit to resolve and pin. |
+| `--previous-tag <tag>` | yes | Previous published release tag. |
+| `--mode release\|marker` | no | Defaults to `release`. Both modes create an annotated tag. |
+| `--message <text>` | no | Annotation prefix. The mode and fragment count are appended. |
+| `--trunk <branch>` | no | The origin repository's default branch. Omit the option when it is `main`. |
+| `--changelog <tree-path>` | no | Alternate release changelog path if the target has no `CHANGELOG.md`. |
+| `--fragment-dir <tree-path>` | no | An additional fragment directory. The check always covers `changelog.d/`. |
+| `--push` | no | Pushes the exact new tag ref. Origin must have one push destination on the same GitHub host and repository as its fetch URL. |
+| `--json` | no | Machine-readable result. |
 
-**Output and exit codes** — human lines are the `log[]` entries (existence
-checks, the ancestor check, `created local tag '<name>' at <sha>`, `NOT
-pushed -- pass --push...` or `pushed '<name>' to origin`); `--json`
-top-level keys: `ok`, `pushed`, `log[]`, `error`. Exit 0 on a successful cut
-(pushed or not, as asked), exit 1 on any refusal (name exists, not an
-ancestor, an existence check itself failing) or a push failure, exit 2 on a
-missing `--name`/`--at`/`--repo`.
+Exit 0 means the cut succeeded. Exit 1 reports an unmet precondition or a failed
+tag creation or push. Exit 2 reports invalid usage or an unreadable precondition.
+JSON includes `ok`, `pushed`, `log` and `error`, with `mode` and `fragmentCount`
+on success and `exit` when an explicit failure class was recorded.
 
 **Example**
 
 ```bash
-nen tag cut --repo . --name v1.0.0 --at abc
+nen tag cut --repo . --name v1.0.0 --at abc --previous-tag v0.9.0 --mode marker
 ```
-```text
-'v1.0.0' does not exist locally or on origin
-'abc' is an ancestor of origin/main
-created local tag 'v1.0.0' at abc
-NOT pushed -- pass --push to push this tag; it is never automatic
-```
-exit 0
-(from `src/tag/command.test.ts`'s scripted `git ls-remote`/`git tag -l`/`git merge-base --is-ancestor`/`git tag -a` case — this verb mutates the target repository (and, with `--push`, reaches GitHub), so it was not run live here)
 
 <a id="family-fanout"></a>
 
@@ -21718,7 +21781,7 @@ deletes no fragment; `--write` is the only thing that rewrites `CHANGELOG.md`.
 
 ```bash
 # 4. Cut the tag at the exact reconciled commit. --at is never defaulted to HEAD.
-nen tag cut --repo . --name v0.3.0 --at 1cf8b04 --message "v0.3.0" --push
+nen tag cut --repo . --name v0.3.0 --at 1cf8b04 --previous-tag v0.2.0 --message "v0.3.0" --push
 ```
 
 Without `--push` the tag exists locally only. The cut refuses if the name

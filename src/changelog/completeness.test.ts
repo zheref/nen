@@ -24,6 +24,11 @@ describe("extractChangelogRefs", () => {
     const text = "see https://github.com/zheref/nen/pull/12 and https://github.com/zheref/other/pull/12";
     expect(extractChangelogRefs(text, "zheref/nen")).toEqual([12]);
   });
+  it("uses the selected GitHub Enterprise host", () => {
+    const text = "https://git.example.net/acme/app/pull/1 https://github.com/acme/app/pull/2";
+    expect(extractChangelogRefs(text, "acme/app", "git.example.net")).toEqual([1]);
+    expect(extractChangelogRefs(text, "acme/app")).toEqual([2]);
+  });
 });
 
 describe("extractFragmentRefs", () => {

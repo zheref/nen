@@ -152,6 +152,8 @@ export interface RunReadyGate {
    * (zheref/nen#286): absent, `pr ready` judges whatever GitHub's head is.
    */
   readonly requireHead?: string;
+  /** Require the readiness policy to come from this exact PR base commit. */
+  readonly requireBase?: string;
 }
 
 export interface ReadyGateOutcome extends GateOutcome {
@@ -202,7 +204,7 @@ export async function runReadyGate(options: RunReadyGate): Promise<ReadyGateOutc
       readonly aiReviewers?: AiReviewersReading;
       readonly declaredExclusions?: readonly DeclaredExclusionReport[];
       readonly warnings?: readonly string[];
-      readonly identities?: { readonly read?: string | null };
+      readonly identities?: { readonly read?: string | null; readonly path?: string | null };
     };
   };
   try {
@@ -226,6 +228,8 @@ export async function runReadyGate(options: RunReadyGate): Promise<ReadyGateOutc
   const read = parsed.meta?.identities?.read;
   const humanOnly = options.forAgentMerge === true && parsed.meta?.approvalPolicy === "merge-is-approval";
   const untrusted = read !== "base";
+  const baseMoved = options.requireBase !== undefined &&
+    parsed.meta?.identities?.path !== `${options.target.slug}@${options.requireBase}:nen/gates.json`;
   const refusal =
     untrusted && parsed.verdict === "ready"
       ? [
@@ -234,7 +238,7 @@ export async function runReadyGate(options: RunReadyGate): Promise<ReadyGateOutc
       : [];
   return {
     name: "pr ready",
-    ok: parsed.verdict === "ready" && !untrusted && !humanOnly,
+    ok: parsed.verdict === "ready" && !untrusted && !humanOnly && !baseMoved,
     judgedHead: parsed.judgedHead ?? null,
     // What a declared `checks.excluded` entry removed from CON-32(a)
     // (zheref/nen#249, Feitan F2): a merge transcript never records a widened
@@ -252,6 +256,7 @@ export async function runReadyGate(options: RunReadyGate): Promise<ReadyGateOutc
         .filter((warning): boolean => typeof warning === "string" && !warning.startsWith("excluded by declaration: "))
         .map((warning): string => plainLine(`pr ready: warning: ${redact(warning)}`)),
       ...refusal,
+      ...(baseMoved && parsed.verdict === "ready" ? ["pr ready: refused for an agent merge: readiness was not judged against the pinned base commit."] : []),
       ...(humanOnly ? ["pr ready: refused for an agent merge: merge-is-approval reserves the merge decision for the named human."] : []),
       ...captured.errLines.map(redact),
     ],
@@ -819,7 +824,12 @@ export function executeMerge(
   let state: string | null = null;
   let reread: Readonly<Record<string, unknown>>;
   try {
-    reread = mustJson<Readonly<Record<string, unknown>>>(seams, GH, ["pr", "view", String(prNumber), "--repo", target.slug, "--json", rereadFields]);
+    const answer = mustJson<unknown>(seams, GH, ["pr", "view", String(prNumber), "--repo", target.slug, "--json", rereadFields]);
+    if (answer === null || typeof answer !== "object" || Array.isArray(answer)) {
+      lines.push("nen pr merge: gh accepted the merge, but its outcome could not be confirmed because the response was not a pull request object.");
+      return { ok: true, ran: true, spawnFailed: false, state: null, reread: null, lines };
+    }
+    reread = answer as Readonly<Record<string, unknown>>;
     state = typeof reread["state"] === "string" ? reread["state"] : null;
   } catch (error) {
     if (error instanceof ToolError) {
