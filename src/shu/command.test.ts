@@ -166,7 +166,7 @@ describe("the help text", () => {
 
   it("names the declared-unsupported document exit 4 prints on stdout (#530)", async () => {
     const help = (await capture(["--help"])).out.join("\n");
-    expect(help).toMatch(/'nen\.shu\.unsupported\/v0\.1', keys in order:/);
+    expect(help).toMatch(/'nen\.shu\.unsupported\/v1', keys in order:/);
     expect(help).toMatch(/A verb the lane SEATS as unsupported prints on stdout, not stderr/);
   });
 

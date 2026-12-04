@@ -55,7 +55,7 @@ describe("explicit seats are declared unsupported, not failed test results (#530
       );
       expect(code).toBe(4);
       expect(JSON.parse(out.join("\n"))).toEqual({
-        contract: "nen.shu.unsupported/v0.1",
+        contract: "nen.shu.unsupported/v1",
         verdict: "declared-unsupported",
         verb,
         lane: "web",

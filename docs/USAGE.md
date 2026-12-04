@@ -326,7 +326,7 @@ command family and is not always one (including file schemas).
 - **`schema`** — `nen.schema.set/v1`
 - **`scorecard`** — `nen.scorecard.snapshot/v1` · `nen.scorecard.trend/v1`
 - **`session`** — `nen.session.ledger/v1`
-- **`shu`** — `nen.shu.<verb>/v1` · `nen.shu.changed/v1` · `nen.shu.coverage-capture/v1` · `nen.shu.coverage/v1` · `nen.shu.detect/v1` · `nen.shu.evidence/v1` · `nen.shu.proof/v1` · `nen.shu.test-report/v1` · `nen.shu.tools/v1` · `nen.shu.unsupported/v0.1` · `nen.shu.warmup/v1`
+- **`shu`** — `nen.shu.<verb>/v1` · `nen.shu.changed/v1` · `nen.shu.coverage-capture/v1` · `nen.shu.coverage/v1` · `nen.shu.detect/v1` · `nen.shu.evidence/v1` · `nen.shu.proof/v1` · `nen.shu.test-report/v1` · `nen.shu.tools/v1` · `nen.shu.unsupported/v1` · `nen.shu.warmup/v1`
 - **`spec`** — `nen.spec.check/v1` · `nen.spec.cite-check/v1` · `nen.spec.converge/v1` · `nen.spec.coverage/v1` · `nen.spec.diff/v1` · `nen.spec.due/v1` · `nen.spec.index/v1` · `nen.spec.inventory/v1` · `nen.spec.number/v1` · `nen.spec.parity/v1` · `nen.spec.tasks/v1` · `nen.spec.trace/v1`
 - **`stop`** — `nen.stop.answer/v1` · `nen.stop.list/v1` · `nen.stop.mark/v1` · `nen.stop.prompt/v1` · `nen.stop.proposed-issue/v1` · `nen.stop.sixth-stop/v1`
 - **`surface`** — `nen.surface.marker/v1` · `nen.surface.capabilities/v1` · `nen.surface.install/v1` · `nen.surface.mirror.check-installed/v1` · `nen.surface.mirror.check-plugin/v1` · `nen.surface.mirror.check/v1` · `nen.surface.mirror.generate/v1` · `nen.surface.status/v1`
@@ -14800,7 +14800,7 @@ and it **proposes**: it writes nothing without `--write`, and never overwrites
 a declaration at all.
 
 A verb the lane seats as `{ "unsupported": "<why>" }` — on any stack, any verb
-— is a **declared unsupported** result on stdout (`nen.shu.unsupported/v0.1`
+— is a **declared unsupported** result on stdout (`nen.shu.unsupported/v1`
 with `--json`) at exit 4; see
 [Gatsby Jest adoption and declared unsupported results](#gatsby-jest-adoption-and-declared-unsupported-results).
 
@@ -16243,7 +16243,7 @@ stderr and an empty stdout, so a `--json` reader never has to tell a report from
 an error object. The one carve-out is row 5's **seated** case: a lane that
 declares `deploy` as `{ "unsupported": "<why>" }` is a declared-unsupported
 result, not a refusal, and prints on stdout — `declared unsupported: …` as text,
-and with `--json` the `nen.shu.unsupported/v0.1` document — at the same exit 4
+and with `--json` the `nen.shu.unsupported/v1` document — at the same exit 4
 (see [Gatsby Jest adoption and declared unsupported results](#gatsby-jest-adoption-and-declared-unsupported-results)).
 A lane that declares no `deploy` at all, and row 10's seated target, are still a
 stderr line with an empty stdout. Row 14 is the other exception, and
@@ -22735,6 +22735,6 @@ The Gatsby profile now recommends a local Jest 29+ / React Testing Library recip
 
 This is an adoption recommendation, not a statement that an existing Gatsby site has tests. `shu detect` withholds the recommended test/coverage rows until the fixture-named Jest config/preprocessor/setup files are present and the lane's own `package.json` declares the fixture recipe’s dependencies, including Jest, the Babel transformer and preset, jsdom, and the Testing Library packages. It proposes catalogue data for review; it installs no dependencies or config files and never edits an existing consumer contract/workflow. Only the consumer's own `nen/contract.json` controls execution. The ordinary executor continues to read no profile commands.
 
-An explicit `{ "unsupported": "reason" }` verb declaration was already answered without running anything, at exit 4 — as a refusal line on stderr with an empty stdout. That stderr refusal is now a **declared unsupported** result on stdout: `declared unsupported: …` as text, quoting the declaration's reason, and with **`--json`** the document `nen.shu.unsupported/v0.1` with top-level keys `contract`, `verdict` (`declared-unsupported`), `verb`, `lane`, `stack`, `reason`, `executed: false`, `verified: false`, `exitCode: 4`. The exit code is unchanged at 4 and nothing runs. This holds for every stack and every verb, `deploy`, `run` and `archive` included; a consumer that quoted or parsed the old stderr sentence must update at the repin. A lane that declares no such verb at all, a seated `deploy` or launch target, and a real command failure all stay distinct and unchanged.
+An explicit `{ "unsupported": "reason" }` verb declaration was already answered without running anything, at exit 4 — as a refusal line on stderr with an empty stdout. That stderr refusal is now a **declared unsupported** result on stdout: `declared unsupported: …` as text, quoting the declaration's reason, and with **`--json`** the document `nen.shu.unsupported/v1` with top-level keys `contract`, `verdict` (`declared-unsupported`), `verb`, `lane`, `stack`, `reason`, `executed: false`, `verified: false`, `exitCode: 4`. The exit code is unchanged at 4 and nothing runs. This holds for every stack and every verb, `deploy`, `run` and `archive` included; a consumer that quoted or parsed the old stderr sentence must update at the repin. A lane that declares no such verb at all, a seated `deploy` or launch target, and a real command failure all stay distinct and unchanged.
 
 A declared unsupported requirement is still **unverified**: required `test` remains unmet, no coverage value is fabricated, no check is marked green, and merge readiness is not granted. Coverage's existing semantics remain unchanged: successful measurement exits 0 while unmet explicit percentages appear as `threshold.met:false`, and touched policy remains the original 80/85/90 ladder with per-file `under-minimum`/other bands. An under-minimum band is not verified policy compliance; caller gates must inspect the data. A failing Jest assertion remains exit 1. No required row or ladder is lowered to make adoption look complete.

@@ -1607,7 +1607,7 @@ describe("nen shu deploy -- the seat, the destination, and which answers first",
       expect(result.code, argv.join(" ")).not.toBe(0);
       if (argv === seated) {
         expect(JSON.parse(result.out.join("\n")), argv.join(" ")).toMatchObject({
-          contract: "nen.shu.unsupported/v0.1",
+          contract: "nen.shu.unsupported/v1",
           verdict: "declared-unsupported",
           verb: "deploy",
           executed: false,

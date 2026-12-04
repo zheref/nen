@@ -1024,7 +1024,7 @@ flags:
                    changed no evidence, not an error.
                    On a verb the lane SEATS as unsupported ({ "unsupported":
                    "<why>" }, on any verb, 'deploy', 'run' and 'archive'
-                   included) it is 'nen.shu.unsupported/v0.1', keys in order:
+                   included) it is 'nen.shu.unsupported/v1', keys in order:
                    { contract, verdict, verb, lane, stack, reason, executed,
                      verified, exitCode },
                    where 'verdict' is always 'declared-unsupported', 'reason'
@@ -1099,7 +1099,7 @@ exit codes:
      words. The invocation was correct; the answer is a fact about the repo.
      A verb the lane SEATS as unsupported prints on stdout, not stderr:
      'declared unsupported: ...', or with --json the
-     'nen.shu.unsupported/v0.1' document. A lane declaring no such verb, or a
+     'nen.shu.unsupported/v1' document. A lane declaring no such verb, or a
      target seated as unsupported, is still a line on stderr, stdout empty.
      'warmup' passes this through from the build (or test) it delegates
   5  the declared program could not be started at all -- and, on 'tools', the
@@ -1682,7 +1682,7 @@ function shuRefusalCode(context: CommandContext, subcommand: string, error: unkn
       context.io,
       context.json,
       {
-        contract: "nen.shu.unsupported/v0.1",
+        contract: "nen.shu.unsupported/v1",
         verdict: "declared-unsupported",
         verb: error.verb,
         lane: error.lane,
