@@ -8,12 +8,13 @@ import { runFamily } from "../index.js";
 const target = { owner: "o", repo: "n", slug: "o/n" }; const path = "handbooks/ports/a--b.md";
 const A = "a".repeat(40), M = "b".repeat(40), H = "c".repeat(40), D = "d".repeat(40);
 const BASE = "| PT-1 | one |\n| PT-2 | two |\n| PT-3 | three |\n";
-function fixture(options: { collision?: boolean; advanced?: boolean; fail?: boolean; truncated?: boolean; oversized?: boolean; malformed?: boolean; moved?: boolean; movedBase?: boolean; closed?: boolean; nul?: boolean; base?: string; head?: string; noPulls?: boolean } = {}): { seams: Seams; calls: string[] } {
+function fixture(options: { collision?: boolean; advanced?: boolean; fail?: boolean; truncated?: boolean; oversized?: boolean; malformed?: boolean; malformedPull?: boolean; moved?: boolean; movedBase?: boolean; closed?: boolean; nul?: boolean; base?: string; head?: string; noPulls?: boolean } = {}): { seams: Seams; calls: string[] } {
   const calls: string[] = []; const records: Record<string, unknown> = {};
   const contents = { [A]: options.base ?? (options.advanced ? BASE.replace("one", "upstream edit") : BASE), [M]: BASE, [H]: options.head ?? BASE + (options.nul ? "| PT-4 | a\0b |\n" : "| PT-4 | added |\n"), [D]: options.collision ? BASE + "| PT-4 | competing |\n" : BASE };
   const pulls = [H, D].map((sha, index) => ({ number: index + 1, state: "open", head: { ref: `effort-${index + 1}`, sha }, base: { sha: A } }));
   records["repos/o/n"] = { default_branch: "main" }; records["repos/o/n/commits/main"] = { sha: A };
-  records["repos/o/n/pulls?state=open&per_page=100&page=1"] = options.noPulls ? [] : pulls;
+  const listed = options.malformedPull ? [{ ...pulls[0], head: null }, pulls[1]] : pulls;
+  records["repos/o/n/pulls?state=open&per_page=100&page=1"] = options.noPulls ? [] : listed;
   for (const pull of pulls) {
     records[`repos/o/n/compare/${A}...${pull.head.sha}`] = { merge_base_commit: { sha: M } };
     let reread: Record<string, unknown> = pull;
@@ -113,6 +114,18 @@ describe("complete open-PR added lines and next stable id (#456)", () => {
       expect(report.complete).toBe(false); expect(report.nextId).toBe(null); expect(report.errors.join(" ")).toContain("PR #1");
     }
     expect(() => nextId(fixture({ noPulls: true, base: "row\n".repeat(100_001) }).seams, target, path, "PT", null)).toThrow(/row budget/);
+  });
+  it("retains a named failure for a numbered PR with malformed listing metadata", () => {
+    const { seams } = fixture({ malformedPull: true });
+    const added = addedLines(seams, target, path);
+    expect(added.complete).toBe(false);
+    expect(added.pulls).toEqual([
+      { pr: 1, headRef: "", error: "PR head: expected a JSON object" },
+      { pr: 2, headRef: "effort-2", error: null },
+    ]);
+    const allocation = nextId(seams, target, path, "PT", null);
+    expect(allocation.nextId).toBe(null);
+    expect(allocation.errors).toEqual(["PR #1: PR head: expected a JSON object"]);
   });
   it("serves the public commands through maintainer gh auth and returns named rate-limit refusal", async () => {
     for (const [verb, tail] of [["added-lines", ["--pattern", "^\\| PT-[[:digit:]]+"]], ["next-id", ["--prefix", "PT"]]] as const) {

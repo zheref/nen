@@ -3264,7 +3264,9 @@ file line and text. Every open-PR page is read through the maintainer's normal
 regular UTF-8 blobs are read at the PR's immutable merge base and head, checked
 against blob size/digest, then compared with the shared bounded line diff.
 Truncated patch fields are never used. Head/base/state are rechecked before a
-PR contributes lines. Each unread PR is named and the result stays incomplete.
+PR contributes lines. Each unread PR with a valid number is named, including
+PRs with malformed listing metadata. The result stays incomplete when a PR
+cannot be read.
 
 `--pattern` is a bounded POSIX ERE subset with **C-locale UTF-8 byte semantics**:
 ordinary/grouped alternatives, repetition, ranges, escaped metacharacters and

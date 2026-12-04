@@ -92,27 +92,34 @@ export class ImmutableFiles {
 function isImmutableSha(value: unknown): value is string {
   return typeof value === "string" && SHA.test(value);
 }
-/** The PR's number, head ref and immutable head/base SHAs, or null when any is missing or malformed. */
-function pullIdentity(row: Record<string, unknown>): Pull | null {
+/** Read the head and base of a numbered PR in the open list. */
+function pullIdentity(row: Record<string, unknown>, number: number): Pull {
   const head = object(row["head"], "PR head");
   const base = object(row["base"], "PR base");
-  const number = row["number"];
   const ref = head["ref"];
-  const validNumber = typeof number === "number" && Number.isSafeInteger(number) && number > 0;
-  if (!validNumber || typeof ref !== "string") return null;
-  if (!isImmutableSha(head["sha"]) || !isImmutableSha(base["sha"])) return null;
+  if (typeof ref !== "string" || ref === "" || !isImmutableSha(head["sha"]) || !isImmutableSha(base["sha"])) {
+    throw new Error("open PR list has incomplete head or base identity");
+  }
   return { number, headRef: ref, head: head["sha"], base: base["sha"] };
 }
-function openPulls(seams: Seams, target: Target): Pull[] {
-  const pulls: Pull[] = []; const seen = new Set<number>();
+function openPulls(seams: Seams, target: Target): (Pull | PullRead)[] {
+  const pulls: (Pull | PullRead)[] = []; const seen = new Set<number>();
   for (let page = 1; page <= 100; page += 1) {
     const raw = readJson(seams, `repos/${target.slug}/pulls?state=open&per_page=100&page=${page}`);
     if (!Array.isArray(raw)) throw new Error("open PR list is not an array");
     for (const entry of raw) {
-      const pull = pullIdentity(object(entry, "open PR"));
-      if (pull === null || seen.has(pull.number)) throw new Error("open PR list has incomplete or duplicate identity");
-      seen.add(pull.number);
-      pulls.push(pull);
+      const row = object(entry, "open PR");
+      const number = row["number"];
+      if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) {
+        throw new Error("open PR list row has no valid PR number");
+      }
+      if (seen.has(number)) throw new Error(`open PR list has duplicate identity for PR #${number}`);
+      seen.add(number);
+      try {
+        pulls.push(pullIdentity(row, number));
+      } catch (error) {
+        pulls.push({ pr: number, headRef: "", error: error instanceof Error ? error.message : String(error) });
+      }
     }
     if (pulls.length > 256) throw new Error("open PR read budget exceeded (256 PRs); refusing a partial result");
     if (raw.length < 100) return pulls;
@@ -156,6 +163,10 @@ function readAddedLines(seams: Seams, target: Target, path: string, pattern: Rel
   const lines: AddedLine[] = [];
   const results: PullRead[] = [];
   for (const pull of pulls) {
+    if ("error" in pull) {
+      results.push(pull);
+      continue;
+    }
     try {
       const comparison = object(readJson(seams, `repos/${target.slug}/compare/${pull.base}...${pull.head}`), `PR #${pull.number} merge base`);
       const base = object(comparison["merge_base_commit"], "merge base")["sha"];
