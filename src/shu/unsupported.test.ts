@@ -12,7 +12,7 @@ function fixture(verbs: Record<string, unknown>): string {
   writeFileSync(
     join(root, "nen/contract.json"),
     JSON.stringify({
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       project: {
         lanes: { web: { stack: "gatsby", cwd: "." } },
         defaultLane: "web",
@@ -115,7 +115,7 @@ describe("explicit seats are declared unsupported, not failed test results (#530
       seams,
     );
     expect(code).toBe(1);
-    expect(JSON.parse(out.join("\n")).contract).toBe("nen.shu.test/v0.1");
+    expect(JSON.parse(out.join("\n")).contract).toBe("nen.shu.test/v1");
     expect(out.join(" ")).not.toContain("declared-unsupported");
     expect(seams.calls).toHaveLength(1);
   });
