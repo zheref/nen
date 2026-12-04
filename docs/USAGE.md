@@ -12,7 +12,7 @@ repository — the two are the same program, and every example below is written
 with the `nen` spelling. This document covers the binary this repository
 builds — `nen --version` names it, and [CHANGELOG.md](../CHANGELOG.md) says
 what each version changed: 51 command
-families, 189 verbs, every flag checked against that binary.
+families, 190 verbs, every flag checked against that binary.
 
 ## Conventions
 
@@ -258,7 +258,7 @@ including every refusal reason. The raw NUL-delimited stream
 **What the list below is.** The ruling above is quoted as it was written at
 [#79](https://github.com/zheref/nen/issues/79) and is not reworded here. The list
 below is not the set that ruling would qualify: it is every **versioned id the
-binary carries**, writing or reading — **119 shapes** and **123 ids** (`nen.runner.plan`
+binary carries**, writing or reading — **122 shapes** and **126 ids** (`nen.runner.plan`
 and `nen.wc.worktree.copies` each have two versions, `nen.stop.mark` three, and
 `nen.shu.<verb>/v0.1` is one id standing for the per-verb string
 `nen.shu.${verb}/v0.1` that every executing `shu` verb stamps on its own report).
@@ -319,13 +319,13 @@ file formats).
 - **`schema`** — `nen.schema.set/v0.1`
 - **`scorecard`** — `nen.scorecard.snapshot/v0.1` · `nen.scorecard.trend/v0.1`
 - **`session`** — `nen.session.ledger/v0.1`
-- **`shu`** — `nen.shu.<verb>/v0.1` · `nen.shu.coverage-capture/v0.1` · `nen.shu.coverage/v0.1` · `nen.shu.detect/v0.1` · `nen.shu.evidence/v0.1` · `nen.shu.proof/v0.1` · `nen.shu.test-report/v0.1` · `nen.shu.tools/v0.1` · `nen.shu.unsupported/v0.1` · `nen.shu.warmup/v0.1`
+- **`shu`** — `nen.shu.<verb>/v0.1` · `nen.shu.changed/v0.1` · `nen.shu.coverage-capture/v0.1` · `nen.shu.coverage/v0.1` · `nen.shu.detect/v0.1` · `nen.shu.evidence/v0.1` · `nen.shu.proof/v0.1` · `nen.shu.test-report/v0.1` · `nen.shu.tools/v0.1` · `nen.shu.unsupported/v0.1` · `nen.shu.warmup/v0.1`
 - **`spec`** — `nen.spec.check/v0.1` · `nen.spec.cite-check/v0.1` · `nen.spec.converge/v0.1` · `nen.spec.coverage/v0.1` · `nen.spec.diff/v0.1` · `nen.spec.due/v0.1` · `nen.spec.index/v0.1` · `nen.spec.inventory/v0.1` · `nen.spec.number/v0.1` · `nen.spec.parity/v0.1` · `nen.spec.tasks/v0.1` · `nen.spec.trace/v0.1`
 - **`stop`** — `nen.stop.answer/v0.1` · `nen.stop.list/v0.1` · `nen.stop.mark/v0.1` · `nen.stop.mark/v0.2` · `nen.stop.mark/v0.3` · `nen.stop.prompt/v0.1` · `nen.stop.proposed-issue/v0.1` · `nen.stop.sixth-stop/v0.1`
 - **`surface`** — `nen.surface.marker/v0.1` · `nen.surface.capabilities/v0.1` · `nen.surface.install/v0.1` · `nen.surface.mirror.check-installed/v0.1` · `nen.surface.mirror.check-plugin/v0.1` · `nen.surface.mirror.check/v0.1` · `nen.surface.mirror.generate/v0.1` · `nen.surface.status/v0.1`
 - **`tests`** — `nen.tests.map/v0.1`
 - **`usage`** — `nen.usage.ledger/v0.1`
-- **`wc`** — `nen.wc.catch-up/v0.2` · `nen.wc.prune/v0.1` · `nen.wc.publish/v0.1` · `nen.wc.squash/v0.1` · `nen.wc.swap.state/v0.1` · `nen.wc.swap/v0.1` · `nen.wc.worktree.copies/v0.1` · `nen.wc.worktree.copies/v0.2` · `nen.wc.worktree/v0.1` · `nen.wc.worktrees/v0.1`
+- **`wc`** — `nen.wc.catch-up/v0.2` · `nen.wc.prune/v0.1` · `nen.wc.publish/v0.1` · `nen.wc.squash/v0.1` · `nen.wc.stage/v0.1` · `nen.wc.swap.state/v0.1` · `nen.wc.swap/v0.1` · `nen.wc.worktree.copies/v0.1` · `nen.wc.worktree.copies/v0.2` · `nen.wc.worktree/v0.1` · `nen.wc.worktrees/v0.1`
 - **`workflow`** — `nen.workflow/v0.1`
 - **`tool`** — `nen.tool.install/v0.1`
 <!-- contract-ids:end -->
@@ -443,6 +443,7 @@ The complete list:
 | [`wc swap`](#nen-wc-swap) | `3` | a tree is dirty; nothing moved |
 | [`wc catch-up`](#nen-wc-catch-up) | `3` | stopped on a conflict whose **every** path is in `nen/contract.json`'s declared `mechanical` set (manifest, changelog, mirror); nothing resolved, the commands printed. Any `other` path is still `1`. Exit `1` no longer covers every conflict: a caller that treats `1` as "conflict" must also treat `3` as one ([#326](https://github.com/zheref/nen/issues/326)) |
 | [`wc ahead`](#nen-wc-ahead) | `2` / `3` | its own meaning of 2, beside usage: **unreadable** -- the clone does not hold `--of` or `--head` as a commit, or git could not answer; the verdict is still printed and never read as zero / **even** -- the head is the reviewed head: nothing new to review. Its `1` is **diverged** (the reviewed head is not an ancestor; no count) and its `0` is **ahead**, so the code alone tells the four verdicts apart ([#551](https://github.com/zheref/nen/issues/551)) |
+| [`wc stage`](#nen-wc-stage) | `3` | **nothing-to-stage**: every named path was absent and untracked; nothing staged. The same code `stage list` gives an empty add list |
 | [`surface mirror check --plugin`](#nen-surface-mirror-check---plugin) | `3` / `4` / `5` | not installed (no `<name>@` entry and no `skills/<name>`) / not comparable (the copy is the source given and no independent source exists) / broken install (an unusable record entry, a gone path, a dangling or looping link, a recorded path that is not a directory, a control character in an `installPath`, an install record that is not JSON or is itself a dangling link, a recorded copy holding another plugin). Its `2` is **wiring**, which includes a copy that could not be read, with the `--json` report still printed ([#339](https://github.com/zheref/nen/issues/339)) |
 | [`surface install`](#nen-surface-install) | `3` / `4` / `5` | refused: the destination, an installed copy or a Codex marketplace is not this verb's to replace, nothing written / owed: installed and read back, and a `settings.json` declaration the caller must clear (never edited) / the surface's CLI could not be started. Its `1` is a CLI step or the read-back failing ([#298](https://github.com/zheref/nen/issues/298)) |
 | [`surface status`](#nen-surface-status) | `3` / `5` | not installed / the surface's CLI could not be started, so nothing is known to be served. Its `1` is a mismatch (served, but not `--root` at its version). With `--trees` the exit is the judgement's, [`check --plugin`](#nen-surface-mirror-check---plugin)'s table -- or the worse of it and the status's own `2`/`5` when the surface could not be read ([#298](https://github.com/zheref/nen/issues/298)) |
@@ -1078,7 +1079,7 @@ job that already has one `nen` and wants a pinned second one.
 
 ## Verb index
 
-All 189 verbs, grouped as the README groups them. **Reads** is what a
+All 190 verbs, grouped as the README groups them. **Reads** is what a
 verb actually opens — a taxonomy file under `--repo`, a caller-supplied
 file, `git`, or GitHub through `gh`; it is the fastest way to tell which
 verbs need a token and which run offline. Every verb accepts the global
@@ -1109,13 +1110,14 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`split`](#family-split) | [`nen split verify`](#nen-split-verify) | prove the union of per-axis branch diffs equals one original diff | caller-supplied --original/--branches diff files, no git/gh | yes |
 | [`wc`](#family-wc) | [`nen wc classify`](#nen-wc-classify) | classify the working copy as must-move / on-branch-dirty / on-branch-clean | git (branch, status, ahead-count) | yes |
 | [`wc`](#family-wc) | [`nen wc squash`](#nen-wc-squash) | fold every commit since `git merge-base <onto> HEAD` into one, validated message, refused if dirty / --onto not an ancestor / any commit already on the upstream | git (status, merge-base, log, fetch, reset --soft, commit -F, interpret-trailers --parse --no-divider, config trailer.separators and cat-file commit for the folded commit's trailer read-back -- exit 3 on an injected one, #273; rev-parse --git-dir for the commits.stripInjected sidecar -- exit 4 on a stripped one, #594), nen/workflow.json under --repo | yes |
-| [`wc`](#family-wc) | [`nen wc catch-up`](#nen-wc-catch-up) | fetch `origin/<base>` and rebase (nothing published) or merge (something is) the current branch onto it; stop on a conflict with both sides of every path, its class (manifest / changelog / mirror / other, by `nen/contract.json`'s `mechanical` block) and the abort line, never picking one -- exit 3 when every path is mechanical, with the commands to run printed and none run; re-run on the same tree to continue a staged resolution, `--abort` to back out | git (status, fetch, rev-list, rebase / merge, diff --diff-filter=U, show :2:/:3:, rebase --continue / commit --no-edit, --abort), nen/contract.json's `mechanical` block under --repo (only on a conflict) | yes |
+| [`wc`](#family-wc) | [`nen wc catch-up`](#nen-wc-catch-up) | fetch `origin/<base>` and rebase (nothing published) or merge (something is) the current branch onto it; stop on a conflict with both sides of every path, its class (manifest / changelog / mirror / other, by `nen/contract.json`'s `mechanical` block) and the abort line, never picking one -- exit 3 when every path is mechanical, with the commands to run printed and none run; re-run on the same tree to continue a staged resolution, `--abort` to back out | git (status, fetch, rev-list, rebase / merge, diff --diff-filter=U, show :2:/:3:, rebase --continue / commit --cleanup=strip --no-edit, --abort), nen/contract.json's `mechanical` block under --repo (only on a conflict) | yes |
 | [`wc`](#family-wc) | [`nen wc publish`](#nen-wc-publish) | push the current branch **under its own name** to the remote its upstream names (origin, or `--remote`, when it has none), refusing a detached HEAD, the trunk as local name **or as destination**, an upstream of **another name** unless `--set-upstream` (which publishes to `<remote>/<own name>` — `--remote`, else `origin`, else the upstream's remote — and retracks it there), any refspec/force shape, and reporting `needsForce` at exit 1 instead of forcing | git (symbolic-ref, fetch, merge-base, rev-list, push, reaches the upstream's remote) | yes |
 | [`wc`](#family-wc) | [`nen wc prune`](#nen-wc-prune) | validate an explicit cleanup plan and remove named remote branches; worktree/local-branch/tracking-ref removals refuse; host links are read-only | plan file, local Git refs/worktrees, exact configured remote branch reads | yes |
 | [`wc`](#family-wc) | [`nen wc worktrees`](#nen-wc-worktrees) | list every checkout of the project, core first: core/in mark, branch or detached, uncommitted count, +ahead/-behind against `origin/<base>`, HEAD, last commit and age, path | git (rev-parse --git-common-dir, worktree list, status, rev-list, log) | yes |
 | [`wc`](#family-wc) | [`nen wc swap`](#nen-wc-swap) | bring a worktree's committed tree into the core checkout (view: HEAD detached; `--take`: the branch), `--return` it with core's parked work restored, `--status`; core's work parked in a pinned commit, never stashed; exit 3 on a dirty tree | git (worktree list, status, read-tree/add/write-tree/commit-tree through a temporary index, update-ref, reset --hard, clean -fd, checkout, diff) | yes |
 | [`wc`](#family-wc) | [`nen wc worktree`](#nen-wc-worktree) | keep ONE detached worktree at `<core>/.nen/worktrees/<name>` at `origin/<base>`'s fetched tip -- created, reused, moved, or (its registration outliving its directory) that one registration dropped and recreated; refused, never discarded, when dirty, and refused for a stray directory, a symlink or a sibling registration; `--copy-from-core` copies gitignored, untracked regular files from core after proving the source in core and the destination at the tip and in the worktree, through a temp file and a rename | git (rev-parse --git-common-dir/--git-dir, check-ref-format, fetch, ls-remote, rev-parse, ls-files, check-ignore, ls-tree, worktree list/add/remove, status -z, diff --name-only, checkout --detach), the files named by --copy-from-core in core, the copy record in the worktree's git dir | yes |
 | [`wc`](#family-wc) | [`nen wc overlap`](#nen-wc-overlap) | file disjointness of parallel efforts, computed: each effort's merge-base diff against `--base` (default `origin/<branch.base>`), plus an always-overlapping list counted as every effort's; verdict `disjoint` / `stack(<order>)` (git's chain when the branches chain, else the `--efforts` order) / `unknown`; `--declared` paths stand in before authoring | git (diff --name-only -z `<base>...<effort>`, merge-base --is-ancestor), nen/workflow.json under --repo (alwaysOverlaps; branch.base without --base), the `--declared` file | yes |
+| [`wc`](#family-wc) | [`nen wc stage`](#nen-wc-stage) | stage literal paths including deletions; absent untracked paths skipped, gitignored paths refused; verdict `staged` (exit 0) / `nothing-to-stage` (exit 3) | git index and named paths, git check-ignore | yes |
 | [`wc`](#family-wc) | [`nen wc ahead`](#nen-wc-ahead) | the commits and diff stat beyond a NAMED reviewed head, read from the clone with no fetch; verdict `ahead <n>` (exit 0) / `even` (exit 3) / `diverged` -- the reviewed head is not an ancestor, never a count (exit 1) / `unreadable` -- a ref the clone does not hold, never zero (exit 2) | git (rev-parse --verify `<ref>^{commit}`, merge-base --is-ancestor, rev-list --count `<of>..<head>`, diff --numstat -z --no-renames `<of> <head>`) | yes |
 | [`stage`](#family-stage) | [`nen stage triage`](#nen-stage-triage) | flag secret-shaped, binary, out-of-scope and unmentioned-deletion files before staging; report git-ignored paths separately, never counted toward the exit code; `--range <base>..<head>` triages a committed range instead of the working copy — names and blob sizes over every change any commit made (`in-history` for a finding not in the net change), deletions and mentions over the net diff from the merge base — an unresolved, malformed or unrelated range exit 2 and never a fall back | git status --porcelain; with --range: git rev-parse, merge-base, rev-list --count, log --raw, diff --raw, cat-file --batch-check | yes |
 | [`stage`](#family-stage) | [`nen stage list`](#nen-stage-list) | the exact add list — every modified, added, renamed, deleted and untracked path triage called clean, minus flagged and git-ignored ones, each exclusion named with its reasons, unmerged paths, embedded repositories and undecodable names held off with the list withheld, a worktree rename's original included; `--repo` must be the top; newline (C-quoted where needed) or `--nul` form to feed `git add --pathspec-from-file=-` verbatim, withheld on a flag (exit 1), exit 3 when empty | git status --porcelain | yes |
@@ -5024,8 +5026,13 @@ on ([#251](https://github.com/zheref/nen/issues/251)); a `--message-file` that f
 [`nen commit format`](#nen-commit-format) enforces (a Conventional Commits
 header ≤ 72 characters, trailers as `Key: value` lines in the final
 paragraph, and any attribution trailer this repository's
-[`nen/workflow.json`](#nenworkflowjson) does not admit). Fewer than two
+[`nen/workflow.json`](#nenworkflowjson) does not admit). No
 commits to fold is **not** a refusal: exit 0, one line (ending `base check: NOT performed.`, since the base is not read), nothing moves.
+
+`wc squash` also rewrites a single unpublished commit's message, under the same
+publication and trailer guards as a multi-commit fold. Both squash recovery
+messages name the exact repository and use `reset --soft ORIG_HEAD`, preserving
+working-tree edits.
 
 When `commits.allowedAttributionTrailers` lists agent keys, the squash message
 must contain at least one of those keys with a nonempty value in its final
@@ -5106,7 +5113,7 @@ same three rules: the message file through `git interpret-trailers --parse
 --unfold --no-divider` before the reset, the folded commit through `git cat-file commit
 <newSha>` and the same parser after. An injected key is named in `injected[]`
 and on stderr with its source and rule, and the verb exits **3** — the squash
-is **left in place, never amended**; `git reset --soft ORIG_HEAD` restores the
+is **left in place, never amended**; `git -C <repo> reset --soft ORIG_HEAD` restores the
 unsquashed commits (the fold changed no file). An added key nothing refuses is
 a `nen: note:` line, exit unchanged. Because the read-back needs the policy,
 `nen/workflow.json` is now loaded **once, before the message is judged and
@@ -5123,8 +5130,8 @@ keys and `NEN_STRIP_RUN` to a fresh run id, and the run's own
 `<git dir>/nen-stripped-trailers.<run id>` is read and deleted after; a key the folded commit really lacks is
 `stripped[]`, named on stderr, exit **4**. Without the opt-in a
 hook-injected refused key is a refusal with no sanctioned way around it (the
-hook refuses, the commit fails at exit `1`, and `git reset --hard ORIG_HEAD`
-restores the branch); the strip never removes a key the message carried,
+hook refuses, the commit fails at exit `1`, and `git -C <repo> reset --soft ORIG_HEAD`
+restores the branch and preserves working-tree edits); the strip never removes a key the message carried,
 never admits a refused key, never amends.
 
 **Example**
@@ -5186,7 +5193,7 @@ git is refused at exit 2 naming its version, never fetched around)
 
 ```text
 nen wc catch-up --repo <path> --base <ref> [--strategy rebase|merge|auto]
-                [--abort] [--dry-run] [--json]
+                [--trailer "Key: alias"] [--abort] [--dry-run] [--json]
 ```
 
 **Arguments**
@@ -5196,16 +5203,30 @@ nen wc catch-up --repo <path> --base <ref> [--strategy rebase|merge|auto]
 | `--repo <path>` | **yes** | the working tree being caught up | unbracketed; omitted is refused at exit 2 — this verb moves the branch ref |
 | `--base <ref>` | **yes** | the base branch | validated **before the first git call** by `git check-ref-format --branch` and refused at exit 2 (with git's answer) when git rejects it, or when it is shaped like an option, a refspec or a force (a leading `-` or `+`, a `:`) — so `--base=--upload-pack=/x` never reaches a fetch, under `--dry-run` either; then fetched as `git fetch --end-of-options origin refs/heads/<base>:refs/remotes/origin/<base>`, the refspec in full so nothing in the name is an option; the rebase/merge target is `origin/<base>`, never a stale local ref |
 | `--strategy` | no | `rebase`, `merge` or `auto` (default) | **auto rebases when no commit of the branch is on its `@{upstream}`** and merges otherwise — the same published-commit detection [`wc squash`](#nen-wc-squash) refuses on, shared rather than copied. A rebase rewrites what somebody else may already hold |
+| `--trailer "Key: alias"` | for merge | explicit agent identity | required for clean merges and continuation; key validated against repository policy; not required for rebase or abort |
 | `--abort` | no | back out an in-progress rebase or merge | runs the matching `git rebase --abort` / `git merge --abort`; refused at exit 2 when nothing is in progress |
 | `--dry-run` | no | print the strategy and the git line | fetches (a read), runs neither |
 | `--json` | no | machine-readable result | `nen.wc.catch-up/v0.2` — see below |
+
+Catch-up attribution never infers an alias or key. With `nen/workflow.json`
+present, `--trailer` must name a key in `commits.allowedAttributionTrailers`;
+an empty list admits no automated merge identity. Without that declaration,
+an explicitly supplied `Key-Agent: alias` trailer is accepted subject to the
+same forbidden-trailer policy. An unrelated footer is never an identity.
+The key is checked with the same two policy functions the commit read-back
+behind `commit write` and `wc squash` uses (`trailerAdmitted`, `trailerRefusal`). Supply `--trailer`
+again when continuing a paused merge; a merge without one is refused before
+anything is written. The merge commit's subject is `Merge origin/<base>`, with
+the trailer as its only footer. Before #445 it was git's default merge
+message.
 
 **Mechanism.** `--base` is validated first (above), then a dirty tree is
 refused at exit 2 before the fetch. Then `git fetch --end-of-options origin
 refs/heads/<base>:refs/remotes/origin/<base>`, `before`/`behindBefore`/`aheadBefore` are read,
 the strategy is resolved, and — unless the branch is already up to date
 (`noOp: true`, exit 0, nothing run) — `git rebase origin/<base>` or
-`git merge --no-edit origin/<base>` runs. **On a conflict** the report's
+`git merge --no-edit -m <message> origin/<base>` runs, where the message is
+`Merge origin/<base>`, a blank line and the `--trailer` line. **On a conflict** the report's
 `conflicted[]` carries each path with `ours` — **always this branch's
 side** — and `theirs` — **always the base's** — whichever index stage holds
 it: on a merge stage 2 is this branch and stage 3 is `origin/<base>`; on a
@@ -5227,7 +5248,12 @@ resolutions are staged — Hatsu's `ao` already says so. The verb asks git
 whether a rebase or merge is in progress (`git rebase --show-current-patch` / `MERGE_HEAD`,
 through the seam, so a worktree's relocated git directory changes nothing)
 and continues it: `git rebase --continue` under `GIT_EDITOR=true`, or
-`git commit --no-edit` for a merge, reporting `resumed: true`. No status
+`git -c trailer.ifexists=replace commit --cleanup=strip --no-edit --trailer "Key: alias"`
+for a merge, reporting `resumed: true`. `--cleanup=strip` drops the `# Conflicts:`
+lines git leaves in the merge message, and `trailer.ifexists=replace` makes the
+resuming `--trailer` replace a same-key trailer the paused merge carried. The
+commit is therefore `Merge origin/<base>`, a blank line and exactly one
+trailer, naming whoever concluded the merge. No status
 refusal and no fetch on that path — the tree is dirty by definition. Unmerged
 paths, or a staged file `git diff --cached --check` says still carries a
 conflict marker, are reported as `conflicted[]` again at exit 1 with the
@@ -5353,7 +5379,19 @@ Everything that could rewrite somebody else's history is refused before the
 push. **Which remote** it goes to is decided in this order, and nowhere else:
 
 1. **No upstream:** `--remote <name>` when given (it must be one `git remote`
-   lists), else `origin`; `--set-upstream` then tracks `<remote>/<branch>`.
+   lists), else `origin`; the push automatically tracks `<remote>/<branch>`.
+   With no `--remote`, either of `branch.<b>.pushRemote` and
+   `branch.<b>.remote` naming another remote than `origin` is refused at
+   exit 2 before anything runs (both are read, so `pushRemote=origin` beside
+   `remote=fork` is refused too): a push to `origin` would ignore it, and its
+   `-u` would rewrite `branch.<b>.remote`. Pass `--remote <name>` to say which
+   remote you mean. `remote.pushDefault` is not read: the push argv always
+   names its remote, so git never consults it, and `-u` never rewrites it.
+   A configured upstream still counts after its remote-tracking ref is
+   pruned. When its branch is the branch's own name and the remote no longer
+   has it (pruned or not), a bare publish pushes it back there with the
+   tracking kept, reporting `ahead: null`. An upstream of **another** name is
+   replaced only by an explicit `--set-upstream` (rule 3).
 2. **An upstream of the same name** (`fork/feature` for `feature`), kept — no
    `--set-upstream`, or `--set-upstream` without `--remote`: the upstream's
    remote, with the fast-forward check made against `fork/feature`, the ref
@@ -5441,6 +5479,20 @@ nen wc publish --repo <path> [--set-upstream] [--remote <name>] [--dry-run] [--j
 > through, because it is what keeps a branch name from being read as an
 > option. The same floor applies to [`wc catch-up`](#nen-wc-catch-up).
 
+**Its git environment.** Every git call `wc publish` makes drops `GIT_DIR`,
+`GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`,
+`GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_COMMON_DIR`, `GIT_NAMESPACE`,
+`GIT_CEILING_DIRECTORIES`, `GIT_DISCOVERY_ACROSS_FILESYSTEM`,
+`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` with every
+`GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>`, `GIT_EXEC_PATH`, `GIT_PREFIX` and
+the four pathspec switches, so an inherited value cannot point it at another
+repository. `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and
+`GIT_CONFIG_NOSYSTEM` pass through. It sets `GIT_OPTIONAL_LOCKS=0` and
+`GIT_TERMINAL_PROMPT=0`, the same environment [`wc worktree`](#nen-wc-worktree)
+uses. The last one means an HTTPS remote with no credential helper is not
+prompted for: the fetch or push fails at exit 1 naming git's error. Configure
+a credential helper, or use SSH.
+
 **Refused at exit 2:** a detached `HEAD` (no branch to push); the trunk —
 [`nen/workflow.json`](#nenworkflowjson)'s `branch.base`, and `main`/`master`
 whatever the policy says — because the trunk moves by merging a pull request,
@@ -5456,13 +5508,21 @@ looks like a refspec or a force on the command line: a positional, a `+`, a
 `:`, and `--force`, which the strict parser already refuses as an unknown
 option; a `--remote` shaped like an option, a refspec or a path, one `git
 remote` does not list, or one that contradicts a same-name upstream without
-`--set-upstream` (rule 2); and an upstream whose branch name is not the
-current branch's, without `--set-upstream` (#271, above). The branch the
+`--set-upstream` (rule 2); an upstream whose branch name is not the
+current branch's, without `--set-upstream` (#271, above); a
+`branch.<b>.pushRemote`/`branch.<b>.remote` naming another remote than
+`origin` on a first publish without `--remote` (rule 1); and configured
+tracking git cannot resolve — `branch.<b>.merge` is set but
+`%(upstream:short)` is empty — named by its cause: `branch.<b>.remote` is
+unset, or that remote's fetch mapping does not cover the branch. Either way
+the refusal names `git branch --unset-upstream` as the other way out, and
+nothing is pushed or rewritten. The branch the
 upstream tracks passes the same two checks before it is fetched, and the
 fetch is `git fetch --end-of-options <remote>
 refs/heads/<branch>:refs/remotes/<remote>/<branch>`, from the upstream's own
-remote. **Exit 1, nothing
-pushed:** any other fetch failure, including a missing ref on a kept upstream;
+remote. A missing ref on a same-name upstream, or on one `--set-upstream` is
+replacing, is `ahead: null` and said so, not a failure (rule 1). **Exit 1, nothing
+pushed:** any other fetch failure;
 and the ref the push moves exists and the local branch is not a
 fast-forward of it (fetched first, then `git merge-base --is-ancestor <ref>
 HEAD` — the upstream, or `<remote>/<branch>` when `--set-upstream` is
@@ -5942,6 +6002,52 @@ head:            4f5c11a2b9e0d6c1a7f3e2b8d4c6a0f1e3b5d7c9
 copied:          FixtureApp/Config.xcconfig (from core, gitignored)
 ```
 
+### `nen wc stage`
+
+Stages literal repository-relative paths, tracked deletions included
+([#469](https://github.com/zheref/nen/issues/469) AC-2). One vanished path
+does not abort the others, as it does with `git add`. Use it when a step names
+paths that may no longer exist. To stage the whole tree from `git status`, use
+[`nen stage list`](#nen-stage-list) and `git add` instead.
+
+**Usage**
+
+```text
+nen wc stage --repo <path> [--dry-run] [--json] -- <paths...>
+```
+
+**Arguments**
+
+| Flag | Required | Meaning | Notes |
+|---|---|---|---|
+| `--repo <path>` | **yes** | the working-tree root whose index is staged | a subdirectory is refused at exit 2: pathspecs are read from the top |
+| `-- <paths...>` | **yes** | literal paths, files or directories | staged as `:(top,literal)<path>` with `git add -A`; a path outside `--repo` is refused at exit 2 |
+| `--dry-run` | no | report what would be staged | writes nothing |
+| `--json` | no | machine-readable result | `nen.wc.stage/v0.1`; top-level `contract`, `verdict`, `paths` (selected) and `skipped` (absent and untracked), example below |
+
+Any other flag, a `wc` sibling's included, exits 2.
+
+**Mechanism.** Each path is selected when its directory entry exists (`lstat`, so
+a dangling symlink counts) or when the index still tracks it (a deletion).
+Otherwise it is `skipped`, including a path under a regular file. Selected paths
+are passed to `git check-ignore --stdin -z` before anything is written. A
+gitignored path is refused at exit 2 and **nothing** is staged, because `git add`
+would stage the other paths and then fail. A tracked file under an ignore rule
+is not reported, so it stages as usual.
+
+**Output and exit codes**
+
+| Verdict | Exit | When |
+|---|---|---|
+| `staged` (`dry-run` under `--dry-run`) | `0` | at least one path was selected and staged |
+| `nothing-to-stage` | `3` | every named path was absent and untracked; nothing staged (the index and ignore rules were read) |
+| — | `2` | usage: a subdirectory `--repo`, a path outside it, an empty path, a gitignored path, no paths, or a foreign flag |
+| — | `1` | git could not read the index or the ignore rules, or `git add` failed |
+
+```json
+{ "contract": "nen.wc.stage/v0.1", "verdict": "staged", "paths": ["deleted", "other"], "skipped": ["vanished"] }
+```
+
 ### `nen wc ahead`
 
 How far a branch has moved beyond a **named** reviewed head ([#551](https://github.com/zheref/nen/issues/551)).
@@ -6311,6 +6417,9 @@ ignored: 2 file(s), not listed
 
 
 ### `nen stage list`
+
+To stage a few named paths instead, deletions included, use
+[`nen wc stage`](#nen-wc-stage).
 
 The exact add list — the paths a checkpoint stages — computed from the **same
 triage** [`stage triage`](#nen-stage-triage) runs, never re-derived in shell
@@ -12027,6 +12136,28 @@ It still never generates scenario-specific project *code* — a framework's own 
 
 ### `nen scaffold init`
 
+Documentation repositories may confirm `--stack prose` (or `--accept-detected`
+after a documentation proposal). The pack writes one lane with unsupported
+seats and a workflow that runs on `pull_request` and on pushes to `main`: it
+fetches the pinned nen, runs `nen shu tools`, then only the declared lint row.
+It never infers `kind: process` or a lint tool. Supply an explicit argument array,
+for example `--lint-argv '["node","scripts/lint.mjs"]'`, to replace the lint seat.
+A top-level Markdown-only tree or `handbooks/INDEX.md` can propose this pack only
+without a recognised build marker; proposal remains separate from confirmation.
+
+`--hook-only --marker-env <VAR> [--agent-trailer <key>]` installs only commit-msg
+from an existing `nen/workflow.json`, without requiring or creating a project
+lane. The workflow's admitted trailers and run trailer remain authoritative; a
+`--run-trailer` the policy overrides is named in a `note:` line, as full `init`
+does. Missing policy refuses at exit 2. `--hook-path` must name a file called
+`commit-msg`. A different hook is a `refused` row at exit **1**, the same code
+full `init` uses; with `--force` it is backed up byte for byte to `<hook>.bak`
+first, and an existing `<hook>.bak` is refused at exit 1 rather than
+overwritten. Redirected hook and backup paths refuse. `--dry-run` writes nothing.
+The automation marker must still be explicitly supplied: no marker is inferred
+and human commits are not silently subjected to an automation-only rule.
+
+
 Eleven steps, each reporting `created` / `appended` / `skipped` / `would-create` / `would-append` / `refused` with the reason. In order: resolve the stack **and the policy** (**before any write**, so a refusal leaves the tree untouched); create every `--directories` entry that does not exist; install the trailer-enforcing commit-msg hook; install the trunk-guarding pre-commit hook; write the canon-values template when `--canon-values-path` is given and nothing is there; **copy** any of the four taxonomy files still under `schemas/` into `nen/` and print the `git rm` line; write `nen/contract.json`'s `project` block into absence; write [`nen/workflow.json`](#nenworkflowjson)'s policy into absence; add the stack's CI workflow; append `.nen/` and the policy's `reports.dir` to `.gitignore`; and run [`nen shu tools`](#nen-shu-tools) in **check** mode, printing what this host is missing and the `--install` command rather than running it.
 
 **Both git hooks are made out of `nen/workflow.json`, which is why the policy is resolved first.** The commit-msg hook bakes in, *as data*, every attribution trailer the policy does not admit — so it needs no `nen` on `PATH` at the moment of commit — and the pre-commit hook bakes in `branch.base` and refuses a commit made on that branch. A policy file that is **already there wins and is never overwritten**: this run is generated *from* it, and overwriting it would install guards enforcing the rules that had just been deleted. A policy that is there and **malformed** refuses the whole run at exit **2**, before the first write, naming the pointer — nen will not scaffold around a file it could not read. The policy this run writes admits exactly the one trailer key `--agent-trailer` resolved to, and records `--run-trailer` (when given) under the **separate** `commits.runTrailer` key rather than the allow-list — a run identifier is never itself an attribution claim — so a repository that also uses one of the other [attribution trailers](#nenworkflowjson) adds it to `commits.allowedAttributionTrailers` and re-runs.
@@ -12046,7 +12177,12 @@ nen scaffold init --repo <path> --marker-env <VAR>
                   (--stack <id> | --accept-detected)
                   [--hook-path .git/hooks/commit-msg] [--force]
                   [--canon-values-path .claude/canon-values.yml] [--scenario <name>]
+                  [--lint-argv '["tool","argument"]']
                   [--nen-ref vX.Y.Z] [--install-tools] [--dry-run] [--json]
+
+nen scaffold init --repo <path> --hook-only --marker-env <VAR> [--agent-trailer <key>]
+                  [--run-trailer <key>] [--hook-path <dir>/commit-msg] [--force]
+                  [--dry-run] [--json]
 ```
 
 **Arguments**
@@ -12060,7 +12196,7 @@ nen scaffold init --repo <path> --marker-env <VAR>
 | `--agent-trailer <key>` | no | The git trailer key marking the acting agent — the one the automated half REQUIRES. | Must match `[A-Za-z0-9][A-Za-z0-9-]*`; refused otherwise. Omitted, defaults to this project family's own CI-plane provenance trailer — see [Two provenance trailers](#two-provenance-trailers) — never a nen-wide assumption baked into the renderer itself (zheref/nen#167). |
 | `--run-trailer <key>` | no | The git trailer key marking the run — an OPTIONAL second requirement. | Same shape rule. Omitted (the default), the automated half requires only `--agent-trailer`'s key; given, it is written to `commits.runTrailer` and the automated half requires it too. |
 | `--marker-env <VAR>` | **yes** | The environment variable the hook reads to recognise an automated commit. | Must match `[A-Za-z_][A-Za-z0-9_]*`. The one flag of the three still unconditionally required: omitted, `init` refuses at exit 2 naming it and what the other two default to / are for (zheref/nen#138). |
-| `--hook-path <path>` | no | Where the commit-msg hook is installed, and the DIRECTORY the `pre-commit` hook goes in beside it. | Defaults to `.git/hooks/commit-msg`; `--hook-path .husky/commit-msg` puts the trunk guard at `.husky/pre-commit`. There is deliberately no second flag — two flags would be two ways to write the two guards to two unrelated places, which is a repository with one installed and the other somewhere nobody looks. **Contained**: a value resolving outside `--repo` (`../outside/evil-hook`, or an absolute path elsewhere) is exit 2 naming the flag and where it landed, decided before the first write — the same rule [`shu`](#family-shu) applies to a path a declaration states. The hook is written `0755`, because `git` silently skips a `commit-msg` hook that is not executable. |
+| `--hook-path <path>` | no | Where the commit-msg hook is installed, and the DIRECTORY the `pre-commit` hook goes in beside it. | Defaults to `.git/hooks/commit-msg` in a main checkout. If `.git` is a gitdir file, the two hook rows are `refused` (exit 1) and every other write still happens: in a linked worktree the reason names the main checkout, where the shared hooks live; for a submodule or a `--separate-git-dir` repository it names that repository's own git directory. Nen does not read `core.hooksPath`: when configured, pass its matching contained hook path explicitly; `--hook-path .husky/commit-msg` puts the trunk guard at `.husky/pre-commit`. There is deliberately no second flag — two flags would be two ways to write the two guards to two unrelated places, which is a repository with one installed and the other somewhere nobody looks. **Contained**: a value resolving outside `--repo` (`../outside/evil-hook`, or an absolute path elsewhere) is exit 2 naming the flag and where it landed, decided before the first write — the same rule [`shu`](#family-shu) applies to a path a declaration states. An explicit `--hook-path` outside `.git/` is also checked against the **real** path: a symlinked hooks directory that leads outside `--repo` is exit 2, before any write. The hook is written `0755`, because `git` silently skips a `commit-msg` hook that is not executable. |
 | `--force` | no | Overwrite a DIFFERENT existing hook at `--hook-path`, or at the `pre-commit` path beside it. | Without it, a foreign hook at either path is refused (exit 1), not silently replaced; the existing file is backed up to `<path>.bak` first when `--force` is given. A hook with identical generated content is left alone either way. **It covers the two hooks only** — there is deliberately no override for a conflicting CI file, declaration, policy or migration. |
 | `--canon-values-path <path>` | no | Where to write the canon-values template. | Only written if nothing is already there. Contained the same way `--hook-path` is. |
 | `--scenario <name>` | no | Recorded in the canon-values template. | |
@@ -12068,7 +12204,7 @@ nen scaffold init --repo <path> --marker-env <VAR>
 | `--install-tools` | no | Run the closing check as `shu tools --install` instead of a check. | The one flag here whose blast radius is the **developer's machine**. Without it nothing is installed, ever; the report names the command instead. `--install-tools --dry-run` is exit 2. |
 | `--dry-run` | no | Print every write, every migration and every refusal; perform none. | It spawns **nothing**, probes included: the toolchain step prints `would check`. That is what makes this form `read-only` in izanami's table rather than a claim about somebody else's declaration. |
 
-**Every write stays inside `--repo`, and the report says where each one landed.** Two flags (`--hook-path`, `--canon-values-path`) are resolved against the repository root and refused at exit 2 when they leave it. The two writes that *create* a directory — `nen/contract.json` and `.github/workflows/nen-shu.yml` — are additionally checked against the **real** path: a symlinked `nen/` or `.github/` would send the write outside the tree while the report kept printing the repo-relative name, so it is `refused` (exit 1) naming the link and where it points. `.git/` is deliberately *not* held to that rule: it is legitimately a symlink or a gitdir file in a worktree.
+**Every write stays inside `--repo`, and the report says where each one landed.** In a checkout whose `.git` is a gitdir file, the default hook path is declined row by row: the two hook rows are `refused` with the recourse for that layout (the main checkout for a linked worktree), and the rest of the run is written. Two flags (`--hook-path`, `--canon-values-path`) are resolved against the repository root and refused at exit 2 when they leave it. The two writes that *create* a directory — `nen/contract.json` and `.github/workflows/nen-shu.yml` — are additionally checked against the **real** path: a symlinked `nen/` or `.github/` would send the write outside the tree while the report kept printing the repo-relative name, so it is `refused` (exit 1) naming the link and where it points. `.git/` is deliberately *not* held to that rule: it is legitimately a symlink or a gitdir file in a worktree.
 
 **A filesystem failure is a row, not a crash.** An unwritable path, a directory in the way, a read-only checkout: the errno becomes a `refused` write, the run continues, and the report is still printed — under `--json` too. A run that threw here used to exit 1 with empty stdout, having already written several files it never reported.
 
@@ -12094,7 +12230,7 @@ way). Every other step still reports `skipped`.
 
 Under `--json`, stdout is exactly one document and the prose the shape has no field for — `detect`'s open questions, the toolchain table and its advice — is relayed to **stderr** rather than dropped, the way the [`shu`](#family-shu) verbs relay a child's output.
 
-Exit **2** for a usage refusal decided before any write (no stack, both stack flags, an unknown stack, a malformed trailer or marker, a missing `--marker-env` (naming it and what `--agent-trailer`/`--run-trailer` default to or are for), a missing `--repo`, a `--hook-path`/`--canon-values-path` outside the repository, a `--nen-ref` that is not a tag or is below the minimum, `--dry-run --install-tools`); exit **1** when a write was `refused` (a foreign hook, an existing declaration, a differing CI file, a conflicting migration, a symlinked legacy source, a symlinked target directory, an errno from the filesystem) — matching v0.2.0's hook behaviour; exit **0** otherwise. **`--dry-run` is a read-only form that can still return 1**: a preview over a tree that already carries a conflicting hook, declaration or workflow reports those refusals and exits 1, because "this run would refuse" is the answer the preview exists to give. It is still read-only — nothing is written and nothing is spawned. **The closing check never moves the exit code**: scaffolding succeeded, and whether this host can build the thing is a separate question with its own verb and its own code. A `scaffold init` that failed because an IDE is absent would be permanently red on every machine that is not already set up, CI runners that legitimately never build that stack included — run [`nen shu tools`](#nen-shu-tools) and read *its* exit code for the host verdict.
+Exit **2** for a usage refusal decided before any write (no stack, both stack flags, an unknown stack, a malformed trailer or marker, a missing `--marker-env` (naming it and what `--agent-trailer`/`--run-trailer` default to or are for), a missing `--repo`, a `--hook-path`/`--canon-values-path` outside the repository (lexically, or for an explicit `--hook-path` outside `.git/` through a symlink), a `--nen-ref` that is not a tag or is below the minimum, `--dry-run --install-tools`); exit **1** when a write was `refused` (a foreign hook, a default hook path in a checkout whose `.git` is a gitdir file, an existing declaration, a differing CI file, a conflicting migration, a symlinked legacy source, a symlinked target directory, an errno from the filesystem) — matching v0.2.0's hook behaviour; exit **0** otherwise. **`--dry-run` is a read-only form that can still return 1**: a preview over a tree that already carries a conflicting hook, declaration or workflow reports those refusals and exits 1, because "this run would refuse" is the answer the preview exists to give. It is still read-only — nothing is written and nothing is spawned. **The closing check never moves the exit code**: scaffolding succeeded, and whether this host can build the thing is a separate question with its own verb and its own code. A `scaffold init` that failed because an IDE is absent would be permanently red on every machine that is not already set up, CI runners that legitimately never build that stack included — run [`nen shu tools`](#nen-shu-tools) and read *its* exit code for the host verdict.
 
 **Example**
 
@@ -12124,18 +12260,53 @@ tools:         (none declared)
 
 ### `nen scaffold new`
 
+The four native packs expose a `native-handoff` plan before any project files
+exist. Android uses Google's Android CLI; WinUI uses Microsoft's installed WinUI
+template pack on Windows. `--run-native` explicitly opts into only that generator,
+after its installed help advertises the required options. WinUI execution
+requires `--no-restore`, which today's official template does not offer, so it
+is refused at exit 5; the printed WinUI handoff omits that flag and says the
+template restores and pins packages itself. Nen installs no SDK, template pack
+or dependencies. Xcode New
+Project and the JetBrains Compose desktop wizard remain named manual handoffs.
+The plan names the actual project and destination, then the separate `init`
+invocation. No marker or native project document is fabricated, and no follow-up
+init, package install or other post-step executes automatically.
+
+`--dry-run --json` includes `path` (`template`, `native-handoff`, `refused`, or
+after a real `--run-native`, `native-failed`),
+`postSteps` in order and `notes`. Native generator refusal reports its missing
+tool/capability or unsupported host. A plan nen cannot carry out is still a
+document, never a bare usage error: `--run-native` on a manual Xcode or Compose
+seat, `--run-native` on a stack with no native seat, and a stack with no
+fresh-tree form (such as the documentation pack) each report `path: "refused"`
+at exit 2, the reason in `notes`, and two `postSteps` -- the manual step to take
+instead, then the `init` invocation. Nothing is written and no process starts.
+These spawn-free refusals (a manual seat, no seat, a host the seat does not
+declare) answer the same under `--dry-run`; a dry run only stops short of
+probing the tool. A generator that ran and failed is different: `path:
+"native-failed"` at exit 1, because it may have left a partial tree. Its exit
+code or signal is in `generatorExitCode`/`generatorSignal` and the last 20
+lines (at most 2,000 characters) of its stderr are in `notes`. The probe is
+killed after 60 seconds and the generator after 15 minutes.
+CI-gated native smoke fixtures explicitly
+skip with a named reason when tools are missing; set `NEN_NATIVE_SMOKE=1` on a
+prepared host to generate an ephemeral project, scaffold its declarations, and
+check schema plus `shu build --dry-run`. These tests never install prerequisites.
+
+
 A **fresh** tree: the stack template's files with `{{name}}` substituted, the CI workflow, `.gitignore` (ignoring `.nen/` and `Reports/`), the commit-msg hook when a trailer convention is stated, the trunk-guarding `pre-commit` hook **always**, [`nen/workflow.json`](#nenworkflowjson)'s policy, and `nen/contract.json` — **proposed by `shu detect` off the marker this verb just wrote**, so "scaffolded a project" and "declared a stack" stop being two chores with two chances to disagree.
 
 **The trunk guard is unconditional; the commit-msg hook is not**, and the difference is what each one needs. The commit-msg hook enforces a trailer convention that is turned on by `--marker-env` — the flag that decides whether a hook is wanted at all — so it is written only when `--marker-env` states one, `--agent-trailer` defaulting to this project family's own CI-plane provenance trailer ([Two provenance trailers](#two-provenance-trailers)) and `--run-trailer` staying optional; the `pre-commit` hook refuses a commit on `branch.base`, and every repository has a trunk. A fresh tree is also the one place that guard is free — nothing has been committed to it yet. Both are generated from the policy this verb writes, and `iteration.lane` in that policy is the lane the declaration ends up declaring, so the two files cannot name different lanes.
 
-**Every post-step is PRINTED and none is run.** No repository is initialised, no dependency is installed, no native project is generated, and no network call is made — including the toolchain check, which `init` runs and this verb only names. Writing into a fresh directory and writing to the host are two different consents.
+**Post-steps are printed for separate invocation.** Default planning never runs a native generator. Explicit `--run-native` executes only the declared, capability-checked generator; it does not run the follow-up `init`, install dependencies or initialize Git. Template scaffolding remains local. The toolchain check is named for later `init`, not run here.
 
 **Usage**
 
 ```text
 nen scaffold new --stack <id> --name <project> --dir <path>
                  [--marker-env <VAR> [--agent-trailer <key>] [--run-trailer <key>]]
-                 [--nen-ref vX.Y.Z] [--dry-run] [--json]
+                 [--nen-ref vX.Y.Z] [--run-native] [--dry-run] [--json]
 ```
 
 **It takes no `init` flag, and says so.** The two verbs share one flag spec, so the argv reader accepts `--hook-path`, `--force`, `--install-tools`, `--accept-detected`, `--canon-values-path`, `--scenario` and `--directories` on a `new` invocation — each is now **refused at exit 2 naming it**, rather than accepted and ignored. `--repo` is refused here too: this verb writes into `--dir`, and a caller who passed both has named two directories.
@@ -12144,16 +12315,17 @@ nen scaffold new --stack <id> --name <project> --dir <path>
 
 | Flag | Required | Meaning | Notes |
 |---|---|---|---|
-| `--stack <id>` | yes | The stack to write. Never inferred — there is no tree to infer from. | Exit 2 for an unknown id, for a stack the catalogue proposes no template for (`compose-desktop`, `dotnet-winui`), and for one with no fresh-tree form (`gradle-android`, `xcode-ios`) — each naming the `scaffold init` invocation to run after creating the project with its own generator. |
+| `--stack <id>` | yes | The stack to write. Never inferred — there is no tree to infer from. | Exit 2 for an unknown id. Native packs print a generator or manual handoff followed by `scaffold init`; the existing web packs write their template trees. |
 | `--name <project>` | yes | Written into this tree's own manifest. | Must match `[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]`: it is spliced into JSON bodies, and a name that has to be escaped first was never one. |
 | `--dir <path>` | yes | The directory to write into. | Must not exist, or must be empty. **No merge and no `--force`** — a directory with something in it is one somebody is using, and the failure a merge produces is a half-scaffolded tree whose declaration describes files that were skipped. Exit 2. A **one-slash relative** value (`parity/nextjs`) reads as an `owner/name` slug and is exit 2 naming the `./parity/nextjs` spelling — the same ambiguity [`--repo`](#--repo-path-is-a-path) refuses rather than guesses. Every other relative value is `./`-prefixed in the printed post-steps, seven of which pass it to `--repo`. |
 | `--marker-env <VAR>` | no | The environment variable the hook reads to recognise an automated commit. **Decides whether the hook is wanted at all.** | Must match `[A-Za-z_][A-Za-z0-9_]*`. Omitted (with neither of the other two stated), the hook is `skipped` and the post-steps name the `scaffold init` line that installs it — nen ships no marker variable and invents none. Given, the hook is written `0755`, as `init` writes it. Naming `--agent-trailer`/`--run-trailer` without it is exit 2: half a convention is a caller mistake, not something silently dropped. |
 | `--agent-trailer <key>` | no | The git trailer key marking the acting agent. | Must match `[A-Za-z0-9][A-Za-z0-9-]*`. Omitted, defaults to this project family's own CI-plane provenance trailer ([Two provenance trailers](#two-provenance-trailers)) — the same default `init` applies. |
 | `--run-trailer <key>` | no | The git trailer key marking the run — an OPTIONAL second requirement. | Same shape rule. Written to `commits.runTrailer` when given; the automated half then requires it too, alongside `--agent-trailer`'s key. |
 | `--nen-ref vX.Y.Z` | no | The nen release the generated workflow pins. | Same rule and same refusals as [`init`](#nen-scaffold-init)'s. A fresh tree has no declaration to read a pin out of, so the answer is the greater of this binary's version and the declared minimum. |
+| `--run-native` | no | Run the declared native generator, for a seat whose mode is `generator` (Android, WinUI). | Resolved to an absolute path from `PATH` (never the working directory), probed for its declared help options, then run once with the declared argv. Never installs a tool or template and never runs `init` or another post-step. A manual seat, a stack with none, or an undeclared host is a `refused` plan (exit 2, or 3 for the host), under `--dry-run` too; a dry run starts nothing. |
 | `--dry-run` | no | Print the tree it would write, and write nothing. | The declaration is *described* rather than shown: there is no tree yet to read a marker out of, and deriving the block by a second route is how two routes to one document drift. |
 
-**Output and exit codes** — one line per write, then the numbered post-steps. `--json` publishes the same key order as `init` under its own contract string: `{ contract: "nen.scaffold.new/v0.1", writes, migrated: [], tools: null, exitCode }` — `tools` is always `null`, because this verb names the toolchain check and never runs it, and `migrated` is always empty, so both documents read alike. The post-steps have no field in that shape and are relayed to **stderr** under `--json` rather than dropped. Exit **2** for every usage refusal above, all of them decided before the first write; exit **1** when a write was `refused` — the filesystem rejecting one of the tree's files, or the written tree carrying no marker `shu detect` recognises (a defect in the template, reported rather than hidden); exit **0** otherwise. A malformed bundled template is exit 1 too, naming the document and field: nothing the caller typed can produce it, so `--help` would be advice about the wrong file.
+**Output and exit codes** — one line per write, then the numbered post-steps. `--json` publishes `{ contract: "nen.scaffold.new/v0.1", path, postSteps, notes, writes, migrated: [], tools: null, exitCode }`, plus `generatorExitCode` and `generatorSignal` after a real `--run-native` probe. Native plans identify the selected path and every remaining post-step; `tools` stays null because the general toolchain check is separate. Notes and post-steps are also relayed to stderr. Exit **2** for every usage refusal above, all of them decided before the first write, and for a `path: "refused"` plan; exit **1** when a write was `refused` — the filesystem rejecting one of the tree's files, or the written tree carrying no marker `shu detect` recognises (a defect in the template, reported rather than hidden); exit **0** otherwise, including a printed native plan. Under `--run-native` only: exit **3** when this host is not one the seat declares; exit **5** when the tool is not on an absolute `PATH` entry, resolves only to a Windows `.cmd`/`.bat` shim, or its installed help lacks a declared option — nothing ran; exit **1** with `path: "native-failed"` when the generator ran and failed -- a non-zero exit, a signal, the 15-minute limit or an output overflow -- its own code in `generatorExitCode` or its signal in `generatorSignal` (as `nen shu` reports a tool that ran and failed); exit **0** when it completed, leaving only the `init` post-step. A malformed bundled template is exit 1 too, naming the document and field: nothing the caller typed can produce it, so `--help` would be advice about the wrong file.
 
 **Example**
 
@@ -14724,8 +14896,12 @@ more. See also the [Exit codes](#exit-codes) convention.
 | `1` | the tool ran and failed. Nen exits 1 whatever the tool's own code was; the tool's code is in `steps[].exitCode`. A `nen/contract.json` that is **present and malformed** is also 1 — the file is there and says something nen cannot read, which is a repository defect rather than a mistyped invocation, and it is the code every family in this CLI answers an unreadable schema file with. The refusal names the file, the pointer and the expectation |
 | `2` | usage: **no** declaration, no `project` block, an unknown `--lane`, a placeholder nen cannot substitute, a **missing** `--target` or one that names no declared target, `--json` on a long-running verb without `--dry-run`, a path that resolves outside the repository, or a precondition that is not satisfied. On [`shu evidence`](#nen-shu-evidence): a missing `project.evidence` block, naming it — the **one** usage refusal that verb has, since it takes no lane and spawns no declared invocation for a placeholder or a precondition to apply to. No changed file matching a glob is **not** this — it is exit 0 with an empty `rows`/`suites` set, never an error |
 | `3` | **unsupported host** — the verb is real, this machine cannot run it. Never 1 (a retry wrapper would retry forever) and never 2 (the invocation was correct) |
-| `4` | **unsupported verb for this lane** — the declaration says so, in its own words. The invocation was correct; the answer is a fact about the repository. Across the seven stacks this family is designed for, it is the majority case. [`shu warmup`](#nen-shu-warmup) passes it through from the build (or test) it delegates, unchanged. On [`shu deploy`](#nen-shu-deploy) it is also the answer for a **destination** the declaration marks `unsupported` — one that has no command line at all — for the same reason and in the same words |
+| `4` | **unsupported verb for this lane** — the declaration says so, in its own words. The invocation was correct; the answer is a fact about the repository. Across the eight stacks this family is designed for, it is the majority case. [`shu warmup`](#nen-shu-warmup) passes it through from the build (or test) it delegates, unchanged. On [`shu deploy`](#nen-shu-deploy) it is also the answer for a **destination** the declaration marks `unsupported` — one that has no command line at all — for the same reason and in the same words |
 | `5` | the declared program could not be started at all — not installed, or not on `PATH`. On [`shu tools`](#nen-shu-tools) it is also the CHECK verdict for a host where anything is missing or is not the pinned version |
+
+Failed Shu preconditions retain their declared `why` text in structured reports
+and display it beside the human refusal. Reasons are explanatory data, never
+executed as install commands.
 
 **`--json`**, on every verb that executes one, is one object with these keys, in
 this order: `{ contract, lane, stack, verb, target, steps, cwd, env, host,
@@ -14738,7 +14914,12 @@ appended to the argv, and the variable names it requires. Never a value of one.
 run — which is how a `--json` reader tells a dry run from a real one; `exitCode`
 is nen's. `steps[].stdoutTo` is the repo-relative file that step's stdout goes
 to, or `null`. `preconditions[].expect` is `listening`/`free` on a `port` row
-and `null` on every other kind — the verdict is meaningless without it. Under
+and `null` on every other kind — the verdict is meaningless without it.
+`preconditions[].why` sits between `expect` and `satisfied` (rows read `{ kind,
+value, expect, why, satisfied }`). It is the declaration's own reason, carried
+byte for byte whenever the declaration states one, on satisfied rows too, and
+absent when it states none. The human line prints it, made plain, only beside a
+row that is not satisfied, and it is never executed. Under
 `--json` a step's own output is relayed to **stderr**, so stdout stays exactly
 one document; a step with `stdoutTo` sends its stdout to the file instead, and
 only its stderr is relayed.
@@ -14820,6 +15001,8 @@ pinned together in `src/shu/run.test.ts`, on one hand-written row, because two o
 them agreeing proves nothing about the third.
 
 ### `nen shu detect`
+
+Nested linked checkouts identified by Git’s `.git` gitdir file and `commondir` metadata are excluded from lane discovery and recursive evidence scans, wherever they are placed. The checkout supplied as `--repo` is still scanned normally, including a linked worktree root. An ordinary directory named `worktrees` remains eligible for real lanes.
 
 Read the markers on disk and propose a `project` block. It never resolves an ambiguity, never proposes a command the repository cannot run, and never overwrites a declaration.
 
@@ -15328,6 +15511,17 @@ report's unchanged rows are elided at `…`.)
 
 ### `nen shu test`
 
+`nen shu test --changed [--base <ref>] [--dry-run] --json` maps the committed
+`<base>...HEAD` diff to optional `project.lanes.<name>.paths` globs. Omitted base
+is `origin/<workflow branch.base>`. Patterns are repository-relative and support
+`*`, `?` and whole-segment `**`; malformed/traversing patterns refuse at contract
+read with the lane pointer. The report lists every selected lane and matched
+path, uncovered changed paths, and lanes with no mapping as `undeclared`.
+It always reports `executed: false`: no selected suite runs, including without
+`--dry-run`. Existing explicit lane execution is unchanged. Use the returned
+selection to decide which suites to invoke separately.
+
+
 Run the lane's test suite, from its declared `test` invocation. It reports the
 runner's own output and the **exit code**, and nothing about which tests ran; for
 that, [`nen shu test-report`](#nen-shu-test-report) runs this same invocation and
@@ -15337,6 +15531,7 @@ then parses the results file it names under `artifacts`.
 
 ```text
 nen shu test [--repo <path>] [--lane <name>] [--select <id>[,<id>...]] [--dry-run] [--stream] [--heartbeat <s>] [--json]
+nen shu test [--repo <path>] --changed [--base <ref>] [--dry-run] [--json]
 ```
 
 **Output and exit codes** — as `build`, and `--json` is the family's [shared run report](#shu-run-report), with `contract: "nen.shu.test/v0.1"`. Like every executing verb in this family it is **`dry-run-gated`** in izanami's automation-policy table, so `nen watch until --command "nen shu test"` refuses and `nen shu test --dry-run` is the form a watcher or a loop can use. The reason is in [`--dry-run` discipline](#--dry-run-discipline) above and in `src/parse/izanami.ts`: the argv comes from a file in the *target* repository — a declared test task may well write, and one keystroke separates a golden-image check from its recorder — so the bare form is never certified, while the dry run is, because rendering and spawning nothing is a property of nen rather than a claim about that argv.
@@ -16286,7 +16481,7 @@ was resolved against. An **empty** touched set is still exit 0: nothing was
 touched, so there was nothing to join. A change that touches only files no
 test measures (a README) *is* exit 6, deliberately: nen cannot tell "nothing
 to measure" from "could not join" by looking, and it reports neither as a
-pass. A dry run and a run whose tool failed are never 6.
+pass. For a deliberately source-free diff, exit 6 is **non-failing** for the coverage threshold, but supplies no measured coverage evidence. Verify that the diff is source-free before accepting that interpretation. A dry run and a run whose tool failed are never 6.
 
 <a id="coverage-from-capture"></a>
 **`--from-capture` — the touched table from a capture already on disk**
@@ -17791,17 +17986,41 @@ nen parse <skill> --grammar <template> --line <invocation>
 |---|---|---|---|
 | `<skill>` (positional) | yes | The skill name; used only to build the corrected line. | Any name other than `futon`/`izanagi`/`izanami`; `kage-bunshin` also has a default template. |
 | `--grammar <template>` | except for `kage-bunshin` | The template, exactly as the skill documents it. | A template the engine cannot split unambiguously is a usage error (exit 2), same as an unparseable `--line`. |
-| `--line <text>` | yes | The invocation to parse. | **May be empty** when every clause of the grammar is optional -- see below. |
+| `--line <text>` | yes | The invocation to parse. | **May be empty** only when every clause of the grammar, its introducing literal included, is bracketed (`[at <gate>]`, not `at [<gate>]`) -- see below. |
 
-**An empty `--line` is a complete invocation when nothing is required.** For a
-grammar whose every slot is bracketed (`at [<gate:…>]`), `--line ""` and
-`--line "at"` parse **identically**, both reporting `gate: (clause absent)` at
-exit 0: the invocation with nothing in it is the ordinary one for a skill whose
-only clause is optional, and a caller should not have to know to spell a bare
-`at`. This holds however the template writes the separator -- inside the
-brackets (`[onto <slot>]`) or outside them (`at [<gate>]`). A grammar carrying a
-**required** clause is unaffected: an empty line still refuses at exit 2, naming
-the slot, with the corrected line to paste.
+**An unbracketed leading literal is required on an empty line.** `backlog [<repo>]`
+accepts `backlog` or `backlog zheref/nen`, but refuses an empty or whitespace-only
+`--line` at exit 2 with a corrected line. Only the value is bracketed. To make the
+entire clause optional, write `[backlog <repo>]`; that grammar still accepts an
+empty line, but a bare `backlog` then refuses as a bracketed introducer with no
+value (below). Required value slots continue to refuse when their values are missing.
+
+**A line that supplies a later clause may omit an unbracketed leading one** when
+no slot in the grammar is required: `on [<lane>] against [<base>]` parses
+`against origin/main` with `lane: (clause absent)` at exit 0. Text left over that
+is not the leading clause still refuses.
+
+**A bracketed introducer with no value refuses.** Against
+`<source> [to <target>] [--dry-run]`, `FI-PR-#42 to` and `FI-PR-#42 to --dry-run`
+exit 2 naming `<target>`, and the corrected line drops the dangling `to`
+(`hiraishin FI-PR-#42`, `hiraishin FI-PR-#42 --dry-run`). Where dropping it would
+refuse again or move a value between slots (`FI-PR-#42 to to`, `a to b to`),
+`corrected` is `null`. This applies to word
+introducers inside the brackets (`[to <target>]`, `[--cap <cap>]`, `[onto <x>]`).
+An introducer outside the brackets is complete alone -- a bare `at` against
+`at [<gate>]` parses with the clause absent -- and a symbol introducer keeps its
+accepted empty segment (`hatsu@` against `<repo>[@<gate>]`).
+
+**Word literals match whole whitespace-delimited tokens.** A literal `backlog`
+does not match `backlog-loop`, `backlog_repo`, `backlog/repo` or `backlogé`.
+Matching remains case-insensitive, internal phrase whitespace stays flexible,
+and ordinary later separators use the last complete occurrence. Marked
+first-occurrence anchors keep their existing case-sensitive rule. Symbol separators
+such as `@` keep their own adjacency rules. A free slot still accepts a multiword tail;
+repository-name validation remains the repository resolver's job. Unicode letters and numbers
+classify a literal as a word too. Unsupported mixed word/symbol introducers such as
+`backlog [@<repo>]` refuse at template parsing, naming a one-introducer rewrite; the
+parser never discards a required word in favor of a symbol.
 
 **Concrete correction follow-up.** The merged list/alternation grammar remains the baseline. For example, `hatsu@g4+model/gpt` against `<repo>[@<gate:G4|G5>{+}|<severity:high|low>[+]|<label>][#<labels>{&}]` refuses but offers `hatsu@G4#model/gpt`. `hatsu@high++` offers `hatsu@high+`; malformed lists with empty items retain their concrete, normalized items. Mixed alternatives such as `hatsu@high+g4` offer no invented rewrite. Recovery uses the caller's vocabulary and joiners, and a free tail can move only into an immediately following declared free list. Every offered structured correction must reparse with the intended normalized slot names, values, alternatives, suffixes, list items and literal-clause presence unchanged. If relocating a symbol or whole-word separator changes those boundaries, no correction is offered. Missing or empty required structured positions also yield `corrected: null`. Malformed free-list alternatives normalize empty items only when the same free alternative remains selected. Accepted optional empty segments and successful parse shapes remain unchanged.
 
@@ -17818,10 +18037,10 @@ env: prod
 ```
 (run for real)
 
-**Example — the two spellings of "no clause"** (both run for real)
+**Example — an optional clause, bracketed and not** (the CLI fixtures cover both forms)
 
 ```bash
-nen parse jutaisho --grammar "at [<gate:G2|G4>]" --line ""
+nen parse jutaisho --grammar "[at <gate:G2|G4>]" --line ""
 ```
 ```text
 gate: (clause absent)
@@ -22050,7 +22269,7 @@ stays with each project's own toolchain — and a repository that writes its own
 `nen/contract.json` can drive any stack through `nen shu` today.
 
 **What those verbs can run, per stack, is already written down.**
-[`docs/STACK-MATRIX.md`](STACK-MATRIX.md) is the full reference: seven stacks ×
+[`docs/STACK-MATRIX.md`](STACK-MATRIX.md) is the full reference: eight stacks ×
 fourteen verbs, each cell either a command cited to the repository it was read
 from, `declared-only` (real for the stack, and the observed repositories
 disagree about what it means, so no default is proposed), or `unsupported` with
@@ -22162,6 +22381,7 @@ the load-failed suites, and sets criterion checkpoints to `unreadable`, rather
 than silently reporting untested criteria. A names source containing only
 file-level failure placeholders still cannot supply individual titles. The
 flag requires `--require-red`; it does not change `--before-report` semantics.
+
 `nen stop --prompt-shown --repo <checkout> --effort <id> --pr <number>
 --head <full-judged-sha> --gate G2|G4 [--json]` explicitly records that the
 merge prompt has already been shown. Run it only after displaying the prompt;

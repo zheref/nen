@@ -28,7 +28,7 @@ import { ScriptedSeams, type ScriptedCall } from "../seam/scripted.js";
 import { PORT_PROBE_TIMEOUT_MS, type PortVerdict } from "../seam/exec.js";
 import { SHU_REPO } from "../schema/fixtures/paths.js";
 import { shuCommand } from "./command.js";
-import { assertPreconditions, DEFAULT_HEARTBEAT_MS, heartbeatLine, INTERACTIVE_VERBS, pollEvery, runVerb } from "./run.js";
+import { assertPreconditions, DEFAULT_HEARTBEAT_MS, describePrecondition, heartbeatLine, INTERACTIVE_VERBS, pollEvery, runVerb } from "./run.js";
 import {
   LAUNCHING_VERBS,
   renderArgv,
@@ -517,19 +517,52 @@ describe("--json -- the pinned key order", () => {
 // ── (c) preconditions: asserted, never performed ───────────────────────────
 
 describe("preconditions -- asserted and never performed", () => {
+  it.each([
+    { why: "npm ci --ignore-scripts", flags: [] },
+    { why: undefined, flags: [] },
+    { why: "locked install", flags: ["--dry-run"] },
+    { why: "locked install", flags: ["--json"] },
+    { why: "touch never-execute-this; npm ci --ignore-scripts", flags: [] },
+  ])("preserves prerequisite explanation $why in $flags without spawning", async ({ why, flags }) => {
+    const result = await withDeclaration(oneLane({ preconditions: { only: [{ kind: "path", value: "missing-dependency", ...(why === undefined ? {} : { why }) }] } }), ["build", ...flags]);
+    expect(result.code).toBe(2);
+    expect(spawned(result.seams)).toEqual([]);
+    if ((flags as readonly string[]).includes("--json")) expect(JSON.parse(result.out.join("\n")).preconditions[0].why).toBe(why);
+    else {
+      expect(result.out.join("\n")).toContain("missing-dependency -- not present");
+      if (why) expect(result.out.join("\n")).toContain(why);
+    }
+  });
+
+  it("prints a declared value, kind and reason with their escape sequences removed, and --json keeps the bytes (Feitan F2)", async () => {
+    const esc = "\u001b[2J\u001b]0;owned\u0007";
+    const value = `missing${esc}-dependency`;
+    const line = describePrecondition({ kind: `path${esc}`, value, expect: `present${esc}`, why: `npm ci${esc}`, satisfied: false }, 4);
+    expect(line).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f]/);
+    expect(line).toContain("missing[2J]0;owned-dependency");
+    const human = await withDeclaration(oneLane({ preconditions: { only: [{ kind: "path", value, why: `npm ci${esc}` }] } }), ["build"]);
+    expect(human.code).toBe(2);
+    expect(human.out.join("\n")).not.toContain("\u001b");
+    expect(spawned(human.seams)).toEqual([]);
+    const json = await withDeclaration(oneLane({ preconditions: { only: [{ kind: "path", value, why: `npm ci${esc}` }] } }), ["build", "--json"]);
+    const report = JSON.parse(json.out.join("\n")) as { preconditions: readonly { value: string; why: string }[] };
+    expect(report.preconditions[0]).toMatchObject({ value, why: `npm ci${esc}` });
+  });
+
   it("reports a satisfied path and a satisfied env, and runs", async () => {
     const result = await capture(["build", "--dry-run", "--json"]);
     const report = JSON.parse(result.out.join("\n")) as {
       preconditions: readonly { kind: string; value: string; satisfied: boolean | null }[];
     };
     expect(report.preconditions).toEqual([
-      { kind: "path", value: "deps", expect: null, satisfied: true },
-      { kind: "env", value: TOKEN, expect: null, satisfied: true },
+      { kind: "path", value: "deps", expect: null, satisfied: true, why: "The dependency install has been run. Nen ASSERTS it and never performs it: an install executes this project's own postinstall scripts. (The fixture carries deps/INSTALLED so this one is satisfied.)" },
+      { kind: "env", value: TOKEN, expect: null, satisfied: true, why: "Set by this project's own shell profile. Nen checks that the NAME is set and never reads, compares or prints the value." },
     ]);
     expect(Object.keys(report.preconditions[0] ?? {})).toEqual([
       "kind",
       "value",
       "expect",
+      "why",
       "satisfied",
     ]);
   });
@@ -560,6 +593,7 @@ describe("preconditions -- asserted and never performed", () => {
     };
     expect(report.preconditions).toContainEqual({
       kind: "command",
+      why: "A kind this release cannot assert. It is reported as 'cannot assert' and refused -- never silently passed.",
       value: ["placeholder-probe", "--version"],
       expect: null,
       satisfied: null,
@@ -3741,7 +3775,7 @@ describe("a precondition of kind 'port'", () => {
       preconditions: readonly { kind: string; value: number; expect: string; satisfied: boolean }[];
     };
     expect(report.preconditions).toEqual([
-      { kind: "port", value: 3000, expect: "listening", satisfied: true },
+      { kind: "port", value: 3000, expect: "listening", satisfied: true, why: "the API" },
     ]);
   });
 
