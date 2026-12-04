@@ -1,7 +1,21 @@
 import type { Seams } from "../seam/exec.js";
 import { object, parseItem, type Item, type Tracker } from "./model.js";
 
-const FIELDS = "__typename ... on Issue { number state url closedAt } ... on PullRequest { number state url closedAt }";
+const FIELDS = "__typename ... on Issue { number issueState: state url closedAt } ... on PullRequest { number prState: state url closedAt }";
+
+function normalizeItem(raw: unknown): unknown {
+  const row = object(raw);
+  if (row.state !== undefined) throw new Error("Tracker returned an unreadable item");
+  if (row.__typename === "Issue") {
+    if (row.prState !== undefined) throw new Error("Tracker returned an unreadable item");
+    return { ...row, state: row.issueState };
+  }
+  if (row.__typename === "PullRequest") {
+    if (row.issueState !== undefined) throw new Error("Tracker returned an unreadable item");
+    return { ...row, state: row.prState };
+  }
+  return row;
+}
 /** GraphQL batches fixed scope in groups of 50; no issue-by-issue subprocess loop. */
 export function githubTracker(seams: Seams, target: string, cwd: string): Tracker {
   const [owner, name] = target.split("/");
@@ -13,7 +27,7 @@ export function githubTracker(seams: Seams, target: string, cwd: string): Tracke
     return object(response.data);
   }
   function scoped(raw: unknown): Item {
-    const item = parseItem(raw);
+    const item = parseItem(normalizeItem(raw));
     const url = new URL(item.url);
     const parts = url.pathname.split("/");
     if (url.protocol !== "https:" || url.hostname !== "github.com" || `${parts[1]}/${parts[2]}`.toLowerCase() !== target.toLowerCase() || !["issues", "pull"].includes(parts[3] ?? "") || parts[4] !== String(item.number)) throw new Error("Tracker returned an item outside the requested repository");

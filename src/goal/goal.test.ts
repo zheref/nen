@@ -14,11 +14,18 @@ import { githubTracker } from "./tracker.js";
 function temp(): string { return makeTempDir("nen-goal-"); }
 afterEach(() => { vi.restoreAllMocks(); });
 const at = "2026-11-11T12:00:00Z";
-const item = (number: number, state: Item["state"] = "OPEN", kind: Item["kind"] = "issue"): Item => ({ number, state, kind, url: `https://github.com/o/r/issues/${number}`, closedAt: state === "OPEN" ? null : at });
+const item = (number: number, state: Item["state"] = "OPEN", kind: Item["kind"] = "issue"): Item => ({ number, state, kind, url: `https://github.com/o/r/${kind === "pr" ? "pull" : "issues"}/${number}`, closedAt: state === "OPEN" ? null : at });
 const definition = (conditions: unknown[] = [{ kind: "issues-closed", numbers: [1, 2] }]): unknown => ({ contract: "nen.goal/v1", target: "o/r", conditions, all: true });
 const spec = parseSpec(definition());
 function tracker(items: Item[], query: Item[] = items): Tracker { return { items: (ns) => items.filter((i) => ns.includes(i.number)), query: vi.fn(() => query) }; }
 const rawItem = (i: Item): unknown => ({ ...i, __typename: i.kind === "issue" ? "Issue" : "PullRequest" });
+const trackerItem = (i: Item): Record<string, unknown> => ({
+  __typename: i.kind === "issue" ? "Issue" : "PullRequest",
+  number: i.number,
+  ...(i.kind === "issue" ? { issueState: i.state } : { prState: i.state }),
+  url: i.url,
+  closedAt: i.closedAt,
+});
 function seams(data: unknown): ScriptedSeams { return new ScriptedSeams([{ match: "gh api graphql --hostname github.com --input -", result: { code: 0, stdout: JSON.stringify({ data }), stderr: "" } }]); }
 
 describe("goal evidence", () => {
@@ -57,9 +64,14 @@ describe("goal evidence", () => {
   it.each([["=="], ["<="], ["<"], {toString: (): string => "=="}].map((op) => ({op})))("rejects non-string query operators %#", ({op}) => {
     expect(() => parseSpec(definition([{kind:"query-count",query:"is:open",op,value:1}]))).toThrow("Invalid query-count");
   });
-  it.each([{state:["OPEN"]}, {state:["CLOSED"]}, {__typename:["Issue"]}, {__typename:["PullRequest"]}])("rejects coerced tracker fields %#", (fields) => {
-    expect(() => parseItem({...rawItem(item(1)) as object,...fields})).toThrow("unreadable item");
-    const result = invoke(["check","--spec","goal.json"],{repository:{n1:{...rawItem(item(1)) as object,...fields},n2:rawItem(item(2,"CLOSED"))}});
+  it.each([
+    { parse: { state: ["OPEN"] }, tracker: { issueState: ["OPEN"] } },
+    { parse: { state: ["CLOSED"] }, tracker: { issueState: ["CLOSED"] } },
+    { parse: { __typename: ["Issue"] }, tracker: { __typename: ["Issue"] } },
+    { parse: { __typename: ["PullRequest"] }, tracker: { __typename: ["PullRequest"] } },
+  ])("rejects coerced tracker fields %#", ({ parse, tracker: trackerFields }) => {
+    expect(() => parseItem({ ...rawItem(item(1)) as object, ...parse })).toThrow("unreadable item");
+    const result = invoke(["check", "--spec", "goal.json"], { repository: { n1: { ...trackerItem(item(1)), ...trackerFields }, n2: trackerItem(item(2, "CLOSED")) } });
     expect(result.code).toBe(2); expect(JSON.parse(result.out[0]!).verdict).toBe("error");
   });
   it("fingerprints evidence independently of check time and input order", () => {
@@ -114,12 +126,53 @@ describe("hook continuation guard", () => {
 describe("GitHub reads", () => {
   it("batches fifty fixed items into one read", () => {
     const all = Array.from({length:50},(_,i) => item(i+1));
-    const s = seams({repository:Object.fromEntries(all.map((i) => [`n${i.number}`,rawItem(i)]))});
+    const s = seams({repository:Object.fromEntries(all.map((i) => [`n${i.number}`,trackerItem(i)]))});
     expect(githubTracker(s,"o/r",".").items(all.map((i) => i.number))).toHaveLength(50);
     expect(s.calls).toHaveLength(1);
   });
+  it("aliases Issue and PullRequest state fields without GraphQL conflict across fixed reads and searches", () => {
+    const issue = item(1, "CLOSED", "issue");
+    const pr = item(2, "MERGED", "pr");
+    const fixedSeams = seams({ repository: { n1: trackerItem(issue), n2: trackerItem(pr) } });
+    const mixedSpec = parseSpec(definition([
+      { kind: "issues-closed", numbers: [1] },
+      { kind: "prs-merged", numbers: [2] },
+    ]));
+    const fixedVerdict = evaluate(mixedSpec, githubTracker(fixedSeams, "o/r", "."), at);
+    expect(fixedVerdict.verdict).toBe("met");
+    expect(fixedVerdict.conditions[0]?.items).toEqual([issue]);
+    expect(fixedVerdict.conditions[1]?.items).toEqual([pr]);
+    const fixedQuery = (JSON.parse(fixedSeams.calls[0]!.stdin!) as { query: string }).query;
+    expect(fixedQuery).toContain("... on Issue { number issueState: state url closedAt }");
+    expect(fixedQuery).toContain("... on PullRequest { number prState: state url closedAt }");
+    expect(fixedQuery).not.toMatch(/\b(?:number|url|closedAt)\s+state\b/);
+
+    const openIssue = item(10, "OPEN", "issue");
+    const openPr = item(11, "OPEN", "pr");
+    const searchSeams = seams({
+      repository: { nameWithOwner: "o/r" },
+      search: { issueCount: 2, nodes: [trackerItem(openIssue), trackerItem(openPr)], pageInfo: { hasNextPage: false, endCursor: null } },
+    });
+    const searchItems = githubTracker(searchSeams, "o/r", ".").query("is:open");
+    expect(searchItems).toEqual([openIssue, openPr]);
+    const searchQuery = (JSON.parse(searchSeams.calls[0]!.stdin!) as { query: string }).query;
+    expect(searchQuery).toContain("... on Issue { number issueState: state url closedAt }");
+    expect(searchQuery).toContain("... on PullRequest { number prState: state url closedAt }");
+    expect(searchQuery).not.toMatch(/\b(?:number|url|closedAt)\s+state\b/);
+
+    for (const invalid of [
+      rawItem(issue),
+      { __typename: "Issue", number: 1, prState: "OPEN", url: issue.url, closedAt: null },
+      { __typename: "PullRequest", number: 2, issueState: "OPEN", url: pr.url, closedAt: null },
+      { __typename: "Issue", number: 1, issueState: "OPEN", prState: "OPEN", url: issue.url, closedAt: null },
+      { __typename: "PullRequest", number: 2, prState: "OPEN", issueState: "OPEN", url: pr.url, closedAt: null },
+      { __typename: "Issue", number: 1, url: issue.url, closedAt: null },
+    ]) {
+      expect(() => githubTracker(seams({ repository: { n1: invalid } }), "o/r", ".").items([1])).toThrow("unreadable item");
+    }
+  });
   it("checks complete search results and rejects count truncation", () => {
-    const data = {repository:{nameWithOwner:"o/r"},search:{issueCount:1,nodes:[rawItem(item(1))],pageInfo:{hasNextPage:false,endCursor:null}}};
+    const data = {repository:{nameWithOwner:"o/r"},search:{issueCount:1,nodes:[trackerItem(item(1))],pageInfo:{hasNextPage:false,endCursor:null}}};
     expect(githubTracker(seams(data),"o/r",".").query("is:open")).toHaveLength(1);
     expect(() => githubTracker(seams({repository:data.repository,search:{...data.search,issueCount:2}}),"o/r",".").query("is:open")).toThrow("incomplete");
     expect(() => githubTracker(seams({repository:data.repository,search:{...data.search,issueCount:1001}}),"o/r",".").query("is:open")).toThrow("limit");
@@ -133,10 +186,10 @@ describe("GitHub reads", () => {
     }
   });
   it("pins github.com and rejects same-slug evidence from another host", () => {
-    const s = seams({repository:{n1:rawItem(item(1))}});
+    const s = seams({repository:{n1:trackerItem(item(1))}});
     githubTracker(s,"o/r",".").items([1]);
     expect(JSON.stringify(s.calls)).toContain("--hostname");
-    const foreign = {...rawItem(item(1,"CLOSED")) as object,url:"https://enterprise.example/o/r/issues/1"};
+    const foreign = {...trackerItem(item(1,"CLOSED")),url:"https://enterprise.example/o/r/issues/1"};
     expect(() => githubTracker(seams({repository:{n1:foreign}}),"o/r",".").items([1])).toThrow("outside");
   });
   it("rejects partial GraphQL data and missing fixed nodes", () => {
@@ -146,7 +199,7 @@ describe("GitHub reads", () => {
   });
 });
 
-function invoke(argv: string[], data: unknown = {repository:{n1:rawItem(item(1)),n2:rawItem(item(2))}}, input: unknown = {session_id:"s",stop_hook_active:false}): {code:number;out:string[];err:string[];root:string} {
+function invoke(argv: string[], data: unknown = {repository:{n1:trackerItem(item(1)),n2:trackerItem(item(2))}}, input: unknown = {session_id:"s",stop_hook_active:false}): {code:number;out:string[];err:string[];root:string} {
   const root = temp(); writeFileSync(join(root,"goal.json"),JSON.stringify(spec));
   const out:string[]=[]; const err:string[]=[];
   const code = runGoal({ args:parseArgs(["goal",...argv],mergeFlags(goalCommand.flags)),repoFlag:root,json:true,io:{out:(s)=>{out.push(s);},err:(s)=>{err.push(s);}},seams:seams(data) },()=>input);
@@ -180,14 +233,14 @@ describe("command outcomes", () => {
     if (which === "snapshot") writeFileSync(lockedPath,JSON.stringify(freeze(spec,tracker([item(1),item(2)]),at,"s")));
     const original = readFileSync(lockedPath,"utf8"); const out: string[] = [];
     const argv = ["goal","check","--spec",specPath,"--hook","codex","--state","goal",...(which === "snapshot" ? ["--frozen",lockedPath] : [])];
-    const code = runGoal({args:parseArgs(argv,mergeFlags(goalCommand.flags)),repoFlag:root,json:true,io:{out:(s)=>{out.push(s);},err:()=>{}},seams:seams({repository:{n1:rawItem(item(1)),n2:rawItem(item(2))}})},()=>({session_id:"s",stop_hook_active:false}));
+    const code = runGoal({args:parseArgs(argv,mergeFlags(goalCommand.flags)),repoFlag:root,json:true,io:{out:(s)=>{out.push(s);},err:()=>{}},seams:seams({repository:{n1:trackerItem(item(1)),n2:trackerItem(item(2))}})},()=>({session_id:"s",stop_hook_active:false}));
     expect(code).toBe(0); expect(JSON.parse(out[0]!).systemMessage).toContain("cannot overwrite"); expect(readFileSync(lockedPath,"utf8")).toBe(original);
   });
   it("does not publish new evidence when hook state is corrupt", () => {
     const root = temp(); const path = join(root,"state.json");
     writeFileSync(join(root,"goal.json"),JSON.stringify(spec)); writeFileSync(path,"{}");
     const out: string[] = [];
-    const code = runGoal({args:parseArgs(["goal","check","--spec","goal.json","--hook","codex","--state","state.json"],mergeFlags(goalCommand.flags)),repoFlag:root,json:true,io:{out:(s)=>{out.push(s);},err:()=>{}},seams:seams({repository:{n1:rawItem(item(1,"CLOSED")),n2:rawItem(item(2,"CLOSED"))}})},()=>({session_id:"s",stop_hook_active:false}));
+    const code = runGoal({args:parseArgs(["goal","check","--spec","goal.json","--hook","codex","--state","state.json"],mergeFlags(goalCommand.flags)),repoFlag:root,json:true,io:{out:(s)=>{out.push(s);},err:()=>{}},seams:seams({repository:{n1:trackerItem(item(1,"CLOSED")),n2:trackerItem(item(2,"CLOSED"))}})},()=>({session_id:"s",stop_hook_active:false}));
     expect(code).toBe(0); expect(JSON.parse(out[0]!).systemMessage).toContain("could not evaluate");
     expect(existsSync(`${path}.evidence.json`)).toBe(false);
   });
