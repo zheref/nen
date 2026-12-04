@@ -171,8 +171,8 @@ it("reports invalid reference numbers and a definite excess of stars despite a m
 });
 
 describe("desk refusal flood guard", () => {
-  function refusal(document: unknown): string {
-    try { parseDesk(document, "flood.json"); } catch (error) { return String(error); }
+  function refusal(document: unknown, display = "flood.json"): string {
+    try { parseDesk(document, display); } catch (error) { return String(error); }
     return "";
   }
   it("lists the first errors and counts the rest instead of printing every one", () => {
@@ -188,6 +188,35 @@ describe("desk refusal flood guard", () => {
     expect(message).toContain(`'extra${DESK_KEYS_SHOWN - 1}'`);
     expect(message).not.toContain(`'extra${DESK_KEYS_SHOWN}'`);
     expect(message).toContain(`…and ${1000 - DESK_KEYS_SHOWN} more`);
+  });
+  it("shortens input labels while retaining field locations and reasons", () => {
+    const longLabel = `${"a".repeat(300)}-end-of-label`;
+    const message = refusal({
+      ...desk(),
+      [`unknown-${longLabel}`]: true,
+      rows: { [`row-${longLabel}`]: false },
+      spendNotes: { [`effort-${longLabel}`]: false },
+    }, `display-${longLabel}`);
+
+    expect(message).toMatch(/'display-a+…'/);
+    expect(message).toMatch(/names 'unknown-a+…'/);
+    expect(message).toMatch(/rows\['row-a+…'\] is not keyed by an object reference/);
+    expect(message).toMatch(/rows\['row-a+…'\] is a boolean, not an object/);
+    expect(message).toMatch(/spendNotes\['effort-a+…'\] is a boolean, not a string/);
+    expect(message).not.toContain("end-of-label");
+  });
+  it("uses full effort names to match spend notes and shortens only unmatched names in the refusal", () => {
+    const effort = `effort-${"a".repeat(300)}-kept`;
+    const other = effort.replace("-kept", "-other");
+    const input = {
+      generatedAt: "2026-11-24T00:00:00Z", objects: [], phases: [], usage: [], target: null, verdictFile: null,
+      codes: { codeFor: (): null => null, slugFor: (): null => null, unavailable: null },
+    };
+    const parsed = parseDesk({ ...desk(), efforts: [effort], spendNotes: { [effort]: "kept note" } }, "desk.json");
+    expect(assembleRegister(parsed, input).spendEfforts[0]).toMatchObject({ name: effort, spendNote: "kept note" });
+
+    const unmatched = parseDesk({ ...desk(), efforts: [effort], spendNotes: { [other]: "other note" } }, "desk.json");
+    expect(() => assembleRegister(unmatched, input)).toThrow(/spendNotes name 'effort-a+…', which is not among the efforts/);
   });
   it("still lists every error of an ordinary desk with no count line", () => {
     const message = refusal({ ...desk(), efforts: Array.from({ length: DESK_ERRORS_SHOWN }, () => false) });

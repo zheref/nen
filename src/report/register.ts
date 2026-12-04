@@ -142,21 +142,34 @@ function kindOf(value: unknown): string {
 export const DESK_ERRORS_SHOWN = 50;
 /** How many unknown keys one desk error names before it counts the rest. */
 export const DESK_KEYS_SHOWN = 20;
+const DESK_LABEL_LIMIT = 80;
+
+/** Shorten only the diagnostic label, keeping validation and lookup on the original value. */
+function deskDiagnosticLabel(value: string): string {
+  if (value.length <= DESK_LABEL_LIMIT) return plainLine(value);
+  const prefix = value.slice(0, DESK_LABEL_LIMIT).replace(/\p{Surrogate}$/u, "");
+  return `${plainLine(prefix)}…`;
+}
+
+function deskDiagnosticLabels(values: readonly string[]): string {
+  const shown = values.slice(0, DESK_KEYS_SHOWN).map((value): string => `'${deskDiagnosticLabel(value)}'`);
+  if (values.length > DESK_KEYS_SHOWN) shown.push(`…and ${values.length - DESK_KEYS_SHOWN} more`);
+  return shown.join(", ");
+}
 
 /** Validate every reachable field; a malformed parent is one error, not invented children. */
 export function parseDesk(document: unknown, display: string): Desk {
-  const errors: string[] = [];
+  const shown: string[] = [];
+  let errorCount = 0;
   function refuseDesk(where: string, what: string): void {
-    errors.push(`${where} ${what}.`);
+    errorCount += 1;
+    if (shown.length < DESK_ERRORS_SHOWN) shown.push(plainLine(`${where} ${what}.`));
   }
   function finish(): void {
-    if (errors.length === 0) return;
-    // EVERY ERROR, UP TO A FLOOD GUARD: a desk with 200k bad efforts must not
-    // print megabytes to stderr. A desk a person wrote never reaches the cap.
-    const shown = errors.slice(0, DESK_ERRORS_SHOWN).map((error): string => plainLine(error));
-    if (errors.length > DESK_ERRORS_SHOWN) shown.push(`…and ${errors.length - DESK_ERRORS_SHOWN} more.`);
+    if (errorCount === 0) return;
+    if (errorCount > shown.length) shown.push(`…and ${errorCount - shown.length} more.`);
     throw new VerbUsageError(
-      `'${plainLine(display)}': ${shown.join("\n")}\nThe desk is the judgement half of the register -- ${DESK_SHAPE}. Every fact (readiness, counts, notation, tallies, spend) is nen's to fill, so a desk that cannot be read is refused whole rather than rendered with a hole in it. Start with 'nen report desk'.`,
+      `'${deskDiagnosticLabel(display)}': ${shown.join("\n")}\nThe desk is the judgement half of the register -- ${DESK_SHAPE}. Every fact (readiness, counts, notation, tallies, spend) is nen's to fill, so a desk that cannot be read is refused whole rather than rendered with a hole in it. Start with 'nen report desk'.`,
     );
   }
   function str(record: Record<string, unknown>, key: string, where: string, required: boolean): string {
@@ -209,7 +222,7 @@ export function parseDesk(document: unknown, display: string): Desk {
     if (unknown.length > 0) {
       refuseDesk(
         where,
-        `names ${unknown.slice(0, DESK_KEYS_SHOWN).map((key): string => `'${key}'`).join(", ")}${unknown.length > DESK_KEYS_SHOWN ? ` …and ${unknown.length - DESK_KEYS_SHOWN} more` : ""}, which the desk does not write there -- it reads ${allowed.join(", ")}`,
+        `names ${deskDiagnosticLabels(unknown)}, which the desk does not write there -- it reads ${allowed.join(", ")}`,
       );
     }
   }
@@ -253,7 +266,7 @@ export function parseDesk(document: unknown, display: string): Desk {
     if (pr !== undefined && pr !== null) {
       const reference = typeof pr === "string" || typeof pr === "number" ? parseReference(pr) : null;
       if (reference !== null && reference.form !== "slug" && reference.kind === "issue") {
-        refuseDesk(where, `has a 'pr' that names ${plainLine(String(pr).trim())}, which is an issue; a readiness verdict is a statement about a pull request`);
+        refuseDesk(where, `has a 'pr' that names ${deskDiagnosticLabel(String(pr).trim())}, which is an issue; a readiness verdict is a statement about a pull request`);
       } else if (reference === null || !Number.isSafeInteger(reference.number) || reference.number <= 0) {
         refuseDesk(where, "has an invalid 'pr', not a pull-request reference (a number, notation 'HA-PR-#87', bare 'pr#<n>' or '#<n>', or '<owner>/<name>#<n>')");
       }
@@ -331,7 +344,7 @@ export function parseDesk(document: unknown, display: string): Desk {
       return rows;
     }
     for (const [key, entry] of Object.entries(value)) {
-      const where = `rows['${key}']`;
+      const where = `rows['${deskDiagnosticLabel(key)}']`;
       if (parseReference(key) === null) {
         refuseDesk(where, `is not keyed by an object reference -- ${REFERENCE_FORMS}`);
       }
@@ -392,7 +405,7 @@ export function parseDesk(document: unknown, display: string): Desk {
   if (notesRaw !== undefined) {
     if (!isRecord(notesRaw)) refuseDesk("'spendNotes'", `is ${kindOf(notesRaw)}, not an object of effort to line`);
     for (const [effort, line] of Object.entries(isRecord(notesRaw) ? notesRaw : {})) {
-      if (typeof line !== "string") refuseDesk(`spendNotes['${effort}']`, `is ${kindOf(line)}, not a string`);
+      if (typeof line !== "string") refuseDesk(`spendNotes['${deskDiagnosticLabel(effort)}']`, `is ${kindOf(line)}, not a string`);
       if (typeof line === "string") spendNotes.set(effort, line);
     }
   }
@@ -527,7 +540,7 @@ function sameSlug(a: string | null, b: string | null): boolean {
  */
 function resolveReference(raw: string | number, scope: readonly Scoped[], codes: NotationSource, what: string, want: "pr" | null): Scoped {
   const ref = parseReference(raw);
-  const shown = typeof raw === "number" ? String(raw) : `'${raw}'`;
+  const shown = typeof raw === "number" ? String(raw) : `'${deskDiagnosticLabel(raw)}'`;
   if (ref === null) throw new VerbUsageError(`the register desk's ${what} names ${shown}, which is not an object reference -- ${REFERENCE_FORMS}.`);
   let candidates: Scoped[];
   if (ref.form === "notation") {
@@ -912,7 +925,7 @@ export function assembleRegister(desk: Desk, input: RegisterInput): RegisterKeys
   }
   const deskRows = new Map<Scoped, DeskRow>();
   for (const [key, row] of desk.rows) {
-    const found = resolveReference(key, scope, input.codes, `row '${key}'`, null);
+    const found = resolveReference(key, scope, input.codes, `row '${deskDiagnosticLabel(key)}'`, null);
     if (deskRows.has(found)) {
       throw new VerbUsageError(`the register desk writes two rows for ${found.notation}; one object, one row of judgement.`);
     }
@@ -928,7 +941,7 @@ export function assembleRegister(desk: Desk, input: RegisterInput): RegisterKeys
     cleared: gate.cleared,
     asks: gate.asks.map((ask) => {
       const verdict =
-        ask.pr === null ? "" : quotedVerdict(resolveReference(ask.pr, scope, input.codes, `ask '${ask.title}'`, "pr").object);
+        ask.pr === null ? "" : quotedVerdict(resolveReference(ask.pr, scope, input.codes, `ask '${deskDiagnosticLabel(ask.title)}'`, "pr").object);
       return {
         kind: ask.kind,
         rank: ask.rank,
@@ -957,7 +970,7 @@ export function assembleRegister(desk: Desk, input: RegisterInput): RegisterKeys
   const strays = [...desk.spendNotes.keys()].filter((name): boolean => !efforts.includes(name));
   if (strays.length > 0) {
     throw new VerbUsageError(
-      `the register desk's spendNotes name ${strays.map((name): string => `'${name}'`).join(", ")}, which ${strays.length === 1 ? "is" : "are"} not among the efforts this page shows (${efforts.map((name): string => `'${name}'`).join(", ") || "none"}). Fix the name, or add it to 'efforts'.`,
+      `the register desk's spendNotes name ${deskDiagnosticLabels(strays)}, which ${strays.length === 1 ? "is" : "are"} not among the efforts this page shows (${deskDiagnosticLabels(efforts) || "none"}). Fix the name, or add it to 'efforts'.`,
     );
   }
 

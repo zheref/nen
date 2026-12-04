@@ -18747,6 +18747,7 @@ field error in a malformed desk is reported in one refusal at exit 2; an invalid
 container is named once, without guessing the fields it might have contained. As
 a flood guard, one refusal lists the first 50 errors and then counts the rest
 (`…and N more.`), and one unknown-keys error names the first 20 keys the same way.
+Long labels are shortened in diagnostics. Validation and lookup use the full labels.
 Readiness and other facts still come only from the report's object reads.
 
 Exit 0 prints the starter; exit 2 refuses extra arguments, unsupported flags, a
