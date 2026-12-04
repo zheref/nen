@@ -331,7 +331,13 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
     // Only protocol v2 advertises every symref, so v2 is forced and proven from
     // the packet trace; a server that answers in v0/v1 fails closed. merged()
     // also refuses a base whose tip IS the deleted commit, on any protocol.
-    const advertised = transportGit(["ls-remote", "--symref", "--", endpoint, source], null, null, true, true);
+    let advertised: string;
+    try {
+      advertised = transportGit(["ls-remote", "--symref", "--", endpoint, source], null, null, true, true);
+    } catch (error) {
+      if (error instanceof Refused) throw error;
+      throw new Error(`could not inspect cleanup base '${base}' (${source} from remote '${remote}'); nothing was removed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     if (!answeredV2(lastPacketTrace)) throw new Refused(`cannot prove whether remote '${remote}' advertises ${source} as a symbolic ref: the server did not answer in Git protocol v2, so cleanup base '${base}' is not trusted and the plan item is retained`);
     if (advertised.split(/\r?\n/).some((row) => row.startsWith("ref: ") && row.split("\t")[1] === source)) throw new Refused(`cleanup base '${base}' names ${source}, which remote '${remote}' advertises as a symbolic ref; a symbolic base could resolve to a branch this plan deletes, so the plan item is retained`);
     const scratch=`refs/nen/prune-base-${scratchCounter++}`;

@@ -529,7 +529,7 @@ describe("wc prune -- explicit targets, real disposable repositories", REAL_PROC
 
 });
 
-it("refuses an empty-plan invocation's ignored passthrough before cleanup", REAL_GIT_SUITE_OPTIONS, async () => {
+it("refuses an empty-plan invocation's ignored passthrough before cleanup", REAL_PROCESS_SUITE_OPTIONS, async () => {
   const w = world(); const before = git(w.repo, "show-ref");
   const result = await run(w, [], ["--", "unexpected"]);
   expect(result.code).toBe(2); expect(result.report).toBeNull();
@@ -537,7 +537,7 @@ it("refuses an empty-plan invocation's ignored passthrough before cleanup", REAL
   expect(git(w.repo, "show-ref")).toBe(before);
 });
 
-describe("prune immutable freshly fetched base proof (#409)",REAL_GIT_SUITE_OPTIONS,()=>{
+describe("prune immutable freshly fetched base proof (#409)",REAL_PROCESS_SUITE_OPTIONS,()=>{
   it("uses the fetched remote base even when local trunk and tracking base are behind",async()=>{
     const w=world();const old=git(w.repo,"rev-parse",base);git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"merged remotely\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","new topic");const merged=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");const head=ahead(w.remote,merged);git(w.remote,"update-ref","refs/heads/main",head);
     const result=await run(w,[remoteItem],["--run"]);expect(result.code,result.err).toBe(0);expect(result.report?.items[0]).toMatchObject({status:"removed",baseProof:{ref:base,remote:"origin",source:"refs/heads/main",commit:head}});expect(git(w.repo,"rev-parse","refs/heads/main")).toBe(old);expect(git(w.repo,"rev-parse",base)).toBe(old);expect(git(w.remote,"for-each-ref","refs/heads/topic")).toBe("");
@@ -556,12 +556,12 @@ describe("prune immutable freshly fetched base proof (#409)",REAL_GIT_SUITE_OPTI
   });
 });
 
-it("the fetched base proof follows its frozen nonidentity fetch mapping",REAL_GIT_SUITE_OPTIONS,async()=>{
+it("the fetched base proof follows its frozen nonidentity fetch mapping",REAL_PROCESS_SUITE_OPTIONS,async()=>{
   const w=world();git(w.repo,"switch","topic");writeFileSync(join(w.repo,"new.txt"),"merged to another source\n");git(w.repo,"add","new.txt");git(w.repo,"commit","-m","topic");const tip=git(w.repo,"rev-parse","HEAD");git(w.repo,"push","origin","topic");git(w.repo,"switch","main");const accepted=ahead(w.remote,tip);git(w.remote,"update-ref","refs/heads/accepted-base",accepted);git(w.repo,"config","--unset-all","remote.origin.fetch");git(w.repo,"config","--add","remote.origin.fetch","+refs/heads/accepted-base:refs/remotes/origin/main");const result=await run(w,[remoteItem],["--run"]);expect(result.code,result.err).toBe(0);expect(result.report?.items[0]?.baseProof).toMatchObject({ref:base,source:"refs/heads/accepted-base",commit:accepted});
 });
 
 
-describe("prune whole-plan fetched authority protection (#632 review)", REAL_GIT_SUITE_OPTIONS, () => {
+describe("prune whole-plan fetched authority protection (#632 review)", REAL_PROCESS_SUITE_OPTIONS, () => {
   it.each(["same-remote", "cross-remote", "file-url-alias", "worktree-alias", "git-dir-alias", "earlier-target"])("retains every row before fetch or deletion for %s overlap", async (mode) => {
     const w = world();
     git(w.repo, "branch", "keep"); git(w.repo, "push", "origin", "keep");
@@ -670,7 +670,7 @@ describe("prune whole-plan fetched authority protection (#632 review)", REAL_GIT
 });
 
 
-it("private promisor name never inherits caller routing and rebinds successive base endpoints", REAL_GIT_SUITE_OPTIONS, async () => {
+it("private promisor name never inherits caller routing and rebinds successive base endpoints", REAL_PROCESS_SUITE_OPTIONS, async () => {
   const w = world();
   const second = join(w.root, "second.git"); const poison = join(w.root, "poison.git");
   git(w.root, "init", "--bare", second); git(w.root, "init", "--bare", poison);
@@ -714,20 +714,30 @@ it("private promisor name never inherits caller routing and rebinds successive b
   else expect(readFileSync(fetchHead)).toEqual(beforeFetchHead);
 });
 
-describe("prune base fetch boundaries (#632 review)", REAL_GIT_SUITE_OPTIONS, () => {
-  it("N2: a failed base fetch is a named per-item failure, with no push and caller refs unchanged", async () => {
+describe("prune base fetch boundaries (#632 review)", REAL_PROCESS_SUITE_OPTIONS, () => {
+  it.each([
+    { operation: "ls-remote", action: "inspect" },
+    { operation: "fetch", action: "fetch" },
+  ])("N2: a failed base $operation names the base and keeps caller refs unchanged", async ({ operation, action }) => {
     const w = world(); const before = git(w.repo, "show-ref"); const config = readFileSync(join(w.repo, ".git", "config"), "utf8");
     const calls: string[][] = []; const real = defaultSeams();
     const seams: Seams = { ...real, run: (command, args, options) => {
       if (command === "git") calls.push([...args]);
-      // Model an unreachable base remote at the one fetch the verb makes.
-      if (command === "git" && args[0] === "fetch") return { code: 128, stdout: "", stderr: "fatal: unable to access remote", spawnFailed: false };
+      // Match the base probe without failing the separate push-destination read.
+      const isBaseProbe = args[0] === "ls-remote" && args[1] === "--symref";
+      if (command === "git" && args[0] === operation && (operation === "fetch" || isBaseProbe)) {
+        return { code: 128, stdout: "", stderr: "fatal: private transport diagnostic", spawnFailed: false };
+      }
       return real.run(command, args, options);
     } };
     const result = await run(w, [remoteItem], ["--run"], seams);
     expect(result.code).toBe(1); expect(result.report?.items[0]?.status).toBe("failed");
-    expect(result.report?.items[0]?.message).toContain(`could not fetch cleanup base '${base}' (refs/heads/main from remote 'origin')`);
+    const message = result.report?.items[0]?.message;
+    expect(message).toContain(`could not ${action} cleanup base '${base}' (refs/heads/main from remote 'origin')`);
+    expect(message).toContain(`isolated git ${operation} failed (128)`);
+    expect(message).not.toContain("private transport diagnostic");
     expect(result.report?.items[0]?.baseProof).toBeUndefined();
+    if (operation === "ls-remote") expect(calls.some((a) => a[0] === "fetch")).toBe(false);
     expect(calls.some((a) => a[0] === "push")).toBe(false);
     expect(git(w.remote, "show-ref", "refs/heads/topic")).toContain("topic");
     expect(git(w.repo, "show-ref")).toBe(before); expect(readFileSync(join(w.repo, ".git", "config"), "utf8")).toBe(config);
