@@ -263,6 +263,7 @@ describe("required checks at head (#659)", () => {
 describe("reviewer deadline findings from PR #718", () => {
   const pattern = (text: string): { pattern: string; ignoreCase: boolean } => ({ pattern: text, ignoreCase: false });
   const isolated = parseGateIdentities("/fake/nen/gates.json", {
+    "$schema": "nen.gates/v1",
     version: 1,
     reviewers: [
       { name: "observer", login_pattern: pattern("observer"), review_check_pattern: pattern("^audit$") },
@@ -1702,6 +1703,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
 
   it("an unrelated App's running round check cannot extend the enrolment grace", () => {
     const identities = parseGateIdentities("/fake/nen/gates.json", {
+      "$schema": "nen.gates/v1",
       version: 1,
       reviewers: [{
         name: "observer", login_pattern: { pattern: "^observer$", ignoreCase: false },
@@ -1740,6 +1742,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
 
   it("distinguishes a running round check from the separate check that enrolled its reviewer", () => {
     const identities = parseGateIdentities("/fake/nen/gates.json", {
+      "$schema": "nen.gates/v1",
       version: 1,
       reviewers: [{
         name: "observer", login_pattern: { pattern: "^observer$", ignoreCase: false },
