@@ -5,7 +5,6 @@ import { emit, requireRepoFlag, requireValue, VerbUsageError, type CommandContex
 import { assertRepoRoot } from "../repo/root.js";
 import { GIT, type Seams } from "../seam/exec.js";
 import { loadWorkflow, type Workflow } from "../schema/workflow.js";
-import { shuCommand } from "../shu/command.js";
 import { catchUp } from "./catchup.js";
 import { publish } from "./publish.js";
 import { scrubbedGitEnv } from "./worktree.js";
@@ -59,6 +58,8 @@ export function outgoingAuthorship(seams: Seams, root: string, upstream: string,
 
 export async function runGatedPublish(context: CommandContext): Promise<number> {
   const root = assertRepoRoot({ repoFlag: requireRepoFlag(context, "It names the already-published branch being updated.") });
+  const dispatch = context.dispatch;
+  if (dispatch === undefined) throw new VerbUsageError("gated publish requires the CLI dispatcher for iteration checks.");
   const proved = requireValue(context.args, "proved", "Name the exact commit already proved by the caller's tests and coverage.");
   const persona = requireValue(context.args, "persona", "The responsible persona is explicit caller input, never inferred from the branch.");
   if (!/^[0-9a-f]{40}$/.test(proved) || !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(persona)) throw new VerbUsageError("--proved must be a full 40-hex SHA; --persona must be a plain token.");
@@ -111,13 +112,13 @@ export async function runGatedPublish(context: CommandContext): Promise<number> 
     ok(`${upname} ${upstream}`);
     current = 4; label = "declared iteration checks";
     for (const check of workflow.iteration.checks) {
+      if (!/^[a-z][a-z0-9-]*$/.test(check)) throw new GateFailure("iteration check must name a shu subcommand");
       const stderr: string[] = [];
       // The wrapper's dry run still runs iteration checks; it only previews catch-up/push.
-      const code = await shuCommand.run({
+      const code = await dispatch(["shu", check, "--lane", lane], {
         repoFlag: root,
         seams,
         json: true,
-        args: { positionals: ["shu", check], values: { lane }, booleans: new Set(), lists: {}, passthrough: [], rest: [] },
         io: { out: () => {}, err: (line) => void stderr.push(line) },
       });
       if (code !== 0) throw new GateFailure(`${check} exited ${code}; ${stderr.join(" ")}`);

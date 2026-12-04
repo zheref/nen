@@ -582,6 +582,11 @@ export async function runFamily(
       json,
       io: verbIo,
       seams,
+      dispatch: (nestedArgv, options) => {
+        const nested = findCommand(nestedArgv[0] ?? "");
+        if (nested === undefined) throw new VerbUsageError(`unknown registered command '${nestedArgv[0] ?? ""}'.`);
+        return runFamily(nested, nestedArgv, options.repoFlag, options.json, options.io, options.seams);
+      },
     });
   } catch (error) {
     // EVERY LINE THROUGH `plainLine` (Feitan F3): a thrown message routinely

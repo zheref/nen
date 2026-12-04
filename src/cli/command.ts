@@ -30,6 +30,8 @@ export interface CommandContext {
   readonly json: boolean;
   readonly io: Io;
   readonly seams: Seams;
+  /** Dispatch a registered CLI command without importing its family from another verb. */
+  readonly dispatch?: (argv: readonly string[], options: Pick<CommandContext, "repoFlag" | "json" | "io" | "seams">) => Promise<number>;
 }
 
 export interface Command {
