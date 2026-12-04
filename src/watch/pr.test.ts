@@ -50,6 +50,18 @@ describe("checksSettled -- every latest check has a verdict, red included", () =
     expect(pendingCheckLabels(entries)).toEqual(["test"]);
   });
 
+  it("#728: a cancellation after success settles even if an older rerun still reads in progress", () => {
+    const success = { name: "build", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-01-01T00:00:00Z" };
+    const inProgress = { name: "build", status: "IN_PROGRESS", conclusion: null, startedAt: "2026-01-01T00:01:00Z" };
+    const cancelled = { name: "build", status: "COMPLETED", conclusion: "CANCELLED", startedAt: "2026-01-01T00:02:00Z" };
+    const successAndCancellation = rollup([success, cancelled]);
+    const entries = rollup([success, inProgress, cancelled]);
+    expect(checksSettled(successAndCancellation)).toBe(true);
+    expect(pendingCheckLabels(successAndCancellation)).toEqual([]);
+    expect.soft(checksSettled(entries)).toBe(true);
+    expect.soft(pendingCheckLabels(entries)).toEqual([]);
+  });
+
   it("a PENDING or EXPECTED status context holds it open; ERROR settles it", () => {
     expect(checksSettled(rollup([{ context: "ext", state: "PENDING" }]))).toBe(false);
     expect(checksSettled(rollup([{ context: "ext", state: "EXPECTED" }]))).toBe(false);
@@ -66,6 +78,7 @@ describe("checksSettled -- every latest check has a verdict, red included", () =
       { name: "build", status: "QUEUED", conclusion: null, startedAt: null },
     ]);
     expect(checksSettled(entries)).toBe(false);
+    expect(pendingCheckLabels(entries)).toEqual(["build"]);
   });
 });
 

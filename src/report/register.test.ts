@@ -885,12 +885,11 @@ describe("the live path, scripted (N8)", () => {
     url: "https://github.com/zheref/nen/pull/217",
     title: "feat(pr): review threads",
     state: "OPEN",
-    statusCheckRollup: [],
     reviewRequests: [],
   };
-  const calls = (checkRuns: ScriptedCall["result"]): ScriptedCall[] => [
+  const calls = (checkRuns: ScriptedCall["result"], statusCheckRollup: readonly unknown[] = []): ScriptedCall[] => [
     ...script(),
-    { match: `gh ${viewArgv(TARGET, 217).join(" ")}`, result: { code: 0, stdout: JSON.stringify(VIEW) } },
+    { match: `gh ${viewArgv(TARGET, 217).join(" ")}`, result: { code: 0, stdout: JSON.stringify({ ...VIEW, statusCheckRollup }) } },
     { match: `gh ${checkRunsArgv(TARGET, HEAD).join(" ")}`, result: checkRuns },
     {
       match: `gh ${listArgv(TARGET, 217).join(" ")}`,
@@ -912,6 +911,44 @@ describe("the live path, scripted (N8)", () => {
     expect(row).toMatchObject({ notation: "NN-PR-#217", verdict: "ready", needs: "your merge", linkedLine: "NN#215, NN#220", notes: [] });
     expect((document["gates"] as { asks: { verdict: string }[] }[])[0]?.asks[0]?.verdict).toBe("ready");
     expect(document["footerNote"]).toBe("Rendered by verbs only.");
+  });
+
+  it.each([
+    ["In Flight", "not-ready: review is still owed", 0, 1],
+    ["Ready", "ready", 1, 0],
+  ] as const)("#728: moves an OPEN PR from %s to Blockers after a build rerun is cancelled", async (_from, summary, ready, inFlight) => {
+    const readinessAt = "2026-10-04T10:01:00Z";
+    const readiness = { name: "readiness", status: "completed", conclusion: "SUCCESS", started_at: readinessAt, output: { summary } };
+    const successfulChecks = [
+      { name: "build", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-04T10:00:00Z" },
+      { name: "readiness", status: "COMPLETED", conclusion: "SUCCESS", startedAt: readinessAt },
+    ];
+    const rerun = { name: "build", status: "COMPLETED", conclusion: "CANCELLED", startedAt: "2026-10-04T10:02:00Z" };
+    const checkRuns = { code: 0, stdout: JSON.stringify({ check_runs: [readiness] }) };
+    const args = argv(repo({ desk }));
+
+    const before = await capture(args, null, calls(checkRuns, successfulChecks));
+    const after = await capture(args, null, calls(checkRuns, [...successfulChecks, rerun]));
+    expect(before.code, before.err.join("\n")).toBe(0);
+    expect(after.code, after.err.join("\n")).toBe(0);
+
+    const row = { head: HEAD, mergeStateStatus: "CLEAN", threads: { total: 0, unresolved: 0 }, verdict: summary };
+    expect(JSON.parse(before.out.join("\n"))).toMatchObject({
+      tallyScope: 1,
+      tallyNeedsYou: 1,
+      tallyBlockers: 0,
+      tallyReady: ready,
+      tallyInFlight: inFlight,
+      objects: [{ ...row, checksLine: "2/2 green · 0 red · 0 pending" }],
+    });
+    expect(JSON.parse(after.out.join("\n"))).toMatchObject({
+      tallyScope: 1,
+      tallyNeedsYou: 1,
+      tallyBlockers: 1,
+      tallyReady: 0,
+      tallyInFlight: 0,
+      objects: [{ ...row, checksLine: "1/2 green · 1 red · 0 pending" }],
+    });
   });
 
   it("puts the reason for a null readiness into the row's notes, not only stderr (N7)", async () => {
