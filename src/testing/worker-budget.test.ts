@@ -1,19 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveConfig, type TestProject } from "vitest/node";
+import { parseCLI, resolveConfig, type TestProject } from "vitest/node";
+import { normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import contract from "../../nen/contract.json";
 import config from "../../vitest.config.js";
 import setup, { workerBudgetLine, workerBudgetSource } from "./worker-budget.js";
 
 describe("the test-worker budget", () => {
+  const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
   const configPath = fileURLToPath(new URL("../../vitest.config.ts", import.meta.url));
+  const { test: testLane } = contract.project.verbs.nen;
   beforeEach(() => vi.stubEnv("VITEST_MAX_WORKERS", undefined));
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each([false, true])("resolves a finite default with coverage=%s through the pinned runner", async (coverage) => {
-    // Resolve the real repository configuration without starting nested workers.
-    const { vitestConfig } = await resolveConfig({ config: configPath, coverage: { enabled: coverage } });
+  it("declares two workers explicitly instead of relying on host CPU count", () => {
+    expect(config.test?.maxWorkers).toBe(2);
+  });
+
+  it.each([
+    { route: "focused selection", argv: testLane.select.argv },
+    { route: "full coverage", argv: testLane.argv },
+  ])("defaults $route to two workers using the declared command", async ({ argv }) => {
+    // Resolve the actual lane's Vitest options without starting nested workers.
+    const { options } = parseCLI([...argv]);
+    const { vitestConfig } = await resolveConfig({ root: repoRoot, ...options });
     expect(vitestConfig.maxWorkers).toBe(2);
-    expect(workerBudgetLine(vitestConfig.maxWorkers, workerBudgetSource(true, ["run"], false))).toContain("maxWorkers=2;");
+    expect([vitestConfig.globalSetup].flat().map(normalize)).toContain(fileURLToPath(new URL("./worker-budget.ts", import.meta.url)));
   });
 
   it("records the environment override even above a caller limit and disabled file parallelism", async () => {
@@ -46,11 +58,6 @@ describe("the test-worker budget", () => {
     } finally {
       output.mockRestore();
     }
-  });
-
-  it("gives focused and full coverage the same finite default", () => {
-    expect(config.test?.maxWorkers).toBe(2);
-    expect(config.test?.globalSetup).toContain("src/testing/worker-budget.ts");
   });
 
   it("records the resolved count and the override chain without environment values", () => {

@@ -964,7 +964,7 @@ describe("nen shu detect --write", () => {
       expect(result.code).toBe(0);
       const written = join(dir, "nen", "contract.json");
       const parsed = JSON.parse(readFileSync(written, "utf8")) as Proposal;
-      expect(parsed.$schema).toBe("nen.contract/v0.1");
+      expect(parsed.$schema).toBe("nen.contract/v1");
       expect(parsed.project.defaultLane).toBe("nextjs");
       expect(result.out.join("\n")).toContain(`wrote ${written}`);
     } finally {
@@ -984,7 +984,7 @@ describe("nen shu detect --write", () => {
       expect(result.err.join("\n")).toMatch(/no --force/);
       // The file is untouched, and the block a human would merge is on stdout.
       expect(readFileSync(join(dir, "nen", "contract.json"), "utf8")).toContain("a human wrote this");
-      expect(result.out.join("\n")).toContain('"$schema": "nen.contract/v0.1"');
+      expect(result.out.join("\n")).toContain('"$schema": "nen.contract/v1"');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -3815,7 +3815,7 @@ describe("nen shu detect -- the two Gradle lanes, end to end through the executo
       writeFileSync(
         join(dir, "nen", "contract.json"),
         JSON.stringify({
-          $schema: "nen.contract/v0.1",
+          $schema: "nen.contract/v1",
           project: {
             lanes: { app: { stack: "gradle-android", cwd: "." } },
             defaultLane: "app",

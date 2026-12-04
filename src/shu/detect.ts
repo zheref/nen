@@ -301,7 +301,7 @@ export interface DetectReport {
   readonly exitCode: number;
 }
 
-export const DETECT_CONTRACT = "nen.shu.detect/v0.1";
+export const DETECT_CONTRACT = "nen.shu.detect/v1";
 
 function readText(path: string): string | null {
   try {
@@ -6733,7 +6733,7 @@ export function detect(
     lanes.length === 0
       ? null
       : {
-          $schema: "nen.contract/v0.1",
+          $schema: "nen.contract/v1",
           project: {
             lanes: Object.fromEntries(
               lanes.map((lane): [string, unknown] => [lane.lane, { stack: lane.stack, cwd: lane.cwd }]),

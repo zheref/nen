@@ -919,7 +919,7 @@ describe("nen schema check -- an unknown nen/gates.json key is exit 2 (zheref/ne
     writeFileSync(
       join(root, "nen", "contract.json"),
       JSON.stringify({
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         project: {
           lanes: { only: { stack: "placeholder-stack", cwd: "." } },
           defaultLane: "only",
@@ -986,7 +986,7 @@ describe("nen schema check --ledger (#216)", () => {
     return (JSON.parse(result.out.join("\n")) as { checks: { file: string; ok: boolean; required: boolean; detail: string }[] }).checks;
   }
 
-  it("round-trips real v0.1 and rich v0.2 writes, then accepts the consumed marker", async () => {
+  it("round-trips real plain and rich v1 writes, then accepts the consumed marker", async () => {
     const root = fixture();
     for (const rich of [false, true]) {
       if (rich) {
@@ -1004,7 +1004,7 @@ describe("nen schema check --ledger (#216)", () => {
       const checked = await capture(["schema", "check", "--ledger", "--repo", root, "--json"]);
       expect(checked.code).toBe(0);
       const row = rows(checked).at(-1);
-      expect(row).toMatchObject({ file: ".nen/last-stop.json", ok: true, required: false, detail: `valid nen.stop.mark/v0.${rich ? "2" : "1"}` });
+      expect(row).toMatchObject({ file: ".nen/last-stop.json", ok: true, required: false, detail: "valid nen.stop.mark/v1" });
       expect(Object.keys(row ?? {})).toEqual(CHECK_KEYS);
       expect((await capture(["stop", "clear", "--repo", root])).code).toBe(0);
       const consumed = await capture(["schema", "check", "--ledger", "--repo", root, "--json"]);
@@ -1072,7 +1072,7 @@ describe("nen schema check --ledger (#216)", () => {
       expect((await capture(["stop", "--mark", "--repo", root])).code).toBe(0);
       const present = await capture(["schema", "check", "--ledger", "--repo", root, "--json"]);
       expect(present.code).toBe(0);
-      expect(rows(present).at(-1)).toMatchObject({ ok: true, detail: "valid nen.stop.mark/v0.1" });
+      expect(rows(present).at(-1)).toMatchObject({ ok: true, detail: "valid nen.stop.mark/v1" });
       expect((await capture(["stop", "clear", "--repo", root])).code).toBe(0);
       expect((await capture(["schema", "check", "--ledger", "--repo", root])).code).toBe(0);
     } finally { rmSync(root, { recursive: true, force: true }); }
@@ -1121,7 +1121,7 @@ describe("delivery ledger contract help (#437)", () => {
     for (const argv of [["schema", "--help"], ["schema", "check", "--help"]]) {
       const result = await capture(argv);
       expect(result.code).toBe(0);
-      for (const name of ["phase", "usage", "session"]) expect(result.out.join("\n")).toContain(`nen.${name}.ledger/v0.1`);
+      for (const name of ["phase", "usage", "session"]) expect(result.out.join("\n")).toContain(`nen.${name}.ledger/v1`);
     }
   });
   it("documents nullable phase/usage dial and report session JSON facts", async () => {

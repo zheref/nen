@@ -1,4 +1,5 @@
 {
+  "$schema": "nen.gates/v1",
   "version": 1,
   "reviewers": [
     {

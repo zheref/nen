@@ -62,7 +62,7 @@ import type { Target } from "../github/target.js";
 import { openPrCheck } from "./file.js";
 import { plainLine } from "../cli/plain.js";
 
-export const RECONCILE_CONTRACT = "nen.issue.reconcile/v0.1";
+export const RECONCILE_CONTRACT = "nen.issue.reconcile/v1";
 
 /** The page both lists are asked for by default, and the number a truncation is judged against. */
 export const RECONCILE_LIMIT = 100;

@@ -73,7 +73,7 @@ describe("nen spec tasks groups", () => {
     expect(run.code).toBe(0);
     const report = run.json();
     expect(Object.keys(report)).toEqual(["contract", "verdict", "repo", "folder", "spec", "groups", "order", "reason"]);
-    expect(report).toMatchObject({ contract: "nen.spec.tasks/v0.1", verdict: "grouped" });
+    expect(report).toMatchObject({ contract: "nen.spec.tasks/v1", verdict: "grouped" });
     expect(String(report["spec"])).toMatch(/^specs\/002-list@[0-9a-f]{40}$/);
     const groups = report["groups"] as { id: string; state: string; tasks: string[]; dependsOn: string[]; title: string | null }[];
     expect(groups.map((group) => `${group.id} ${group.state} ${group.tasks.join(",")} <- ${group.dependsOn.join(",")}`)).toEqual([

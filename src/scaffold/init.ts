@@ -66,8 +66,8 @@ import {
   type WorkflowLane,
 } from "./templates.js";
 
-/** `nen.scaffold.init/v0.1` -- this verb's own versioned contract string. */
-export const SCAFFOLD_INIT_CONTRACT = "nen.scaffold.init/v0.1";
+/** `nen.scaffold.init/v1` -- this verb's own versioned contract string. */
+export const SCAFFOLD_INIT_CONTRACT = "nen.scaffold.init/v1";
 
 /** The workflow directory a CI template's path is rooted at. Data names the file. */
 export const GITIGNORE_FILE = ".gitignore";
@@ -148,7 +148,7 @@ export interface ScaffoldMigration {
  * that verb, and the two would come apart the first time its advice changed.
  */
 export interface ToolsOutcome {
-  /** The `nen.shu.tools/v0.1` document, or null when the check did not run. */
+  /** The `nen.shu.tools/v1` document, or null when the check did not run. */
   readonly report: unknown;
   /** The rendered table, plus that verb's own advice when it did not pass. */
   readonly lines: readonly string[];
@@ -299,7 +299,7 @@ function proposeProject(
     );
     return {
       document: {
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         project: {
           lanes: { [named]: { stack: named, cwd: "." } },
           defaultLane: named,
@@ -318,7 +318,7 @@ function proposeProject(
   }
   return {
     document: {
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       project: {
         lanes: Object.fromEntries(
           lanes.map((lane): [string, unknown] => [lane.lane, { stack: lane.stack, cwd: lane.cwd }]),

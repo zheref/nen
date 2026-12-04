@@ -57,7 +57,7 @@ describe("nen scorecard trend", () => {
     expect(readdirSync(root)).toEqual(["pr-sections.json"]);
     const trend = JSON.parse(result.out) as { contract: string; weeks: string[]; repositories: { repository: string; aspects: { aspect: string; tallies: { net: number | null }[] }[] }[] };
     expect(Object.keys(trend)).toEqual(["contract", "catalogue", "weeks", "repositories"]);
-    expect(trend.contract).toBe("nen.scorecard.trend/v0.1");
+    expect(trend.contract).toBe("nen.scorecard.trend/v1");
     expect(trend.weeks).toEqual(W45_46);
     expect(trend.repositories[0]!.aspects.map((row) => [row.aspect, row.tallies.map((t) => t.net)])).toEqual([
       ["Observability", [null, 1]],

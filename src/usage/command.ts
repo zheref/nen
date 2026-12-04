@@ -15,7 +15,7 @@
 //
 // WHERE IT LIVES. `<git-common-dir>/.nen/usage/<effort>.json` since
 // zheref/nen#509 (`<--repo>/.nen/usage/` outside git; ../ledger/home.ts), one
-// file per effort, contract `nen.usage.ledger/v0.1` (./ledger.ts). One ENTRY
+// file per effort, contract `nen.usage.ledger/v1` (./ledger.ts). One ENTRY
 // per invocation, appended.
 
 import { emit, requireSubcommand, VerbUsageError, type Command, type CommandContext } from "../cli/command.js";

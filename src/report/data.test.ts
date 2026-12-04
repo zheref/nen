@@ -128,7 +128,7 @@ describe("nen report data", () => {
       "sessions",
     ]);
     expect(document["sessions"]).toEqual([]);
-    expect(document["contract"]).toBe("nen.report.data/v0.1");
+    expect(document["contract"]).toBe("nen.report.data/v1");
     expect(document["branch"]).toBe("feat/report");
     expect(document["base"]).toBe("main");
     expect(document["generatedAt"]).toBe("2026-09-09T12:34:56.000Z");
@@ -349,6 +349,25 @@ describe("a repository that has declared nothing to nen", () => {
     expect(document["lastStop"]).toEqual({ gate: "G5", at: "2026-09-09T11:00:00Z" });
   });
 
+  it("normalizes the ids from persisted legacy proofs and markers without rewriting either file", async () => {
+    const root = bareRepo();
+    const proofPath = join(root, ".nen", "proof", "web.json");
+    const stopPath = join(root, ".nen", "last-stop.json");
+    const proof = JSON.stringify({ contract: "nen.shu.proof/v0.1", treeHash: "abc", lane: "web" });
+    const stop = JSON.stringify({ contract: "nen.stop.mark/v0.1", who: "k", gate: "G5", notified: false, at: NOW.toISOString() });
+    mkdirSync(join(root, ".nen", "proof"), { recursive: true });
+    writeFileSync(proofPath, proof);
+    writeFileSync(stopPath, stop);
+    const captured = await capture(["report", "data", "--repo", root, "--base", "main", "--lane", "web", "--json"], script());
+    expect(captured.code).toBe(0);
+    expect(documentFrom(captured)).toMatchObject({
+      proof: { contract: "nen.shu.proof/v1", treeHash: "abc" },
+      lastStop: { contract: "nen.stop.mark/v1", gate: "G5", effort: null },
+    });
+    expect(readFileSync(proofPath, "utf8")).toBe(proof);
+    expect(readFileSync(stopPath, "utf8")).toBe(stop);
+  });
+
   it("reports a marker file that is not JSON as null, with the reason, rather than failing the run", async () => {
     const root = bareRepo();
     mkdirSync(join(root, ".nen"), { recursive: true });
@@ -427,7 +446,7 @@ describe("the usage ledgers (zheref/nen#227)", () => {
     expect(Object.keys(usage[0] ?? {})).toEqual(["effort", "recordedAt", "surface", "model", "input", "output", "cacheRead", "cacheWrite", "minutes", "source", "note", "notReported", "dial"]);
     expect(usage[0]?.["notReported"]).toBe(true);
     expect(usage[1]).toMatchObject({ effort: "e", surface: "claude-code", model: "opus", input: 12, minutes: 1.5 });
-    expect(captured.err.join("\n")).toMatch(/usage\/other\.json: not a 'nen.usage.ledger\/v0.1' ledger -- skipped/);
+    expect(captured.err.join("\n")).toMatch(/usage\/other\.json: not a 'nen.usage.ledger\/v1' ledger -- skipped/);
     const text = await capture(["report", "data", "--repo", root, "--base", "main"], script({ log: LOG }));
     expect(text.out.join("\n")).toContain("usage: 2 entries, 1 not reported");
   });
@@ -533,9 +552,9 @@ describe("session and dial report facts (#437)", () => {
     for (const dir of ["sessions", "phases", "usage"]) mkdirSync(join(root, ".nen", dir), { recursive: true });
     const session = { recordedAt: NOW.toISOString(), surface: "codex", model: "sol", dial: "high", title: "Shibari attribution metadata", id: "local_abc", source: null };
     writeFileSync(join(root, ".nen/sessions/z.json"), JSON.stringify({ contract: "nen.session.ledger/v0.1", effort: "z", entries: [{ ...session, title: "Second" }, { ...session, title: "Third" }] }));
-    writeFileSync(join(root, ".nen/sessions/a.json"), JSON.stringify({ contract: "nen.session.ledger/v0.1", effort: "a", entries: [session] }));
-    writeFileSync(join(root, ".nen/phases/e.json"), JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "e", phases: [{ phase: "old" }, { phase: "new", dial: "high" }] }));
-    writeFileSync(join(root, ".nen/usage/e.json"), JSON.stringify({ contract: "nen.usage.ledger/v0.1", effort: "e", entries: [{ surface: "old" }, { surface: "new", dial: "max" }] }));
+    writeFileSync(join(root, ".nen/sessions/a.json"), JSON.stringify({ contract: "nen.session.ledger/v1", effort: "a", entries: [session] }));
+    writeFileSync(join(root, ".nen/phases/e.json"), JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "e", phases: [{ phase: "old" }, { phase: "new", dial: "high" }] }));
+    writeFileSync(join(root, ".nen/usage/e.json"), JSON.stringify({ contract: "nen.usage.ledger/v1", effort: "e", entries: [{ surface: "old" }, { surface: "new", dial: "max" }] }));
     const result = await capture(["report", "data", "--repo", root, "--base", "main", "--json"], script());
     expect(result.code).toBe(0);
     const doc = documentFrom(result);
@@ -555,11 +574,11 @@ describe("session and dial report facts (#437)", () => {
     mkdirSync(join(root, ".nen/sessions"), { recursive: true });
     writeFileSync(join(root, ".nen/sessions/a.json"), "bad JSON");
     writeFileSync(join(root, ".nen/sessions/b.json"), JSON.stringify({ contract: "foreign", entries: [] }));
-    writeFileSync(join(root, ".nen/sessions/c.json"), JSON.stringify({ contract: "nen.session.ledger/v0.1", effort: "e", entries: [null] }));
+    writeFileSync(join(root, ".nen/sessions/c.json"), JSON.stringify({ contract: "nen.session.ledger/v1", effort: "e", entries: [null] }));
     const result = await capture(["report", "data", "--repo", root, "--base", "main", "--json"], script());
     expect(result.code).toBe(0);
     expect(documentFrom(result)["sessions"]).toEqual([]);
-    expect(result.err.join("\n")).toContain("not a 'nen.session.ledger/v0.1' ledger");
+    expect(result.err.join("\n")).toContain("not a 'nen.session.ledger/v1' ledger");
     expect(result.err.join("\n")).toContain("invalid session entry");
   });
 });

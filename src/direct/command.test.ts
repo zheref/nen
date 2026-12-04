@@ -55,7 +55,7 @@ describe("nen direct --help -- the usage text names what the verbs take", () => 
     const text = (await capture(["direct", "--help"])).out.join("\n");
     expect(text).toMatch(/A mismatch is an ANSWER and exits 0/);
     expect(text).toMatch(/refused at exit 2/);
-    expect(text).toContain("nen.direct.<verb>/v0.1");
+    expect(text).toContain("nen.direct.<verb>/v1");
   });
 });
 
@@ -81,7 +81,7 @@ describe("nen direct registry", () => {
     expect(result.code).toBe(0);
     const document = JSON.parse(result.out.join("\n")) as Json;
     expect(Object.keys(document)).toEqual(["contract", "registry", "snapshot", "aliases", "surfaces", "liveLookup", "counts"]);
-    expect(document["contract"]).toBe("nen.direct.registry/v0.1");
+    expect(document["contract"]).toBe("nen.direct.registry/v1");
     expect(document["registry"]).toBe(REAL_REGISTRY);
     expect(document["snapshot"]["asOf"]).toBe("2026-10-04");
     expect(document["counts"]).toEqual({ aliases: 10, routingJobs: 39, routingCells: 204 });
@@ -224,7 +224,7 @@ describe("nen direct resolve --json", () => {
     expect(result.code).toBe(0);
     const document = JSON.parse(result.out.join("\n")) as Json;
     expect(Object.keys(document)).toEqual(["contract", "inputs", "undirectable", "domain", "pairs", "aggregate", "winner", "runnerUp", "fallback", "recommended", "effort", "mismatch", "effortId", "record"]);
-    expect(document["contract"]).toBe("nen.direct.resolve/v0.1");
+    expect(document["contract"]).toBe("nen.direct.resolve/v1");
     expect(document["inputs"]).toEqual({ langs: ["swift"], jobs: ["implementation", "unit-tests"], kind: "product", role: null, labels: [], surface: null, model: null, effort: null });
     expect(document["undirectable"]).toBeNull();
     expect(document["domain"]).toMatchObject({ domain: "feature", rule: 5, fallbacks: [] });
@@ -422,7 +422,7 @@ describe("nen direct resolve --record", () => {
     const written = JSON.parse(readFileSync(file, "utf8")) as Json;
     expect(written["recordedAt"]).toBe("2026-10-04T12:00:00.000Z");
     expect(written["effortId"]).toBe(id);
-    expect(written["contract"]).toBe("nen.direct.resolve/v0.1");
+    expect(written["contract"]).toBe("nen.direct.resolve/v1");
     expect(written["winner"]["alias"]).toBe("SEMANTIC_FRONTIER");
     expect(written["record"]).toBe(file);
     const printed = JSON.parse(result.out.join("\n")) as Json;
@@ -497,7 +497,7 @@ describe("nen direct answer", () => {
     const result = await answer(repo, "--record", "NN-IS-#12", "--answer", "stop", "--json");
     expect(result.code).toBe(0);
     const decision = { answer: "stop", answeredAt: "2026-10-04T12:00:00.000Z" };
-    expect(JSON.parse(result.out.join("\n"))).toEqual({ contract: "nen.direct.answer/v0.1", record: file, decision });
+    expect(JSON.parse(result.out.join("\n"))).toEqual({ contract: "nen.direct.answer/v1", record: file, decision });
     const written = JSON.parse(readFileSync(file, "utf8")) as Json;
     expect(written["decision"]).toEqual(decision);
     expect(readFileSync(file, "utf8").endsWith("}\n")).toBe(true);
@@ -517,6 +517,17 @@ describe("nen direct answer", () => {
     // and exactly the bytes resolve would have written for that document plus the decision
     expect(after).toBe(`${JSON.stringify({ ...original, decision }, null, 2)}\n`);
     expect(after.startsWith(before.slice(0, before.lastIndexOf("\n}")))).toBe(true);
+  });
+
+  it("records an answer on a legacy resolution with the current id", async () => {
+    const repo = consumerRepo();
+    const file = await recorded(repo, "an-effort");
+    const old = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify({ ...old, contract: "nen.direct.resolve/v0.1" }));
+    expect((await answer(repo, "--record", "an-effort", "--answer", "continue")).code).toBe(0);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+      ...old, contract: "nen.direct.resolve/v1", decision: { answer: "continue" },
+    });
   });
 
   it("replaces an earlier answer; the last word stands", async () => {
@@ -560,7 +571,7 @@ describe("nen direct answer", () => {
     writeFileSync(join(repo, ".nen", "direct", "empty.json"), "{}\n");
     for (const [id, why] of [
       ["copied", /records the effort "NN-IS-#12", not 'copied'/],
-      ["empty", /is not a nen\.direct\.resolve\/v0\.1 record \(contract: null\)/],
+      ["empty", /is not a nen\.direct\.resolve\/v1 record \(contract: null\)/],
     ] as const) {
       const file = join(repo, ".nen", "direct", `${id}.json`);
       const before = readFileSync(file, "utf8");

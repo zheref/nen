@@ -47,7 +47,7 @@ export function runMarker(context: CommandContext): number {
     if (stat.isSymbolicLink()) throw new Error("symlink input is not followed");
     if (file !== undefined) {
       if (!stat.isFile()) throw new Error("--file must name a regular file");
-      const result = { contract: "nen.surface.marker/v0.1", file: path, ...inspectMarker(readFileSync(path, "utf8")) };
+      const result = { contract: "nen.surface.marker/v1", file: path, ...inspectMarker(readFileSync(path, "utf8")) };
       emit(context.io, context.json, result, [
         `file: ${plainLine(path)}`, `generated: ${result.generated ? "yes" : "no"}`,
         `surface: ${plainLine(result.surface ?? "(none)")}`, `grammar: ${result.grammar ?? "(none)"}`, `stamp: ${plainLine(result.stamp ?? "(none)")}`,
@@ -71,7 +71,7 @@ export function runMarker(context: CommandContext): number {
       }
     }
     visit(root, "");
-    const result = { contract: "nen.surface.marker/v0.1", under: path, surface, generated: matches.length > 0, matches, skipped };
+    const result = { contract: "nen.surface.marker/v1", under: path, surface, generated: matches.length > 0, matches, skipped };
     emit(context.io, context.json, result, [`under: ${plainLine(path)}`, `surface: ${surface}`, `generated: ${result.generated ? "yes" : "no"}`, ...matches.map((match) => `  ${plainLine(match)}`)]);
     return result.generated ? 0 : 1;
   } catch (error) {

@@ -56,7 +56,7 @@ import { canonicalModel, DECLARATIONS, declarationFor, isMetadataKey, METADATA_P
 import { CONTRACT_FILE, DECISIONS_FILE, GATES_FILE, parseSchemaJsonText, readSchemaFile, REPOS_FILE, resolveSchemaFile } from "./source.js";
 import { WORKFLOW_FILE } from "./workflow.js";
 
-export const SCHEMA_SET_CONTRACT = "nen.schema.set/v0.1";
+export const SCHEMA_SET_CONTRACT = "nen.schema.set/v1";
 
 /** The flags `schema set` reads -- its own spec, not the pre-registry globals. */
 export const SCHEMA_SET_FLAGS = {

@@ -104,7 +104,7 @@ describe("nen repo family <name>", () => {
     expect(result.code).toBe(0);
     const doc = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
     expect(doc).toMatchObject({
-      contract: "nen.repo.family/v0.1",
+      contract: "nen.repo.family/v1",
       family: "app",
       spec: { repo: "acme/app-spec", role: "spec", gate: "G2" },
       members: [

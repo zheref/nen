@@ -42,7 +42,7 @@ function world(tasks: string | null = null): World {
 
 function inventoryAt(sha: string, rows: readonly Record<string, unknown>[] = []): string {
   const file = join(mkdtempSync(join(tmpdir(), "nen-spec-inv-")), "inventory.json");
-  writeFileSync(file, JSON.stringify({ contract: "nen.spec.inventory/v0.1", verdict: "read", origin: MEMBER_SLUG, scenario: "compose-uzf-v2", sha, rows }));
+  writeFileSync(file, JSON.stringify({ contract: "nen.spec.inventory/v1", verdict: "read", origin: MEMBER_SLUG, scenario: "compose-uzf-v2", sha, rows }));
   return file;
 }
 
@@ -174,7 +174,7 @@ describe("nen spec converge", REAL_PROCESS_SUITE_OPTIONS, () => {
     expect(result.code).toBe(0);
     const report = result.json();
     expect(Object.keys(report)).toEqual(["contract", "verdict", "repo", "folder", "inventory", "member", "citations", "gaps", "unrequested", "unrequestedReason", "claims", "writes", "action", "counts", "reason"]);
-    expect(report).toMatchObject({ contract: "nen.spec.converge/v0.1", verdict: "converged", gaps: [], writes: [], action: "none", counts: { missing: 0, partial: 0, contradicts: 0, unrequested: 0 } });
+    expect(report).toMatchObject({ contract: "nen.spec.converge/v1", verdict: "converged", gaps: [], writes: [], action: "none", counts: { missing: 0, partial: 0, contradicts: 0, unrequested: 0 } });
     expect((report["citations"] as { state: string }[]).map((entry) => entry.state)).toEqual(["current", "current"]);
     expect(String(report["unrequestedReason"])).toContain("capture/FX/inventory.json does not exist");
     expect(read(w, "spec.md")).toBe(before);
@@ -245,7 +245,7 @@ describe("nen spec converge", REAL_PROCESS_SUITE_OPTIONS, () => {
     const next = commit(w.member, { "app/Search.kt": "x\n" });
     const old = [{ id: "screen:app/List.kt", kind: "screen", path: "app/List.kt", lines: [1, 30], sha: w.first, excerptSha256: "0".repeat(64), tier: "observed", ruleId: "KT-1" }];
     mkdirSync(join(w.spec, "capture", "FX"), { recursive: true });
-    writeFileSync(join(w.spec, "capture", "FX", "inventory.json"), JSON.stringify({ contract: "nen.spec.inventory/v0.1", verdict: "read", origin: MEMBER_SLUG, sha: w.first, rows: old }));
+    writeFileSync(join(w.spec, "capture", "FX", "inventory.json"), JSON.stringify({ contract: "nen.spec.inventory/v1", verdict: "read", origin: MEMBER_SLUG, sha: w.first, rows: old }));
     const added = { id: "screen:app/SearchScreen.kt", kind: "screen", path: "app/SearchScreen.kt", lines: [1, 1], sha: next, excerptSha256: "1".repeat(64), tier: "observed", ruleId: "KT-1" };
     const elsewhere = { ...added, id: "screen:lib/LibScreen.kt", path: "lib/LibScreen.kt" };
     const result = await run(w, inventoryAt(next, [...old, added, elsewhere]));
@@ -270,7 +270,7 @@ describe("nen spec converge", REAL_PROCESS_SUITE_OPTIONS, () => {
       expect(String(result.json()["reason"])).toContain(why);
     }
     const otherMember = join(mkdtempSync(join(tmpdir(), "nen-spec-inv-")), "inventory.json");
-    writeFileSync(otherMember, JSON.stringify({ contract: "nen.spec.inventory/v0.1", origin: "fixture-owner/fixture-web", sha: w.first, rows: [] }));
+    writeFileSync(otherMember, JSON.stringify({ contract: "nen.spec.inventory/v1", origin: "fixture-owner/fixture-web", sha: w.first, rows: [] }));
     const mismatch = await run(w, otherMember);
     expect(String(mismatch.json()["reason"])).toContain("is an inventory of fixture-owner/fixture-web");
   });

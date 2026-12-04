@@ -47,7 +47,7 @@ describe("nen classify --help -- the usage text names what the verbs take", () =
     expect(text).toMatch(/--write and --sync together are a usage error \(exit 2\)/);
     expect(text).toMatch(/Refuses at exit 1/);
     expect(text).toMatch(/refuses the plan whole \(exit 2/);
-    expect(text).toContain("nen.classify.<verb>/v0.1");
+    expect(text).toContain("nen.classify.<verb>/v1");
   });
 });
 

@@ -109,7 +109,7 @@ apply never classify on them. This binary carries none of it. A relative --taxon
                       --taxonomy (default: the current directory).
   --target <o/n>      The GitHub repository (never a checkout path).
   --json              Every verb prints one document with a
-                      "contract": "nen.classify.<verb>/v0.1" key.`;
+                      "contract": "nen.classify.<verb>/v1" key.`;
 
 // WHICH FLAGS EACH VERB TAKES. The parser knows the family's flags as one set, so
 // `labels --run` parses -- and would be silently ignored, which is how `apply

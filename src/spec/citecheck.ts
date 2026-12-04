@@ -30,7 +30,7 @@ import { VerbUsageError } from "../cli/command.js";
 import { citationsIn, proseLines, type Tier } from "./lines.js";
 import { sha256 } from "./check.js";
 
-export const SPEC_CITE_CHECK_CONTRACT = "nen.spec.cite-check/v0.1";
+export const SPEC_CITE_CHECK_CONTRACT = "nen.spec.cite-check/v1";
 
 export type CitationVerdict = "resolves" | "malformed" | "unresolved-member" | "missing-commit" | "missing-path" | "out-of-range";
 export type ExcerptVerdict = "match" | "mismatch" | "no-row" | "no-hash" | "not-checked";

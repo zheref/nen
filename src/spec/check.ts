@@ -21,7 +21,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { citationsIn, markersIn, proseLines, requirementOf, trailingAnnotation, unclosedFence, type MarkerKind, type SourceLine } from "./lines.js";
 
-export const SPEC_CHECK_CONTRACT = "nen.spec.check/v0.1";
+export const SPEC_CHECK_CONTRACT = "nen.spec.check/v1";
 
 export type Severity = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
 export const SEVERITIES: readonly Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];

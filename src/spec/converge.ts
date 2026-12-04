@@ -42,7 +42,7 @@ import type { InventoryRow } from "./inventory.js";
 import { acceptanceScenarioOf, citationsIn, proseLines, requirementOf } from "./lines.js";
 import { readTree, TreeReadError, type MemberTree } from "./tree.js";
 
-export const SPEC_CONVERGE_CONTRACT = "nen.spec.converge/v0.1";
+export const SPEC_CONVERGE_CONTRACT = "nen.spec.converge/v1";
 
 export type ConvergeVerdict = "converged" | "gaps" | "could-not-read";
 export type GapClass = "missing" | "partial" | "contradicts" | "unrequested";

@@ -366,7 +366,7 @@ describe("turnNumber", () => {
     const entry = { startedAt: "2026-09-22T18:00:00.000Z", endedAt: null, durationMs: null, exitCode: null, surface: null, model: null, dial: null, note: null };
     writeFileSync(
       join(root, ".nen", "phases", `${encodeURIComponent(BRANCH)}.json`),
-      JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: BRANCH, phases: [{ phase: "report", ...entry }, { phase: "kokusen", ...entry }, { phase: "report", ...entry }, { phase: "report", ...entry }] }),
+      JSON.stringify({ contract: "nen.phase.ledger/v1", effort: BRANCH, phases: [{ phase: "report", ...entry }, { phase: "kokusen", ...entry }, { phase: "report", ...entry }, { phase: "report", ...entry }] }),
     );
     expect((await capture(data(root), script())).doc["turnNumber"]).toBe(3);
   });

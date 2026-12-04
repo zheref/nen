@@ -73,7 +73,7 @@ resolve:
   and leads, or the five clause ids defined nearest) and the reason -- the
   verb never re-aims a citation; 2 a usage error or a target that could not be
   read (unreadable, not UTF-8).
-  --json: { contract: "nen.ref.resolve/v0.1", citation, kind, root, target,
+  --json: { contract: "nen.ref.resolve/v1", citation, kind, root, target,
             resolved, matches, reason, candidates }; each match and candidate
             { line, text, anchor, via: heading|lead|anchor|definition|file }.
 

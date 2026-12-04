@@ -14,7 +14,7 @@
 // zheref/nen#509 -- the git common directory, so a resumed effort finds its
 // phases after its worktree was cleaned up -- and `<--repo>/.nen/phases/`
 // only outside git (../ledger/home.ts). One file per effort, contract
-// `nen.phase.ledger/v0.1`. The effort id is the caller's, held to the one
+// `nen.phase.ledger/v1`. The effort id is the caller's, held to the one
 // grammar every nen ledger admits (../ledger/effort.ts).
 //
 // WALL CLOCK, FROM THE SEAM. Every instant is `seams.now()`, so a test pins

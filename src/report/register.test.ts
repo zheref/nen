@@ -757,7 +757,7 @@ describe("spend excludes an idle readiness wait, and says so (zheref/nen#639, SC
     // `1e400` is valid JSON and parses to Infinity; the others are hand edits.
     writeFileSync(
       join(root, ".nen", "phases", "fixture%2Fkp-12-sample.json"),
-      `{"contract":"nen.phase.ledger/v0.1","effort":"fixture/kp-12-sample","phases":[
+      `{"contract":"nen.phase.ledger/v1","effort":"fixture/kp-12-sample","phases":[
         {"phase":"pr","startedAt":"","endedAt":"x","durationMs":132619,"steps":[]},
         {"phase":"readiness","startedAt":"","endedAt":"x","durationMs":1e400,"steps":[]},
         {"phase":"rasengan","startedAt":"","endedAt":"x","durationMs":-5,"steps":[]},
@@ -828,7 +828,7 @@ describe("render with the effort's ledgers (N8)", () => {
     writeFileSync(
       join(root, ".nen", "phases", "e1.json"),
       JSON.stringify({
-        contract: "nen.phase.ledger/v0.1",
+        contract: "nen.phase.ledger/v1",
         effort: "e1",
         phases: [
           { phase: "build", startedAt: "2026-10-04T10:00:00Z", endedAt: "2026-10-04T10:04:00Z", durationMs: 240_000, steps: [{ verb: "build", argv: "bun x", exitCode: 0, durationMs: 41_200 }] },
@@ -839,7 +839,7 @@ describe("render with the effort's ledgers (N8)", () => {
     writeFileSync(
       join(root, ".nen", "usage", "e1.json"),
       JSON.stringify({
-        contract: "nen.usage.ledger/v0.1",
+        contract: "nen.usage.ledger/v1",
         effort: "e1",
         entries: [
           { recordedAt: "2026-10-04T10:05:00Z", surface: "claude-code", model: "opus", input: 1200, output: 300, source: "/cost" },

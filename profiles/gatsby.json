@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.profile/v0.1",
+  "$schema": "nen.profile/v1",
   "$comment": "A CATALOGUE ENTRY, NOT AN AUTHORITY. This profile carries the inventory's sharpest lesson about `deploy`: the observed repository's CI deploy has NO COMMAND LINE AT ALL -- it is an action, not a `run:` -- so the row says `unsupported` with a sentence rather than inventing a command that would look plausible and be wrong. Anonymized source aliases preserve the original snapshot observations and line references; they do not name live public repositories or assert new live verification.",
   "id": "gatsby",
   "displayName": "Gatsby",

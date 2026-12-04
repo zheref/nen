@@ -26,7 +26,7 @@ describe("nen spec trace", () => {
     const absent = await spec(["trace", "--family", "fixture-family"], repo, defaultSeams(), true);
     expect(absent.code).toBe(1);
     expect(Object.keys(absent.json())).toEqual(["contract", "verdict", "repo", "family", "members", "path", "rows", "action", "reason"]);
-    expect(absent.json()).toMatchObject({ contract: "nen.spec.trace/v0.1", verdict: "absent", members: ["FA", "FW"], path: "specs/traceability.md", action: "none" });
+    expect(absent.json()).toMatchObject({ contract: "nen.spec.trace/v1", verdict: "absent", members: ["FA", "FW"], path: "specs/traceability.md", action: "none" });
     expect(absent.json()["rows"]).toEqual([
       { folder: "specs/001-list", id: "F001-FR-001", cells: { FA: "2 citation(s)", FW: "absent" }, tasks: ["T001", "T002"], markers: 0 },
       { folder: "specs/001-list", id: "F001-SC-001", cells: { FA: "—", FW: "—" }, tasks: [], markers: 1 },
@@ -64,7 +64,7 @@ describe("nen spec trace", () => {
     writeFileSync(join(repo, "nen", "repos.json"), "{");
     const run = await spec(["trace", "--family", "fixture-family"], repo, defaultSeams(), true);
     expect(run.code).toBe(1);
-    expect(run.json()).toMatchObject({ contract: "nen.spec.trace/v0.1", verdict: "could-not-read", members: [] });
+    expect(run.json()).toMatchObject({ contract: "nen.spec.trace/v1", verdict: "could-not-read", members: [] });
     expect(String(run.json()["reason"])).toContain("nen/repos.json could not be read");
   });
 

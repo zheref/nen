@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "TEST FIXTURE -- the COVERAGE verb's repository. Five lanes, one per answer this verb has to have: a report it parses, a lane that declares no artifact at all, a lane whose artifact is not a report, a lane whose declared report is not on disk, and a lane that declares TWO artifacts of which only the second is a report. Separate from shu-repo because that one is the EXECUTOR's fixture and deliberately declares no coverage artifacts -- folding the two together would delete the 'declares none' case. Not shipped; see ../../README.md.",
 
   "project": {

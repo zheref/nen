@@ -57,15 +57,16 @@
 // here goes through `resolve` and then `realpathSync.native` before it is
 // compared, and git's own spelling is what is printed.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { ledgerLockPath, withLedgerLock, writeLedgerAtomically } from "../ledger/lock.js";
 import { GIT, outputLines, type Seams } from "../seam/exec.js";
 import { rawLines } from "../seam/lines.js";
 
-export const SWAP_CONTRACT = "nen.wc.swap/v0.1";
-export const WORKTREES_CONTRACT = "nen.wc.worktrees/v0.1";
-export const SWAP_STATE_CONTRACT = "nen.wc.swap.state/v0.1";
+export const SWAP_CONTRACT = "nen.wc.swap/v1";
+export const WORKTREES_CONTRACT = "nen.wc.worktrees/v1";
+export const SWAP_STATE_CONTRACT = "nen.wc.swap.state/v1";
 
 /** Where core's parked work is pinned while a swap is active. */
 export const PARK_REF = "refs/nen/wc-swap/parked";
@@ -329,7 +330,8 @@ export function readState(core: Core): SwapState | null {
   }
   const record = parsed as Partial<SwapState>;
   if (
-    record.contract !== SWAP_STATE_CONTRACT ||
+    // An existing legacy swap can be read and restored without rewriting it.
+    (record.contract !== SWAP_STATE_CONTRACT && record.contract !== LEGACY_STATE_IDS.worktreeSwap) ||
     typeof record.target !== "string" ||
     (record.mode !== "view" && record.mode !== "take") ||
     typeof record.homeSha !== "string" ||

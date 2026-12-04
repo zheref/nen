@@ -467,7 +467,7 @@ usage:
       written on a dry run / private-name check could not run, 2 usage
       (including a malformed hash), 3 conflict, 4 a private repository
       named (see PRIVATE REPOSITORY NAMES below; checked after the
-      conflict comparison). --json: '{ contract: "nen.issue.edit-body/v0.3", target,
+      conflict comparison). --json: '{ contract: "nen.issue.edit-body/v1", target,
       number, bytes, bodySha256, written, dryRun, outcome, bodyCheck: {
       expectedSha256, currentSha256, currentBytes, result, atomic: false },
       currentBodyOut: null | { path, written, error }, privateNameCheck }'
@@ -729,7 +729,7 @@ usage:
       reported and exits 1, and an empty proposal list under a finding is
       never "nothing to reconcile". Exits: 0 every source read
       (proposals or none), 1 a finding, 2 usage. --json: '{ contract:
-      "nen.issue.reconcile/v0.1", target, proposesOnly: true, defaultBranch,
+      "nen.issue.reconcile/v1", target, proposesOnly: true, defaultBranch,
       since, limit, holdLabels, scanned: { openIssues, mergedPullRequests },
       truncated: { openIssues, mergedPullRequests }, proposals: [{ issue,
       title, url, labels, action, reason, openPullRequests, evidence: [{ pr,
@@ -761,7 +761,7 @@ usage:
       --target; its CODE is echoed, never resolved, and a number naming a pull
       request is refused (exit 2). Exits: 0 no miss, 1 a miss or an unreadable
       issue, 2 usage or a malformed catalogue. --json: '{ contract:
-      "nen.issue.body-check/v0.1", source, catalogue: { path, contract },
+      "nen.issue.body-check/v1", source, catalogue: { path, contract },
       kind, ok, sections: [{ id, title, status, line }], rows: [{ section,
       id, number, line }], misses: [{ section, kind, line, detail }],
       advisories: [{ kind, word, line }] }'.
@@ -782,11 +782,11 @@ usage:
       or a malformed catalogue. A comma-separated --ref is a batch (up to 100):
       each issue counted on its own in one report, an unreadable one listed
       as unread. --json: '{ contract:
-      "nen.issue.questions/v0.1", source, counts: { open, resolved,
+      "nen.issue.questions/v1", source, counts: { open, resolved,
       needsMarkers, unrecognised }, open: [{ id, number, gate, line }],
       resolved: [{ id, number, line }], needsMarkers: [{ label, line }],
       unrecognised: [{ line, text }] }'; a batch, under its own contract
-      "nen.issue.questions.batch/v0.1": '{ contract, target, counts:
+      "nen.issue.questions.batch/v1": '{ contract, target, counts:
       { issues, blocking, clear, unread }, issues: [<that shape> | { ref,
       unread }] }'.
 
@@ -811,7 +811,7 @@ usage:
       converge' compares these rows with a PR's verify rows. Exits: 0
       whenever the body was read, 1 when the issue could not be read or
       carried no body, 2 usage or a malformed catalogue.
-      --json: '{ contract: "nen.issue.criteria/v0.1", source, verifiable,
+      --json: '{ contract: "nen.issue.criteria/v1", source, verifiable,
       criteria: [{ id, number, text, line }], duplicates: [{ id, lines }],
       unrecognised: [{ line, text }] }'.`;
 
@@ -1584,7 +1584,7 @@ function currentBodyOutLine(out: { readonly path: string; readonly written: bool
  * (zheref/nen#205); v0.3 adds privateNameCheck and the private-name outcomes
  * (zheref/nen#329).
  */
-const EDIT_BODY_CONTRACT = "nen.issue.edit-body/v0.3";
+const EDIT_BODY_CONTRACT = "nen.issue.edit-body/v1";
 
 /** Exit 3: the body changed since the expected version; nothing was written. */
 export const EDIT_BODY_CONFLICT_EXIT = 3;

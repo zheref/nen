@@ -1,11 +1,12 @@
 // Caller-reported session identity only: no environment, harness or process reads.
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withLedgerLock, writeLedgerAtomically, type LedgerLockOptions } from "../ledger/lock.js";
 import { encodeEffortId } from "../ledger/effort.js";
 
 export const SESSION_LEDGER_DIR = ".nen/sessions";
-export const SESSION_CONTRACT = "nen.session.ledger/v0.1";
+export const SESSION_CONTRACT = "nen.session.ledger/v1";
 
 export interface SessionEntry {
   readonly recordedAt: string;
@@ -63,7 +64,9 @@ export function readSessionLedger(path: string, effort: string): SessionLedger {
   } catch (error) {
     throw new Error(`'${path}' is not readable JSON (${error instanceof Error ? error.message : String(error)}). A session ledger nen cannot read is not rewritten over; move it aside.`);
   }
-  if (typeof parsed !== "object" || parsed === null || (parsed as { contract?: unknown }).contract !== SESSION_CONTRACT) {
+  const contract = (parsed as { contract?: unknown } | null)?.contract;
+  // Legacy ledger reads preserve the file. A normal append serializes the current id.
+  if (contract !== SESSION_CONTRACT && contract !== LEGACY_STATE_IDS.session) {
     throw new Error(`'${path}' does not carry contract '${SESSION_CONTRACT}'. A ledger written by something else is not appended to.`);
   }
   const doc = parsed as { effort?: unknown; entries?: unknown };

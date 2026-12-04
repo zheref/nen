@@ -40,8 +40,9 @@ describe("VERSION", () => {
 // consumer a build that silently accepts a pin it breaks. That is the fail-OPEN
 // direction, and this is the guard against it.
 //
-// IT READS THE TOPMOST RELEASED SECTION AND NO OTHER. Older sections are
-// history: their floors are already shipped in binaries this test cannot reach,
+// It reads the notes from the topmost released section and the preceding
+// version heading to check for a major bump. Older sections are history.
+// Their floors are already shipped in binaries this test cannot reach,
 // and re-deriving them here would be a second, drifting statement of what those
 // releases were. `## Unreleased` is skipped for the same reason in the other
 // direction -- nothing is released until it is dated, and a bullet written
@@ -54,6 +55,8 @@ interface ReleasedSection {
   readonly version: string;
   readonly major: number;
   readonly minor: number;
+  readonly patch: number;
+  readonly previousMajor: number | null;
   /** Bullets under `### Breaking / consumer notes`, in order. */
   readonly breaking: readonly string[];
 }
@@ -73,7 +76,7 @@ const BREAKING_HEADING = "### Breaking / consumer notes";
  * it; a bullet without it counts as substantive, which is the safe way for this
  * matcher to be wrong.
  */
-const PIN_BULLET = /^(?:no\s+)?repin\b/i;
+const PIN_BULLET = /^(?:no\s+)?repin:/i;
 
 /**
  * A bullet that only reports the pin's status, which is not itself a break.
@@ -119,13 +122,17 @@ function topmostRelease(changelog: string): ReleasedSection {
   const lines = changelog.split("\n");
   let version: string | null = null;
   let inBreaking = false;
+  let previousMajor: number | null = null;
   const breaking: string[] = [];
   for (const line of lines) {
     const release = /^## v(\d+)\.(\d+)\.(\d+)\b/.exec(line);
     if (release !== null) {
       // The SECOND released heading ends the section: everything below it is
       // history this test has nothing true to say about.
-      if (version !== null) break;
+      if (version !== null) {
+        previousMajor = Number(release[1]);
+        break;
+      }
       version = `${release[1]}.${release[2]}.${release[3]}`;
       continue;
     }
@@ -134,17 +141,54 @@ function topmostRelease(changelog: string): ReleasedSection {
       inBreaking = line.trim() === BREAKING_HEADING;
       continue;
     }
-    if (inBreaking && line.startsWith("- ")) breaking.push(line.slice(2));
+    const bullet = inBreaking ? /^ {0,3}[-+*][ \t]+(.+)$/.exec(line)?.[1] : undefined;
+    if (bullet !== undefined) breaking.push(bullet);
   }
   if (version === null) throw new Error("CHANGELOG.md carries no released `## vX.Y.Z` section");
-  const [major, minor] = version.split(".").map(Number);
-  return { version, major: major ?? 0, minor: minor ?? 0, breaking };
+  const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
+  return { version, major, minor, patch, previousMajor, breaking };
+}
+
+function breakingBumpProblem(release: ReleasedSection): string | null {
+  if (release.breaking.every(isPinBullet)) return null;
+  if (release.previousMajor !== null && release.major > release.previousMajor
+    && release.minor === 0 && release.patch === 0) return null;
+  return `v${release.version} declares breaking consumer notes and requires a major release.`;
 }
 
 describe("COMPATIBLE_MINOR_FLOOR", () => {
   const changelog = readFileSync(join(process.cwd(), "CHANGELOG.md"), "utf8");
   const release = topmostRelease(changelog);
   const [floorMajor, floorMinor] = COMPATIBLE_MINOR_FLOOR.split(".").map(Number);
+
+  it.each([
+    ["1.0.1", "1.0.0"],
+    ["1.1.0", "1.0.0"],
+    ["0.32.0", "0.31.0"],
+  ])("rejects breaking notes on non-major bump %s from %s", (next, previous) => {
+    const fixture = `## v${next}\n${BREAKING_HEADING}\n- Removes a contract.\n## v${previous}\n`;
+    expect(breakingBumpProblem(topmostRelease(fixture))).toMatch(/requires a major release/);
+  });
+
+  it.each([
+    ["1.0.0", "0.31.0"],
+    ["2.0.0", "1.7.2"],
+  ])("allows breaking notes on major bump %s from %s", (next, previous) => {
+    const fixture = `## v${next}\n${BREAKING_HEADING}\n- Removes a contract.\n## v${previous}\n`;
+    expect(breakingBumpProblem(topmostRelease(fixture))).toBeNull();
+  });
+
+  it("rejects Markdown asterisk and plus bullets on a non-major bump", () => {
+    for (const marker of ["*", "+"]) {
+      const fixture = `## v1.1.0\n${BREAKING_HEADING}\n${marker} Removes a contract.\n## v1.0.0\n`;
+      expect(breakingBumpProblem(topmostRelease(fixture))).toMatch(/requires a major release/);
+    }
+  });
+
+  it("requires a major bump for newly released breaking consumer notes", () => {
+    // The already-published v0.31.0 used the major-zero compatibility floor.
+    if (release.version !== "0.31.0") expect(breakingBumpProblem(release)).toBeNull();
+  });
 
   it("is a MAJOR.MINOR floor, spelled the way a `dependency.minimum` pin is", () => {
     // Exactly two components, because that is the shape `parseMinimum` reads

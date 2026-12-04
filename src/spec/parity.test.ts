@@ -42,7 +42,7 @@ describe("nen spec parity", () => {
     expect(run.code).toBe(1);
     const report = run.json();
     expect(Object.keys(report)).toEqual(["contract", "verdict", "repo", "scope", "members", "folders", "rows", "counts", "live", "reason"]);
-    expect(report).toMatchObject({ contract: "nen.spec.parity/v0.1", verdict: "gaps", members: ["FA", "FW"], folders: ["specs/002-list"], live: null });
+    expect(report).toMatchObject({ contract: "nen.spec.parity/v1", verdict: "gaps", members: ["FA", "FW"], folders: ["specs/002-list"], live: null });
     const rows = report["rows"] as { qualified: string; code: string; state: string; handled: boolean; citations: string[] }[];
     expect(rows.map((row) => `${row.qualified} ${row.code} ${row.state} ${row.handled}`)).toEqual([
       "F002-FR-001 FA present true",
