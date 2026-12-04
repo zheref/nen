@@ -56,7 +56,7 @@ import { ENABLED_INSTALLERS } from "./install.js";
 import { probeTool, runInstallSteps } from "./probe.js";
 import { declaredHostsFor, parseSelectionIds } from "./render.js";
 import { runTestReport } from "./test-report.js";
-import { insideRepo, runVerb } from "./run.js";
+import { insideRepo, runVerb, type ShuStepReport } from "./run.js";
 import { DEFAULT_TRUNK, runWarmup, WARMUP_CONTRACT, WARMUP_REMOTE } from "./warmup.js";
 import { assess, type Observation } from "./toolchain.js";
 import {
@@ -1452,27 +1452,35 @@ async function runTestLanes(context: CommandContext): Promise<number> {
     const booleans = new Set(context.args.booleans);
     if (dry) booleans.add("dry-run"); else booleans.delete("dry-run");
     const stdout: string[] = []; const stderr: string[] = [];
+    const err = (line: string): void => {
+      stderr.push(line);
+      if (!dry) context.io.err(line);
+    };
     let exitCode: number;
     try {
-      exitCode = await shuCommand.run({ ...context, json: true, args: { ...context.args, values, booleans }, io: { out: (line) => void stdout.push(line), err: (line) => void stderr.push(line) } });
+      exitCode = await shuCommand.run({ ...context, json: true, args: { ...context.args, values, booleans }, io: { out: (line) => void stdout.push(line), err } });
     } catch (error) {
       exitCode = commandErrorExitCode(error);
       const message = error instanceof Error ? error.message : String(error);
-      stderr.push(`${PROGRAM} shu: ${message.split(/\r?\n/).map(plainLine).join("\n")}`);
+      err(`${PROGRAM} shu: ${message.split(/\r?\n/).map(plainLine).join("\n")}`);
     }
     let report: unknown = null;
     try { report = JSON.parse(stdout.join("\n")) as unknown; } catch { /* retain non-JSON diagnostics below */ }
-    const steps = report && typeof report === "object" && Array.isArray((report as { steps?: unknown }).steps) ? (report as { steps: { exitCode?: unknown }[] }).steps : [];
-    return { lane, executed: !dry && steps.some(step => typeof step.exitCode === "number"), exitCode, report, stdout, stderr };
+    const steps = (report as { steps?: unknown } | null)?.steps;
+    const executed = !dry && Array.isArray(steps) &&
+      (steps as readonly ShuStepReport[]).some(step => typeof step.exitCode === "number");
+    return { lane, executed, exitCode, report, stdout, stderr };
   };
   const preview = [];
   for (const lane of lanes) preview.push(await once(lane, true));
   const dryRun = context.args.booleans.has("dry-run");
+  const preflightPassed = preview.every((row) => row.exitCode === 0);
+  const execute = !dryRun && preflightPassed;
   const results = [];
-  if (dryRun || preview.some((row) => row.exitCode !== 0)) results.push(...preview);
-  else for (const lane of lanes) results.push(await once(lane, false));
+  if (execute) for (const lane of lanes) results.push(await once(lane, false));
+  else results.push(...preview);
   const exitCode = results.find((row) => row.exitCode !== 0)?.exitCode ?? 0;
-  emit(context.io, context.json, { contract: "nen.shu.test-batch/v0.1", dryRun, preflightPassed: preview.every((row) => row.exitCode === 0), lanes: results, exitCode }, results.flatMap((row) => [`lane ${row.lane}: ${row.executed ? "executed" : "preview"}, exit ${row.exitCode}`, ...row.stdout, ...row.stderr]));
+  emit(context.io, context.json, { contract: "nen.shu.test-batch/v0.1", dryRun, preflightPassed, lanes: results, exitCode }, results.flatMap((row) => [`lane ${row.lane}: ${row.executed ? "executed" : "preview"}, exit ${row.exitCode}`, ...row.stdout, ...(execute ? [] : row.stderr)]));
   return exitCode;
 }
 

@@ -2,6 +2,7 @@ import layout from "./layout.json";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defaultTreeAdapter, ErrorCodes, html as htmlConstants, parse, type DefaultTreeAdapterTypes } from "parse5";
+import { parseMarkdown } from "../markdown/parse.js";
 import { emit, VerbUsageError, type CommandContext } from "../cli/command.js";
 import { assertRepoRoot } from "../repo/root.js";
 import { realContainment } from "../repo/contain.js";
@@ -10,6 +11,7 @@ import { renderReport } from "./render.js";
 import { graphInjection, parseGraph } from "./graph.js";
 
 const same = (a: readonly string[], b: readonly string[]): boolean => JSON.stringify(a) === JSON.stringify(b);
+const MARKDOWN_ESCAPE = /\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
 
 function* reportElements(parent: DefaultTreeAdapterTypes.ParentNode): Iterable<DefaultTreeAdapterTypes.Element> {
   for (const node of parent.childNodes) {
@@ -87,7 +89,11 @@ export function runReportCheck(context: CommandContext): number {
     asks.forEach((ask, index) => { const stars = ask.split("\n").filter(line => /^- \*\*[A-Z]\*\* · /.test(line) && line.includes("⭐")).length; if (stars !== 1) finding(mdPath, `ask ${index + 1} has ${stars} starred options, expected one`); });
     for (const line of md.split("\n")) {
       if (line.startsWith("|") && /&(?:amp|lt|gt|quot|#39);/.test(line)) finding(mdPath, "HTML escaping shows in a Markdown cell");
-      if (/`[^`]*\\[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~][^`]*`/.test(line)) finding(mdPath, "escaping shows literally in a Markdown code cell");
+    }
+    for (const block of parseMarkdown(md)) {
+      if (block.children?.some(token => token.type === "code_inline" && MARKDOWN_ESCAPE.test(token.content))) {
+        finding(mdPath, "escaping shows literally in a Markdown code cell");
+      }
     }
   }
   emit(context.io, context.json, { conformant: findings.length === 0, variants, findings }, findings.length ? findings.map(row => `${row.variant}: ${row.template}: ${row.rule}`) : [`report check: ${variants.length} variants conform`]);

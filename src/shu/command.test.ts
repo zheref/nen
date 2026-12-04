@@ -322,6 +322,44 @@ describe("explicit multi-lane test envelope", () => {
       { lane: "three", executed: true, exitCode: 0 },
     ]);
   });
+  it("relays live output and heartbeats once and retains them in the aggregate", async () => {
+    const root = fixture();
+    const seams = new ScriptedSeams([
+      { match: "fixture-test one", result: { stream: { events: [
+        { atMs: 0, stream: "stdout", text: "first lane started\n" }, { atMs: 200 },
+      ], exitAtMs: 300 } } },
+      { match: "fixture-test two", result: { code: 0 } },
+    ], { platform: "linux" });
+    const out: string[] = [];
+    const err: string[] = [];
+    const deliveredWhileFirstRan: string[] = [];
+    const code = await runFamily(shuCommand, ["shu", "test", "--lanes", "one,two", "--stream", "--heartbeat", "0.1", "--json"], root, false, {
+      out: (line) => void out.push(line),
+      err: (line) => {
+        err.push(line);
+        if (seams.calls.length === 1 && out.length === 0) deliveredWhileFirstRan.push(line);
+      },
+    }, seams);
+    const report = JSON.parse(out.join("\n"));
+    expect(code).toBe(0);
+    expect(deliveredWhileFirstRan).toEqual(["first lane started", expect.stringContaining("still running")]);
+    expect(err).toEqual(deliveredWhileFirstRan);
+    expect(report.lanes[0].stderr).toEqual(deliveredWhileFirstRan);
+  });
+  it("refuses a stall guard on a test lane before executing the batch", async () => {
+    const root = fixture(), file = join(root, "nen/contract.json");
+    const doc = JSON.parse(readFileSync(file, "utf8"));
+    doc.project.verbs.one.test.stall = { elapsedMs: 180_000, quietMs: 60_000, maxStrikes: 1, onStall: { exe: "fixture-remedy", argv: [] } };
+    writeFileSync(file, JSON.stringify(doc));
+    const seams = new ScriptedSeams([], { platform: "linux" });
+    const out: string[] = [];
+    const code = await runFamily(shuCommand, ["shu", "test", "--lanes", "one,two", "--json"], root, false, { out: line => out.push(line), err: () => {} }, seams);
+    const report = JSON.parse(out.join("\n"));
+    expect(code).toBe(1);
+    expect(report.preflightPassed).toBe(false);
+    expect(report.lanes[0]).toMatchObject({ lane: "one", executed: false, stderr: [expect.stringContaining("tests are untimed")] });
+    expect(seams.calls).toEqual([]);
+  });
   it("preflights all lanes and spawns nothing for an unknown lane, malformed set or preview", async () => {
     const root = fixture();
     for (const flags of [["--lanes", "one,absent"], ["--lanes", "one,one"], ["--lanes", "one,"], ["--lanes", "one,two", "--lane", "one"], ["--lanes", "one,two", "--dry-run"]]) {

@@ -30,7 +30,7 @@ describe("report template conformance", () => {
     { md: markdown.replace(" ⭐", ""), page: html, rule: "starred options" },
     { md: markdown + "\n- **B** · another ⭐", page: html, rule: "starred options" },
     { md: markdown + "\n| &amp; |", page: html, rule: "escaping shows" },
-    { md: markdown + "\n| `{{value}}` |", page: html, value: "a|b", rule: "escaping shows" },
+    { md: markdown + "\n\n| Code |\n| --- |\n| `{{value}}` |", page: html, value: "a.b", rule: "escaping shows" },
   ])("refuses $rule by variant/template", async ({ md, page, value, rule }) => {
     const result = await check(md, page, value); expect(result.code).toBe(1); expect(result.out).toContain(rule); expect(result.out).toContain("example"); expect(result.out).toContain("templates/report");
   });
@@ -54,6 +54,16 @@ describe("report template conformance", () => {
   it("allows shared ask data in a variant without a desk", async () => {
     const result = await check('<!-- sample:block evidence -->\n{{value}}', '<section id="evidence">{{value}}</section>', "hello", false, ["evidence"]);
     expect(result.code).toBe(0);
+  });
+  it("ignores escaped punctuation in prose between separate code spans", async () => {
+    const md = markdown.replace("{{value}}", "") + "\n\n`first` and {{value}} next to `second`";
+    expect((await check(md, html, "a.b")).code).toBe(0);
+  });
+  it("finds literal escapes in a code span delimited by multiple backticks", async () => {
+    const md = markdown.replace("{{value}}", "") + "\n\n`` `{{value}}` ``";
+    const result = await check(md, html, "a.b");
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("escaping shows literally in a Markdown code cell");
   });
   it("returns wiring for a missing template", async () => { expect((await check(markdown, html, "hello", true)).code).toBe(2); });
 });

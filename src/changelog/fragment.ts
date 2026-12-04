@@ -1,4 +1,5 @@
-import { stripComments, validFenceOpening } from "../pr/template.js";
+import { parseMarkdown } from "../markdown/parse.js";
+import { stripComments } from "../pr/template.js";
 // src/changelog/fragment.ts -- "does this change owe a changelog fragment?",
 // ported from bankai-core's `scripts/changelog_unreleased_check.sh`.
 //
@@ -112,42 +113,26 @@ export function isFragmentPath(path: string, dir: string): boolean {
 // non-empty. A bare `no CHANGELOG entry:` is not an opt-out; it is the word
 // without the justification the rule asks for.
 const OPT_OUT = /no CHANGELOG entry:[ \t]*[^ \t\r\n]/i;
-const QUOTE_PREFIX = /^ {0,3}>[ \t]?/;
-
-function stripQuotePrefixes(line: string, limit = Infinity): { text: string; depth: number } {
-  let depth = 0;
-  while (depth < limit) {
-    const prefix = QUOTE_PREFIX.exec(line);
-    if (prefix === null) break;
-    line = line.slice(prefix[0].length);
-    depth++;
-  }
-  return { text: line, depth };
-}
-
 export function bodyHasOptOut(body: string | null): boolean {
   if (body === null) return false;
-  let comment = false;
-  let fence: { marker: string; depth: number } | null = null;
-  for (const line of body.replace(/\r\n?/g, "\n").split("\n")) {
-    if (fence !== null) {
-      const quoted = stripQuotePrefixes(line, fence.depth);
-      if (quoted.depth === fence.depth) {
-        const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(quoted.text)?.[1];
-        if (close !== undefined && close[0] === fence.marker[0] && close.length >= fence.marker.length) fence = null;
-        continue;
-      }
-      // The quote ended before the fence closed. Read this line in its own container.
-      fence = null;
+  const source = body.replace(/\r\n?/g, "\n");
+  const fenceEnds = new Map<number, number>();
+  for (const token of parseMarkdown(source)) {
+    if (token.type === "fence" && token.map !== null) {
+      const [start, end] = token.map;
+      fenceEnds.set(start, end);
     }
-    const visible = stripComments(line, comment);
-    comment = visible.open;
-    const quoted = stripQuotePrefixes(visible.text);
-    const marker = validFenceOpening(quoted.text);
-    if (marker !== null) {
-      fence = { marker, depth: quoted.depth };
+  }
+  let comment = false;
+  const lines = source.split("\n");
+  for (let index = 0; index < lines.length; index++) {
+    const end = fenceEnds.get(index);
+    if (end !== undefined) {
+      index = end - 1;
       continue;
     }
+    const visible = stripComments(lines[index]!, comment);
+    comment = visible.open;
     if (OPT_OUT.test(visible.text)) return true;
   }
   return false;

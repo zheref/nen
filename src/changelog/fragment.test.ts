@@ -256,4 +256,14 @@ describe("opt-out is visible prose, never an example or hidden instruction", () 
     expect(bodyHasOptOut("> > ```md\n> > sample\n> > ```\n> no CHANGELOG entry: real")).toBe(true);
     expect(bodyHasOptOut("> ```md\n> sample\nno CHANGELOG entry: real")).toBe(true);
   });
+  it("skips code fences in ordered and unordered lists and resumes after the block", () => {
+    const examples = [
+      "- ~~~text\n  no CHANGELOG entry: sample\n  ~~~",
+      "> 1. ```text\n>    no CHANGELOG entry: sample\n>    ```",
+    ];
+    for (const example of examples) {
+      expect(bodyHasOptOut(example)).toBe(false);
+      expect(bodyHasOptOut(`${example}\n\nno CHANGELOG entry: review-only change`)).toBe(true);
+    }
+  });
 });
