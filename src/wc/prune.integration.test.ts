@@ -813,6 +813,18 @@ describe("prune base fetch boundaries (#632 review)", REAL_PROCESS_SUITE_OPTIONS
     expect(answeredV2("")).toBe(false);
     expect(answeredV2("12:00:00.000001 pkt-line.c:85           packet:    upload-pack> version 2\n")).toBe(false);
   });
+  it("accepts the smart HTTPS service envelope only when it precedes a v2 greeting", () => {
+    const service = "10:36:32.944452 pkt-line.c:85           packet:          git< # service=git-upload-pack\n";
+    const flush = "10:36:32.944588 pkt-line.c:85           packet:          git< 0000\n";
+    const v2 = "10:36:32.944647 pkt-line.c:85           packet:          git< version 2\n";
+    const v0 = "10:36:32.944647 pkt-line.c:85           packet:          git< 1234abcd HEAD\\0caps\n";
+
+    expect(answeredV2(service + flush + v2, true)).toBe(true);
+    expect(answeredV2(service + flush + v2)).toBe(false);
+    expect(answeredV2(service + v2, true)).toBe(false);
+    expect(answeredV2(service + flush + v0 + v2, true)).toBe(false);
+    expect(answeredV2(service + flush + v2.replace("git<", "ls-remote<"), true)).toBe(false);
+  });
   it("C1: fails closed when the base read cannot be proven to have used protocol v2", async () => {
     const w = world(); const calls: string[][] = []; const real = defaultSeams();
     const seams: Seams = { ...real, run: (command, args, options) => {

@@ -78,17 +78,16 @@ export function securedBaseEndpoint(endpoint: string, absolute: boolean): boolea
 }
 
 /**
- * True when the FIRST packet the client received, in Git's own packet-trace
- * format, is the protocol v2 greeting. Only the trace file is read; anything
- * a server or SSH layer writes to stderr never reaches it.
+ * Prove the first protocol packet is the v2 greeting. Smart HTTPS can log
+ * an upload-pack service announcement and flush before that packet. Only
+ * Git's packet trace supplies evidence; transport stderr never reaches it.
  */
-export function answeredV2(trace: string): boolean {
-  for (const line of trace.split(/\r?\n/)) {
-    const received = /\bpacket:\s+(\S+)< (.*)$/.exec(line);
-    if (received === null) continue;
-    return received[2] === "version 2";
-  }
-  return false;
+export function answeredV2(trace: string, https = false): boolean {
+  const [first, flush, greeting] = trace.matchAll(/\bpacket:[\t ]+(\S+)< ([^\r\n]*)/g);
+  if (first?.[2] === "version 2") return true;
+  return https && first?.[2] === "# service=git-upload-pack" &&
+    flush?.[2] === "0000" && flush[1] === first[1] &&
+    greeting?.[2] === "version 2" && greeting[1] === first[1];
 }
 
 /** Reject malformed/unknown rows whole, before any operation can remove anything. */
@@ -338,7 +337,7 @@ export function prune(seams: Seams, root: string, plan: readonly PruneItem[], dr
       if (error instanceof Refused) throw error;
       throw new Error(`could not inspect cleanup base '${base}' (${source} from remote '${remote}'); nothing was removed: ${error instanceof Error ? error.message : String(error)}`);
     }
-    if (!answeredV2(lastPacketTrace)) throw new Refused(`cannot prove whether remote '${remote}' advertises ${source} as a symbolic ref: the server did not answer in Git protocol v2, so cleanup base '${base}' is not trusted and the plan item is retained`);
+    if (!answeredV2(lastPacketTrace, /^https:\/\//i.test(endpoint))) throw new Refused(`cannot prove whether remote '${remote}' advertises ${source} as a symbolic ref: the server did not answer in Git protocol v2, so cleanup base '${base}' is not trusted and the plan item is retained`);
     if (advertised.split(/\r?\n/).some((row) => row.startsWith("ref: ") && row.split("\t")[1] === source)) throw new Refused(`cleanup base '${base}' names ${source}, which remote '${remote}' advertises as a symbolic ref; a symbolic base could resolve to a branch this plan deletes, so the plan item is retained`);
     const scratch=`refs/nen/prune-base-${scratchCounter++}`;
     // Keep complete commit ancestry; servers may ignore the blob filter, so
