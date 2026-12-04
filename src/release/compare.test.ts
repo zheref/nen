@@ -83,12 +83,28 @@ describe("public immutable whole-tree comparison (#572)", () => {
     expect(releaseCommand.usage).toContain("Needs git 2.44 or later");
     expect(releaseCommand.usage).toContain("--no-lazy-fetch");
   });
+  it("requires full storage-format identities in SHA-256 repositories", async () => {
+    const root = makeTempDir("nen-compare-sha256-");
+    git(root, ["init", "-q", "--object-format=sha256"]);
+    writeFileSync(join(root, "fixture.txt"), "immutable\n");
+    git(root, ["add", "."]);
+    git(root, ["commit", "-qm", "sha256 fixture"]);
+    const head = git(root, ["rev-parse", "HEAD"]);
+    expect(head).toHaveLength(64);
+    expect((await compare(root, head.toUpperCase(), head)).report.outcome).toBe("equal");
+    const prefix = head.slice(0, 40);
+    expect(git(root, ["rev-parse", "--verify", `${prefix}^{commit}`])).toBe(head);
+    const abbreviated = await compare(root, prefix, head);
+    expect(abbreviated.code).toBe(3);
+    expect(abbreviated.report.reason).toContain("expected a full sha256 object identity");
+  });
   // rev-list naming the commit but not its root tree is an incomplete closure.
   it("reports unreadable when the object listing omits the root tree", () => {
     const commit = "1".repeat(40);
     const tree = "2".repeat(40);
     const seams: Seams = { ...defaultSeams(), run: (_command, args): CommandResult => {
       const verb = args.slice(4);
+      if (verb[1] === "--show-object-format=storage") return { spawnFailed: false, code: 0, stdout: "sha1\n", stderr: "" };
       if (verb[0] === "rev-parse") return { spawnFailed: false, code: 0, stdout: `${String(verb[2]).endsWith("^{tree}") ? tree : commit}\n`, stderr: "" };
       if (verb[0] === "rev-list") return { spawnFailed: false, code: 0, stdout: `${commit}\n`, stderr: "" };
       return { spawnFailed: false, code: 1, stdout: "", stderr: "unscripted" };

@@ -221,7 +221,8 @@ export function nextId(seams: Seams, target: Target, path: string, prefix: strin
   if (!/^[A-Z][A-Z0-9]{0,15}$/.test(prefix)) throw new Error("--prefix must be an uppercase stable-id prefix");
   const ref = baseRef ?? object(readJson(seams, `repos/${target.slug}`), "repository")["default_branch"];
   if (typeof ref !== "string" || ref === "") throw new Error("no default branch/ref was read");
-  const commit = object(readJson(seams, `repos/${target.slug}/commits/${encodeURIComponent(ref)}`), "base ref")["sha"];
+  const baseEndpoint = `repos/${target.slug}/commits/${encodeURIComponent(ref)}`;
+  const commit = object(readJson(seams, baseEndpoint), "base ref")["sha"];
   if (typeof commit !== "string" || !SHA.test(commit)) throw new Error("base ref did not resolve to an immutable commit");
   const text = new ImmutableFiles(seams, target).read(path, commit);
   if (text === null) throw new Error(`'${path}' is absent at base ${commit}; no id space was read`);
@@ -230,6 +231,8 @@ export function nextId(seams: Seams, target: Target, path: string, prefix: strin
   // come out of this instance's cache, never a second network read.
   const files = new ImmutableFiles(seams, target);
   const added = readAddedLines(seams, target, path, null, files);
+  const finalBase = object(readJson(seams, baseEndpoint), "base ref reread")["sha"];
+  if (finalBase !== commit) throw new Error("base ref moved during the read; refetch before reserving an id");
   const ids: IdSighting[] = [];
   const unsafe: string[] = [];
   const record = (digits: string, source: string, line: number): void => {

@@ -1108,7 +1108,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`pr`](#family-pr) | [`nen pr open`](#nen-pr-open) | open exactly one pull request from a head the remote already holds at the local sha, refusing an unpushed head at exit 2; one already open for the head against the same base is returned as `opened: existing` at exit 0, against another base at exit 1 | git (symbolic-ref, rev-parse, ls-remote), github (gh pr list always; gh pr create unless --dry-run) | yes |
 | [`pr`](#family-pr) | [`nen pr ledger`](#nen-pr-ledger) | post an effort's ledger slice (phases, usage totals, schema-checked findings, proof index; `nen.pr.ledger/v0.1`) as ONE PR comment, edited in place on a re-post; read it back from the authenticated login's comment only (`ok` / `stale` / `could-not-read`), and `--restore` the phase ledger on a fresh clone | github (gh api pulls, user, graphql comments with author and editor; POST or PATCH a comment unless --dry-run), `<git-common-dir>/.nen/phases|usage/`, the --findings, --findings-schema and --proof files | yes |
 | [`pr`](#family-pr) | [`nen pr merge`](#nen-pr-merge) | the bounded merge, two forms. `--release-unit`: `pr ready` (in-process) + head pin + `pr body-check` (live body, one fetch) + `release unit-check` (policy from the PR's base) + whose-pr. `--delivery`: a run's own PR into a non-main, unprotected base — a protected base is refused by ruling (exit 2), then base + `pr ready` + head pin + `pr body-check` + whose-pr (viewer and run-form head). Every gate must pass; `gh pr merge --merge --match-head-commit` only under `--run` | github (gh pr view, gh repo view, gh pr list, gh api contents/trees/user/branches/rules, gh pr merge unless plan-only), nen/gates.json, nen/workflow.json, nen/repos.json (a `CODE#n` ref) | yes |
-| [`gate`](#family-gate) | [`nen gate derive`](#nen-gate-derive) | derive G2 vs G4 from a changed-file set against two caller-supplied path sets | git diff (for --range), no schema file -- path sets are flags | yes |
+| [`gate`](#family-gate) | [`nen gate derive`](#nen-gate-derive) | derive G2 vs G4 from a changed-file set against two caller-supplied path sets | git diff (for --range), caller-named declaration row or explicit path flags | yes |
 | [`split`](#family-split) | [`nen split verify`](#nen-split-verify) | prove the union of per-axis branch diffs equals one original diff | caller-supplied --original/--branches diff files, no git/gh | yes |
 | [`wc`](#family-wc) | [`nen wc classify`](#nen-wc-classify) | classify the working copy as must-move / on-branch-dirty / on-branch-clean | git (branch, status, ahead-count) | yes |
 | [`wc`](#family-wc) | [`nen wc squash`](#nen-wc-squash) | fold every commit since `git merge-base <onto> HEAD` into one, validated message, refused if dirty / --onto not an ancestor / any commit already on the upstream | git (status, merge-base, log, fetch, reset --soft, commit -F, interpret-trailers --parse --no-divider, config trailer.separators and cat-file commit for the folded commit's trailer read-back -- exit 3 on an injected one, #273; rev-parse --git-dir for the commits.stripInjected sidecar -- exit 4 on a stripped one, #594), nen/workflow.json under --repo | yes |
@@ -3303,6 +3303,8 @@ names all observed sources and refuses allocation (`nextId:null`). Missing
 base file, incomplete reads or unsafe integer IDs never invent an empty ID
 space; an ID (or the next one) beyond JavaScript's safe-integer range is a
 named `unsafe-id:` entry in `errors` and refuses at exit 1.
+After reading the open PRs, `next-id` resolves the base ref again. A changed
+base makes the read incomplete and refuses allocation at exit 1.
 This is an observation, not a lock or a write: refetch before acting.
 
 `--json`: `{ contract: "nen.pr.next-id/v0.1", complete, baseSha, nextId,
@@ -4916,7 +4918,8 @@ nen gate derive --repo /checkout --files-from changed.txt \
 The caller-pointed JSON declares `gateDerive["owner/repo"].policyPaths` and
 `processPaths` as arrays. Both arrays are required, empty arrays are explicit,
 and members are preserved directly (including literal commas). Missing,
-inherited or malformed rows refuse at exit 2. The file must be a regular file
+inherited or malformed rows and duplicate keys within `gateDerive` refuse at exit 2.
+The file must be a regular file
 of at most 1 MB (a directory, FIFO or device is refused); a file that is not
 valid JSON is refused as exactly that, without echoing its content, all at
 exit 2. Declaration flags cannot be
@@ -9730,10 +9733,10 @@ nen release compare --repo /checkout --left <full-object-sha> \
   --right <full-object-sha> --json
 ```
 
-Compares **whole Git trees**, not a guessed release projection. Both inputs
-must be immutable full 40/64-hex object IDs resolving to commits; branch/tag
-names and abbreviated hashes are refused as unreadable. The result names both
-resolved commit and root-tree SHAs. Different commits with identical trees are
+Compares **whole Git trees**. Both inputs must be full object IDs in the
+repository's storage format, with 40 hex digits for SHA-1 and 64 for SHA-256.
+Git must resolve each ID to the supplied object and peel it to a commit. The
+result names both resolved commit and root-tree SHAs. Different commits with identical trees are
 equal. Missing refs, missing nested trees/blobs, a reachable object whose
 stored content no longer hashes to its ID, or failed/incomplete Git reads never
 report equality: every reachable object is re-hashed (`git rev-list --objects

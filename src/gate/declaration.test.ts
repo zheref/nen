@@ -26,6 +26,14 @@ describe("caller-declared gate path sets (#603)", () => {
     const result = await run(["--paths-from", "commas.json", "--row", "o/n"], ["--files-from", "changed.txt"]);
     expect(result.code, result.err).toBe(0); expect(JSON.parse(result.out).gate).toBe("G4");
   });
+  it("refuses duplicate keys in a gate declaration without echoing them", async () => {
+    writeFileSync(join(root, "duplicates.json"), '{"gateDerive":{"o/n":{"policyPaths":["policy/"],"policyPaths":["elsewhere/"],"processPaths":["docs/"],"unrelated-marker":null,"unrelated-marker":null}}}');
+    const result = await run(["--paths-from", "duplicates.json", "--row", "o/n"], ["--files", "policy/rules.md"]);
+    expect(result.code).toBe(2);
+    expect(result.out).toBe("");
+    expect(result.err).toContain("declares a key twice in gateDerive");
+    expect(result.err).not.toMatch(/policyPaths|unrelated-marker/);
+  });
   // A row or a key that only the PROTOTYPE carries is not declared. Object.prototype
   // is planted with object-valued arrays, so a lookup that skipped the own-property
   // guard would read a well-formed row and derive a gate from it.

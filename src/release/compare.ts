@@ -39,10 +39,17 @@ export function compareTrees(seams: Seams, root: string, left: string, right: st
       if (silentStderr && result.stderr.trim() !== "") throw new Error(`${input}: git ${args[0]} reported a corrupt or unreadable object: ${result.stderr.trim()}`);
       return result.stdout.trim();
     };
-    const sha = git(["rev-parse", "--verify", `${input}^{commit}`]);
+    const format = git(["rev-parse", "--show-object-format=storage"]);
+    const width = format === "sha1" ? 40 : format === "sha256" ? 64 : 0;
+    if (width === 0 || input.length !== width) throw new Error(`${input}: expected a full ${format} object identity`);
+    const exact = git(["rev-parse", "--verify", `${input}^{object}`]);
+    if (exact !== input.toLowerCase()) throw new Error(`${input}: resolved object identity differs from input`);
+    const sha = git(["rev-parse", "--verify", `${exact}^{commit}`]);
     const tree = git(["rev-parse", "--verify", `${sha}^{tree}`]);
-    if (!SHA.test(sha) || !SHA.test(tree)) throw new Error(`${input}: Git returned an incomplete commit/tree identity`);
-    const objects = git(["rev-list", "--objects", "--verify-objects", "--missing=print", "--no-walk", sha], true).split("\n");
+    if (!SHA.test(sha) || !SHA.test(tree) || sha.length !== width || tree.length !== width) {
+      throw new Error(`${input}: Git returned an incomplete commit/tree identity`);
+    }
+    const objects = git(["rev-list", "--objects", "--verify-objects", "--missing=print", "--no-walk", exact], true).split("\n");
     if (!closureComplete(objects, sha, tree)) throw new Error(`${input}: object closure is missing or incomplete`);
     return { input, sha, tree };
   };

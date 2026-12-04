@@ -41,6 +41,19 @@ function fixture(options: { collision?: boolean; advanced?: boolean; fail?: bool
 }
 
 describe("complete open-PR added lines and next stable id (#456)", () => {
+  it("refuses to allocate when the requested base moves during the PR read", () => {
+    const fixtureRun = fixture();
+    let baseReads = 0;
+    const seams: Seams = { ...fixtureRun.seams, run: (command, args, options) => {
+      if (args[3] === "repos/o/n/commits/main" && ++baseReads === 2) {
+        expect(fixtureRun.calls).toContain("repos/o/n/pulls/2");
+        return { spawnFailed: false, code: 0, stdout: JSON.stringify({ sha: D }), stderr: "" };
+      }
+      return fixtureRun.seams.run(command, args, options);
+    } };
+    expect(() => nextId(seams, target, path, "PT", null)).toThrow("base ref moved during the read");
+  });
+
   it("uses the actual PR merge base, not the advanced base tip", () => {
     const f = fixture({ advanced: true }); const report = addedLines(f.seams, target, path, compileEre("^\\| PT-[[:digit:]]+"));
     expect(report.complete).toBe(true);

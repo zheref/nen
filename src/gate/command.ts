@@ -11,6 +11,7 @@ import { changedFiles, changedFilesUsage, CHANGED_FILE_FLAGS, resolveAgainstRepo
 import { resolveRepoRoot } from "../repo/root.js";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { plainLine } from "../cli/plain.js";
+import { refuseDuplicateKeyWithin } from "../schema/gates.js";
 import { derive } from "./derive.js";
 
 const USAGE = `nen gate derive (--policy-paths <a,b> --process-paths <c,d> | --paths-from <file> --row <owner/name>) (--files ... | --files-from ... | --range ...) [--asserted <G2|G4>]
@@ -165,11 +166,18 @@ function readDeclaration(path: string, shown: string): unknown {
   } finally {
     closeSync(fd);
   }
+  let declaration: unknown;
   try {
-    return JSON.parse(text);
+    declaration = JSON.parse(text);
   } catch {
     throw new VerbUsageError(`${label} is not valid JSON`);
   }
+  try {
+    refuseDuplicateKeyWithin(path, text, "gateDerive");
+  } catch {
+    throw new VerbUsageError(`${label} declares a key twice in gateDerive`);
+  }
+  return declaration;
 }
 
 /** gateDerive[row]'s two path lists, read as OWN properties only. */
