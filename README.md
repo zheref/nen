@@ -477,6 +477,38 @@ runs only while the repository variable `NEN_WINDOWS_RUNNER` is `online`,
 and is skipped otherwise — a job queued on a pool with no runner never fails,
 it stays pending and holds every pull request's checks with it.
 
+### Release notification to the Bankai site
+
+`.github/workflows/notify-site.yml` runs on GitHub-hosted Ubuntu when a
+release is published and sends one `source-released` dispatch to
+`zheref/bankai-site`, whose sources refresh then starts at once instead of at
+its next poll ([#660](https://github.com/zheref/nen/issues/660)). It never
+sends for a draft or a prerelease, and a prerelease promoted later to a full
+release is not notified either: promotion fires `released`, not `published`,
+so the site's daily poll picks it up.
+
+The maintainer provisions it (ruling R-2026-11-17-03), and until then a
+published release fails that run, saying the site was not notified; the
+release itself is never touched:
+
+1. Create the Jiraiya GitHub App with repository permission Contents: read
+   and write, nothing else.
+2. Install it on `zheref/bankai-site` only.
+3. Add this repository's secrets `JIRAIYA_APP_ID` and
+   `JIRAIYA_APP_PRIVATE_KEY`.
+4. On the site, set the variable `SOURCE_RELEASE_ACTOR` to the App's bot login
+   (`<app-slug>[bot]`).
+5. Re-run the last red `notify-site` run, or publish the next release, and
+   confirm one `repository_dispatch` run of the site's sources refresh.
+
+**What this credential allows.** This workflow gives the repository a
+credential that can write to the site repository's contents. Anyone who can
+run a workflow with that secret can write there, and a repository secret is
+readable by any workflow run in this repository, not only by this release
+workflow. Hardening options are put to the maintainer on NN-PR-#714: keep the
+two secrets in a GitHub Environment restricted to release tags, and protect
+the receiving repository's default branch against direct writes by the App.
+
 ## The verb surface
 
 `nen --help` lists every command family (51); each
