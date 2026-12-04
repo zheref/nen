@@ -81,7 +81,7 @@ export function checkTagPreconditions(seams: Seams, cwd: string, at: string, nam
       const start = lines.findIndex((line) => versionHeading(line) !== null);
       const openingLine = lines[start] ?? "";
       const opening = versionHeading(openingLine);
-      if (opening?.version !== name || !opening.dated) return { ok: false, exit: 1, reason: `${name} has no current dated CHANGELOG section; Unreleased has not been moved` };
+      if (opening?.version !== name || !opening.dated || !opening.hasReleaseLabel) return { ok: false, exit: 1, reason: `${name} has no current CHANGELOG section with a release date or theme` };
       for (const [index, line] of lines.entries()) {
         const heading = /^(#{2,3})[ \t]+Unreleased(?:[ \t]+#+)?[ \t]*$/i.exec(line);
         if (heading?.[1] === undefined) continue;
@@ -97,7 +97,7 @@ export function checkTagPreconditions(seams: Seams, cwd: string, at: string, nam
       const range = `${previousSha}..${sha}`;
       const section = lines.slice(start, sectionEnd(lines, start, opening.level)).join("\n");
       const fenced: Seams = { ...seams, run: (command, args, runOptions) => seams.run(command, command === GIT ? ["--no-replace-objects", "--no-lazy-fetch", ...args] : args, { ...runOptions, ...(command === GIT ? { env: { ...env, GIT_LITERAL_PATHSPECS: "1" } } : {}) }) };
-      const reconciliation = reconcileChangelog(fenced, cwd, { range, changelogPath: changelog, changelogPathKind: "target-tree", changelogText: section, ownerRepo: target.slug, host, fragmentNames: [] });
+      const reconciliation = reconcileChangelog(fenced, cwd, { range, changelogPath: changelog, changelogPathKind: "target-tree", changelogText: section, ownerRepo: target.slug, host, requireReleaseLabel: true, fragmentNames: [] });
       if (reconciliation.releasePrAllowance?.verdict === "terminal-unreadable" || reconciliation.releasePrAllowance?.verdict === "history-unreadable") throw new Unreadable(reconciliation.releasePrAllowance.detail);
       if (!reconciliation.ok) return { ok: false, exit: 1, reason: `CON-33 range is not reconciled: missing PRs ${reconciliation.missing.join(", ")}` };
     }

@@ -824,7 +824,12 @@ export function executeMerge(
   let state: string | null = null;
   let reread: Readonly<Record<string, unknown>>;
   try {
-    reread = mustJson<Readonly<Record<string, unknown>>>(seams, GH, ["pr", "view", String(prNumber), "--repo", target.slug, "--json", rereadFields]);
+    const answer = mustJson<unknown>(seams, GH, ["pr", "view", String(prNumber), "--repo", target.slug, "--json", rereadFields]);
+    if (answer === null || typeof answer !== "object" || Array.isArray(answer)) {
+      lines.push("nen pr merge: gh accepted the merge, but its outcome could not be confirmed because the response was not a pull request object.");
+      return { ok: true, ran: true, spawnFailed: false, state: null, reread: null, lines };
+    }
+    reread = answer as Readonly<Record<string, unknown>>;
     state = typeof reread["state"] === "string" ? reread["state"] : null;
   } catch (error) {
     if (error instanceof ToolError) {

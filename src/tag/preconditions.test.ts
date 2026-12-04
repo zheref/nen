@@ -118,6 +118,15 @@ describe("release section reconciliation",()=>{
       .replace("## v1.0.0 — 2026-11-03", "### v1.0.0 — Reliability");
     expect(checkTagPreconditions(release(content), "/repo", "HEAD", "v1.0.0", { ...base, mode: "release" })).toMatchObject({ ok: true });
   });
+  it("refuses release sections carrying only a version without a date or theme", () => {
+    const content = text("- Feature").replace("## v1.0.0 — 2026-11-03", "## v1.0.0");
+    const seams = new ScriptedSeams([
+      ...script({ release: true }),
+      git(`show ${sha}:CHANGELOG.md`, { stdout: content }),
+    ]);
+    expect(checkTagPreconditions(seams, "/repo", "HEAD", "v1.0.0", { ...base, mode: "release" }))
+      .toMatchObject({ ok: false, exit: 1, reason: expect.stringContaining("a release date or theme") });
+  });
   it("refuses release reconciliation when Git cannot provide the full merge history", () => {
     const seams = new ScriptedSeams([
       ...script({ release: true }),

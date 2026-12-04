@@ -10435,8 +10435,8 @@ and on origin.
 - `release` is the default. Its previous tag must point to an earlier ancestor.
   It needs a full Git history, an empty or absent Unreleased section, a dated
   target section, no uncollated fragments, and complete PR citations in that
-  target section. The shared changelog convention accepts a version heading
-  with a release theme. Citations must name the origin's GitHub host and repository.
+  target section. The release heading must have a date or a theme.
+  Citations must name the origin's GitHub host and repository.
   Nested change headings belong to their enclosing release. A version
   heading starts a new section, including when its heading level differs.
   The terminal collation-PR allowance reads the changelog path from the

@@ -875,6 +875,18 @@ describe("explicit trusted child autonomy (#570)", () => {
     const ledger = JSON.parse(readFileSync(join(commonDir, ".nen/child-merges.json"), "utf8"));
     expect(ledger.records.map((record: { verdict: string }) => record.verdict)).toEqual(["ready: prepared for head-matched merge", verdict]);
   });
+  it("records accepted merge attempts whose confirmation response is unreadable", async () => {
+    const root = tmpRoot(policy);
+    const commonDir = tmpRoot();
+    const outcome = await child(root, [
+      ...initial(), ...fresh(), commonDirCall(commonDir),
+      { match: `gh pr merge 9 --repo zheref/example --merge --match-head-commit ${head}`, result: {} },
+      { ...stateCall(), result: { stdout: "null" } },
+    ]);
+    expect(outcome.report).toMatchObject({ ok: false, ran: true, outsideAuthority: true });
+    const ledger = JSON.parse(readFileSync(join(commonDir, ".nen/child-merges.json"), "utf8"));
+    expect(ledger.records.at(-1)).toMatchObject({ verdict: "merge authority unconfirmed: unreadable" });
+  });
   it("refuses default and declared human-gated bases before any merge", async () => {
     for (const base of ["main", "release/human"]) {
       const root = tmpRoot(policy); const calls = new ScriptedSeams(initial(base));
