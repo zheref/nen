@@ -23,6 +23,7 @@ import { refuseExtraPositionals } from "../cli/command.js";
 
 import { statSync } from "node:fs";
 import { basename } from "node:path";
+import { plainLine } from "../cli/plain.js";
 import {
   emit,
   requireRepoFlag,
@@ -43,10 +44,11 @@ import { assembleContext, deriveClock, type PrLookup, type ReportContext } from 
 import { assembleObjects, filterEfforts, renderObjects, type ReportObject } from "./objects.js";
 import { assertEffortId } from "../ledger/effort.js";
 import { describeFilter, effortPasses, FILTER_LIST_FLAGS, FILTER_VALUE_FLAGS, readEffortFilter } from "../backlog/filter.js";
-import { assembleRegister, parseDesk, renderRegister, type Desk, type NotationSource } from "./register.js";
+import { assembleRegister, parseDesk, parseReference, renderRegister, type Desk, type NotationSource } from "./register.js";
 import { openTaxonomy } from "../schema/taxonomy.js";
 import { codeFor as productCodeFor, recordedRepoFor } from "../repo/resolve.js";
 import { graphInjection, graphToMermaid, parseGraph, type GraphDocument } from "./graph.js";
+import { deskStarter } from "./desk.js";
 import { renderReport } from "./render.js";
 import { CHECK_CONTRACT, checkReports, runReportCheckSelfTest } from "./check.js";
 
@@ -57,6 +59,18 @@ usage:
   nen report render --template <file> --data <file> --out <file> [--variant <name>] [--graph <file>] [--dry-run] [--repo <path>] [--json]
   nen report mermaid --graph <file>
   nen report check --repo <path> [--variant <name>] [--self-test] [--json]
+  nen report desk [--row <object-ref>] [--json]
+
+desk      Print a valid starting desk as JSON to stdout, with optional top-level
+          fields present. No repository or network reads; the global --repo is
+          accepted and ignored. Save it and pass it to data --register; rows
+          and spendNotes start empty to avoid inventing object identities or
+          ledger efforts. generatedAtLocal and efforts start null: null keeps
+          nen's own clock and every recorded effort; a string or a list of
+          effort names overrides them. --row <object-ref> includes all seven
+          optional row-note strings for that caller-named object, and is
+          refused at exit 2 when it is not an object reference. Field
+          refusals list all errors (the first 50, then a count of the rest).
 
 data      One document describing this branch against --base: the commits, the
           changed files (with a tier from --tiers, or null), the evidence rows
@@ -309,11 +323,12 @@ const SUBCOMMAND_FLAGS: Readonly<Record<string, { values: readonly string[]; boo
     lists: [...FILTER_LIST_FLAGS, "effort"],
   },
   render: { values: ["template", "data", "out", "variant", "graph"], booleans: ["dry-run"] },
+  desk: { values: ["row"], booleans: [] },
   mermaid: { values: ["graph"], booleans: [] },
   check: { values: ["variant"], booleans: ["self-test"] },
 };
 
-const SUBCOMMANDS: readonly string[] = ["data", "render", "mermaid", "check"];
+const SUBCOMMANDS: readonly string[] = ["data", "render", "mermaid", "check", "desk"];
 
 const FAMILY_VALUES = [
   ...new Set(Object.values(SUBCOMMAND_FLAGS).flatMap((spec): readonly string[] => spec.values)),
@@ -957,6 +972,20 @@ export const reportCommand: Command = {
   run(context: CommandContext): number | Promise<number> {
     const subcommand = requireSubcommand("report", context.args, SUBCOMMANDS);
     refuseForeignFlags(subcommand, context);
+    if (subcommand === "desk") {
+      refuseExtraPositionals(context.args, 2);
+      const row = context.args.values["row"];
+      if (row !== undefined && plainLine(row) !== row) throw new VerbUsageError("--row must not contain terminal control or invisible characters");
+      if (row !== undefined && parseReference(row) === null) {
+        throw new VerbUsageError(
+          `--row '${row}' is not an object reference -- notation ('HA-PR-#87'), '<owner>/<name>#87', or bare ('pr#87', 'issue#85', '87').`,
+        );
+      }
+      const document = deskStarter(row);
+      parseDesk(document, "report desk starter");
+      emit(context.io, true, document, []);
+      return 0;
+    }
     if (subcommand === "data") return runData(context);
     if (subcommand === "mermaid") return runMermaid(context);
     if (subcommand === "check") return runCheck(context);

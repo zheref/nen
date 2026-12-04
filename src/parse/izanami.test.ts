@@ -2175,6 +2175,10 @@ describe("izanami's read-only row for wc ahead is tied to doAhead's refusals (zh
   });
 });
 
+it("classifies the desk starter as read-only", () => {
+  expect(classifyCommand("nen report desk --row pr#1").classification).toBe("read-only");
+});
+
 it("classifies runner summary as read-only", () => {
   expect(classifyCommand("nen runner summary --plan plan.json --after 2026-11-24T12:00:00Z").classification).toBe("read-only");
 });
