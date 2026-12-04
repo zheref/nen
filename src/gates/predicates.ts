@@ -1751,6 +1751,7 @@ export function producerScopedChecks(
   rawChecks: readonly RollupEntry[],
   reduced: readonly RollupEntry[],
   producerCtx: ProducerContext,
+  cancellation?: Parameters<typeof latestChecks>[1],
 ): readonly RollupEntry[] {
   const producer = identity?.roundCheckProducer ?? null;
   const pattern = identity?.roundCheckPattern ?? null;
@@ -1760,6 +1761,7 @@ export function producerScopedChecks(
       const name = rollupEntryCheckName(entry);
       return name === null || !pattern.test(name) || matchProducer(producer, rollupProducerEvidence(entry), producerCtx).verdict !== "mismatch";
     }),
+    cancellation,
   );
 }
 

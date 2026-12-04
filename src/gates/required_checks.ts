@@ -77,7 +77,7 @@ export function requiredChecks(
       check.kind === "check_run" && check.checkSuiteId != null ? [check.checkSuiteId] : []));
     const matchingWorkflows = new Set((runs ?? []).filter((run) => suites.has(run.suiteId)).map((run) => run.workflowId));
     const blockingRuns = [...latestRuns.values()].filter((run) =>
-      (matchingWorkflows.has(run.workflowId) || (matches.length === 0 && appId === null && run.name === name)) &&
+      (matchingWorkflows.has(run.workflowId) || (matches.every((check) => check.kind === "status_context") && appId === null && run.name === name)) &&
       (incomplete(run) || run.conclusion === null) &&
       !matches.some((check) => check.kind === "check_run" && check.checkSuiteId === run.suiteId &&
         Date.parse(check.startedAt ?? check.completedAt ?? "") >= run.time));

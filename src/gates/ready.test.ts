@@ -124,6 +124,28 @@ describe("required checks at head (#659)", () => {
     expect(evaluation.line).toContain("failed head workflows with unconfirmed context links: Readiness gate (STARTUP_FAILURE)");
   });
 
+  it("a green legacy status cannot hide a same-name jobless workflow failure", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "package", appId: null }],
+      checks: [greenCheck(), { context: "package", state: "SUCCESS" }],
+      required_workflow_runs: [{
+        head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "package",
+        conclusion: "action_required", run_started_at: "2025-06-01T11:00:00Z",
+      }],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("package (ACTION_REQUIRED)");
+  });
+
+  it.each(["ACTION_REQUIRED", "STARTUP_FAILURE"])("names a newer %s above an earlier skip", (conclusion) => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      checks: [
+        { ...greenCheck(), conclusion: "SKIPPED", startedAt: "2025-06-01T10:00:00Z" },
+        { ...greenCheck(), conclusion, startedAt: null, completedAt: "2025-06-01T11:00:00Z" },
+      ],
+    }), OPTIONS);
+    expect(evaluation.line).toContain(`ci / build (${conclusion})`);
+  });
+
   it("does not hide a required cancellation behind a same-name legacy status", () => {
     const evaluation = evaluateReady(IDENTITIES, readyState({
       required_check_contexts: [{ name: "ci / build", appId: null }],
@@ -1664,6 +1686,44 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     expect(evaluation.line).toContain(classification);
     expect(evaluation.line.split("Next action:")).toHaveLength(2);
     expect(evaluation.line.split("Next action:")[1]).toMatch(next);
+  });
+
+  it.each(["CANCELLED", "ACTION_REQUIRED"])("prints one next action for a terminal %s reviewer check", (conclusion) => {
+    const evaluation = evaluateReady(OWN, readyState({
+      head_observed_at: "2025-06-01T11:15:00Z",
+      reviewers: "bugbot",
+      checks: [greenCheck(), { name: "Cursor Bugbot", status: "COMPLETED", conclusion }],
+      reviews: [],
+    }), OPTIONS);
+    expect(evaluation.line).toContain(conclusion);
+    expect(evaluation.line.split("Next action:")).toHaveLength(2);
+    expect(evaluation.line).toContain("stop for the maintainer");
+  });
+
+  it("an unrelated App's running round check cannot extend the enrolment grace", () => {
+    const identities = parseGateIdentities("/fake/nen/gates.json", {
+      version: 1,
+      reviewers: [{
+        name: "observer", login_pattern: { pattern: "^observer$", ignoreCase: false },
+        round_check_pattern: { pattern: "^observer round$", ignoreCase: false },
+        round_check_producer: { app: { slug: "trusted-review", id: 10 } },
+      }],
+      approval_policy: "review-round-only",
+      default_approvers: [],
+      base_reviewers: ["observer"],
+      delivery: { author_pattern: { pattern: "^maintainer$", ignoreCase: false }, head_ref_prefixes: ["deliver/"] },
+    });
+    const evaluation = evaluateReady(identities, readyState({
+      head_observed_at: "2025-06-01T11:00:00Z",
+      reviews: [],
+      checks: [greenCheck(), {
+        name: "observer round", status: "IN_PROGRESS", startedAt: "2025-06-01T11:55:00Z",
+        checkSuite: { databaseId: 22, app: { slug: "different-review", databaseId: 11 } },
+      }],
+    }), OPTIONS);
+    expect(rowOf(evaluation, "rounds-owed").reason).toContain("never enrolled at head");
+    expect(rowOf(evaluation, "rounds-owed").reason).toContain("Next action: stop for the maintainer");
+    expect(evaluation.line).not.toContain("wait up to");
   });
 
   it("prints the reviewer action when the reviewer's required check never enrolled", () => {

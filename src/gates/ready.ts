@@ -347,6 +347,7 @@ import {
   eventRoundFacts,
   roundsAtHead,
   quorumExcusedRounds,
+  producerScopedChecks,
   resolveDeclaredExclusions,
   reviewsAllApprovedAtHead,
   reviewerReviewCheckPattern,
@@ -363,6 +364,7 @@ import {
   type QuorumResult,
   type ReviewerRoundFacts,
   type RoundAtHead,
+  type RoundInputs,
   type RoundPolicy,
   type UnapprovedApprover,
 } from "./predicates.js";
@@ -376,7 +378,7 @@ import {
 import { producerOptInWarnings, untilText, type GateIdentities } from "../schema/gates.js";
 import { exactLoginPattern } from "../schema/pattern.js";
 import { rollupEntryLabel, rollupEntryStatus, type RollupEntry } from "../github/types.js";
-import type { RunPullRequest, WorkflowRunEvidence } from "./producer.js";
+import { producerContext, type RunPullRequest, type WorkflowRunEvidence } from "./producer.js";
 import type { VersionCollisionLimb, VersionCollisionResult } from "./version_collision_result.js";
 
 // ── tiny jq equivalents ──────────────────────────────────────────────────────
@@ -1032,7 +1034,8 @@ export function describeQuorum(quorum: QuorumResult): string {
 
 interface ReviewerAction {
   readonly text: string;
-  readonly pendingChecks: ReadonlySet<string>;
+  readonly detail: string;
+  readonly checkEvidence: readonly { readonly name: string; readonly conclusion: string }[];
   readonly checkPatterns: readonly RegExp[];
 }
 
@@ -1042,7 +1045,7 @@ function reviewNextAction(
   owed: readonly OwedRound[],
   members: readonly QuorumMember[],
   quorumDeficit: number,
-  checks: readonly RollupEntry[],
+  inputs: RoundInputs,
   state: Record<string, unknown>,
   options: EvaluateOptions,
 ): ReviewerAction {
@@ -1051,11 +1054,12 @@ function reviewNextAction(
   const names = new Set([...owed.map((item) => item.reviewer), ...members.map((member) => member.reviewer)]);
   const facts: string[] = [];
   const waits: number[] = [];
-  const pendingChecks = new Set<string>();
+  const checkEvidence: { name: string; conclusion: string }[] = [];
   const checkPatterns: RegExp[] = [];
   let expiredMandatory = false;
   let availableQuorum = 0;
-  const latest = latestChecks(checks, "judge-latest");
+  const latest = latestChecks(inputs.checks, "judge-latest");
+  const producer = producerContext(inputs.workflowRuns, inputs.pullRequest);
   for (const name of names) {
     const member = members.find((item) => item.reviewer === name);
     const obligation = owed.find((item) => item.reviewer === name);
@@ -1063,14 +1067,15 @@ function reviewNextAction(
     const patterns = [identity?.enrolmentCheckPattern, identity?.roundCheckPattern, identity?.reviewCheckPattern]
       .filter((pattern): pattern is RegExp => pattern != null);
     checkPatterns.push(...patterns);
-    const matchingChecks = latest.filter((entry) =>
+    const scoped = producerScopedChecks(identity, inputs.checks, latest, producer, "judge-latest");
+    const matchingChecks = scoped.filter((entry) =>
       entry.kind === "check_run" && patterns.some((pattern) => pattern.test(entry.name ?? "")));
+    for (const entry of matchingChecks) {
+      const label = rollupEntryLabel(entry);
+      if (label !== null) checkEvidence.push({ name: label, conclusion: rollupEntryStatus(entry) ?? "PENDING" });
+    }
     const running = matchingChecks.filter((entry) =>
       entry.kind === "check_run" && entry.conclusion === null && entry.status !== "COMPLETED");
-    for (const entry of running) {
-      const label = rollupEntryLabel(entry);
-      if (label !== null) pendingChecks.add(label);
-    }
     const pending = running[0];
     const hasCheck = matchingChecks.length > 0 || (member?.roundCheck != null && member.roundCheck.state !== "absent");
     const requested = member?.requested === true || obligation?.reason === "review-requested-not-yet-posted";
@@ -1110,7 +1115,7 @@ function reviewNextAction(
   const action = waits.length > 0 && !expiredMandatory && availableQuorum >= quorumDeficit
     ? `wait up to ${Math.min(...waits)} min for reviewer evidence, then recheck.`
     : "stop for the maintainer to restore a reviewer that can post the required round.";
-  return { text: `${detail} Next action: ${action}`, pendingChecks, checkPatterns };
+  return { text: `${detail} Next action: ${action}`, detail, checkEvidence, checkPatterns };
 }
 
 /** `unapproved_approvers`' two message forms, one per CON-32(b) reading. */
@@ -1581,8 +1586,8 @@ export function evaluateReady(
     // A green row still names what it admitted without a build (zheref/nen#331),
     // and what a DECLARATION dropped from it, with the ruling's reason
     // (zheref/nen#249): an exclusion never widens the verdict silently.
-    const unchecked = uncheckedChecks(checksExcluded);
     const latest = latestChecks(checksExcluded, "judge-latest");
+    const unchecked = uncheckedChecks(latest);
     const undetermined = latest.filter(readinessUndetermined);
     if (undetermined.length > 0) {
       const names = undetermined.map((entry): string =>
@@ -1935,7 +1940,7 @@ export function evaluateReady(
         const quorumDeficit = missing.length === 0 || quorum === undefined || bindingMembers === undefined
           ? 0
           : Math.min(quorum.minimum, bindingMembers.length) - bindingMembers.filter((member) => member.round !== null).length;
-        reviewerAction = reviewNextAction(identities, stillOwed, missing, quorumDeficit, roundInputs.checks, state, options);
+        reviewerAction = reviewNextAction(identities, stillOwed, missing, quorumDeficit, roundInputs, state, options);
         owedRow = failed((owedRow.reason ?? "not-ready") + reviewerAction.text, quorum);
       }
       const covered = new Set(excused.map((entry): string => entry.reviewer));
@@ -2029,15 +2034,25 @@ export function evaluateReady(
   // row's sentence.
   const ready = firstFailed === undefined && firstUnknown === undefined;
   const checkBlockers = checkFacts.filter((check) => !check.excluded && !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(check.conclusion));
-  const reviewChecksBlock = reviewerAction !== undefined && firstFailed?.id === "checks-green" &&
-    checksRow.status === "failed" && firstFailed.reason === checksRow.reason && checkBlockers.length > 0 &&
-    checkBlockers.every((check) => check.conclusion === "MISSING"
-      ? reviewerAction?.checkPatterns.some((pattern) => pattern.test(check.name))
-      : ["PENDING", "EXPECTED"].includes(check.conclusion) && reviewerAction?.pendingChecks.has(check.name));
+  let checkAction = "";
+  if (reviewerAction !== undefined && firstFailed?.id === "checks-green" && checksRow.status === "failed" &&
+      firstFailed.reason === checksRow.reason && checkBlockers.length > 0) {
+    const { detail, text, checkEvidence, checkPatterns } = reviewerAction;
+    const matches = (a: { readonly name: string; readonly conclusion: string }, b: typeof a): boolean =>
+      a.name === b.name && a.conclusion === b.conclusion;
+    const allReviewerChecks = checkBlockers.every((check) =>
+      checkEvidence.some((known) => matches(check, known)) ||
+      (requiredFailures.some((requiredFailure) => matches(check, requiredFailure)) &&
+        checkPatterns.some((pattern) => pattern.test(check.name))));
+    if (allReviewerChecks) {
+      const terminal = checkBlockers.some((check) => !["PENDING", "EXPECTED", "MISSING"].includes(check.conclusion));
+      checkAction = terminal ? `${detail} Next action: stop for the maintainer to recover the failed reviewer check.` : text;
+    }
+  }
   const line = ready
     ? humanMergeNote === null ? "ready" : `ready for the human merge decision: ${humanMergeNote}`
     : firstFailed !== undefined
-      ? (firstFailed.reason ?? "not-ready") + (reviewChecksBlock ? reviewerAction?.text ?? "" : "")
+      ? (firstFailed.reason ?? "not-ready") + checkAction
       : `not-ready: ${firstUnknown?.clause ?? "CON-32"} could not be judged — ${firstUnknown?.missing ?? "a fact was missing"}`;
 
   return {
