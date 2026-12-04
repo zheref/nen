@@ -59,6 +59,7 @@ import { reviewCommand } from "../review/command.js";
 import { runCommand } from "../run/command.js";
 import { runnerCommand } from "../runner/command.js";
 import { scaffoldCommand } from "../scaffold/command.js";
+import { scorecardCommand } from "../scorecard/command.js";
 import { sessionCommand } from "../session/command.js";
 import { shuCommand } from "../shu/command.js";
 import { specCommand } from "../spec/command.js";
@@ -67,6 +68,7 @@ import { stageCommand } from "../stage/command.js";
 import { stopCommand } from "../stop/command.js";
 import { surfaceCommand } from "../surface/command.js";
 import { tagCommand } from "../tag/command.js";
+import { toolCommand } from "../tool/command.js";
 import { testsCommand } from "../tests/command.js";
 import { usageCommand } from "../usage/command.js";
 import { wakeCommand } from "../wake/command.js";
@@ -109,6 +111,7 @@ export const COMMANDS: readonly Command[] = [
   runCommand,
   runnerCommand,
   scaffoldCommand,
+  scorecardCommand,
   sessionCommand,
   shuCommand,
   specCommand,
@@ -118,6 +121,7 @@ export const COMMANDS: readonly Command[] = [
   surfaceCommand,
   tagCommand,
   testsCommand,
+  toolCommand,
   usageCommand,
   wakeCommand,
   warmupCommand,

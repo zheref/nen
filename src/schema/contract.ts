@@ -73,6 +73,7 @@ import {
   requireString,
   SchemaError,
 } from "./errors.js";
+import { exactPathProblem } from "../report/patterns.js";
 import { matchesGlob } from "../shu/evidence/glob.js";
 import { CAPTURE_DIRECTORY } from "../shu/coverage/capture.js";
 import { catastrophicShape } from "./pattern.js";
@@ -198,6 +199,8 @@ export interface DependencyBlock {
 }
 
 export interface Lane {
+  /** Optional repository-relative changed-file selectors; absent means undeclared. */
+  readonly paths?: readonly string[];
   readonly name: string;
   readonly stack: string;
   /** Repo-relative working directory for every verb in this lane. */
@@ -986,9 +989,17 @@ export function parseDependencyBlock(path: string, value: unknown): DependencyBl
   };
 }
 
+function lanePaths(path: string, pointer: string, value: unknown): readonly string[] {
+  return requireArray(path, pointer, value).map((entry, index) => {
+    const at = `${pointer}[${index}]`; const pattern = requireString(path, at, entry);
+    if (!pattern.trim() || pattern.startsWith("/") || /^[A-Za-z]:/.test(pattern) || /[\\\x00-\x1f\x7f[\]{}!]/.test(pattern) || pattern.split("/").some(part => ["", ".", ".."].includes(part)) || pattern.split("/").some(part => part.includes("**") && part !== "**")) throw new SchemaError(path, at, "lane paths must be repository-relative globs using only *, ** (whole segment), and ?; no traversal, braces, brackets, negation or controls");
+    return pattern;
+  });
+}
+
 function parseLanes(path: string, value: unknown): Record<string, Lane> {
   const record = requireRecord(path, "project.lanes", value);
-  const lanes: Record<string, Lane> = {};
+  const lanes: Record<string, Lane> = Object.create(null) as Record<string, Lane>;
   for (const [name, entry] of Object.entries(record)) {
     if (name.startsWith("$")) continue;
     const pointer = `project.lanes.${name}`;
@@ -998,6 +1009,7 @@ function parseLanes(path: string, value: unknown): Record<string, Lane> {
       stack: requireString(path, `${pointer}.stack`, raw["stack"]),
       // Match stdoutTo's lexical boundary, including Windows paths on POSIX.
       cwd: requireStdoutTo(path, `${pointer}.cwd`, raw["cwd"]),
+      ...(raw["paths"] === undefined ? {} : { paths: lanePaths(path, `${pointer}.paths`, raw["paths"]) }),
       raw,
     };
   }
@@ -1610,6 +1622,29 @@ function refuseSelectionOverlap(path: string, verbs: Readonly<Record<string, Rea
   }
 }
 
+/** Validate the coverage tool's declared exclusions without reading its configuration. */
+function checkCoverageExclusions(path: string, pointer: string, verb: string, invocation: Invocation): void {
+  const value = invocation.raw["exclusions"];
+  if (value === undefined) return;
+  const field = `${pointer}.exclusions`;
+  if (verb !== "coverage" || invocation.kind === "unsupported") {
+    throw new SchemaError(path, field, "exclusions belongs only on a runnable coverage row");
+  }
+  for (const [index, entry] of requireArray(path, field, value).entries()) {
+    const pattern = requireString(path, `${field}[${index}]`, entry);
+    const relativePattern = requireRepoGlob(path, `${field}[${index}]`, pattern.startsWith("=") ? pattern.slice(1) : pattern);
+    const segments = relativePattern.split("/");
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(relativePattern) || segments.some((segment, at): boolean =>
+      segment === "." || segment === ".." || (segment === "" && at !== segments.length - 1))) {
+      throw new SchemaError(path, `${field}[${index}]`, "an exclusion must be repo-relative with no control characters, empty interior, '.' or '..' segments");
+    }
+    const problem = exactPathProblem(pattern);
+    if (pattern.trim() === "" || problem !== null) {
+      throw new SchemaError(path, `${field}[${index}]`, problem ?? "an exclusion pattern must not be empty");
+    }
+  }
+}
+
 function parseVerbs(
   path: string,
   value: unknown,
@@ -1630,6 +1665,7 @@ function parseVerbs(
       // `resume:pdf`; a closed verb list here would make this file nen's.
       refuseStallOnTests(path, `${pointer}.${verb}`, verb, invocation);
       parsed[verb] = withSelection(path, `${pointer}.${verb}`, verb, parseInvocation(path, `${pointer}.${verb}`, invocation));
+      checkCoverageExclusions(path, `${pointer}.${verb}`, verb, parsed[verb]);
     }
     // EMPTY IS REFUSED AT BOTH LEVELS, exactly as `project.lanes` refuses it,
     // and for the same reason: `$`-prefixed metadata is skipped above, so a map

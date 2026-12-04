@@ -1,19 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, statSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { runFamily } from "../index.js";
 import { parseArgs } from "../cli/args.js";
 import { mergeFlags } from "../cli/command.js";
 import { ScriptedSeams } from "../seam/scripted.js";
+import { makeTempDir } from "../testing/tempdir.js";
 import { evaluate, freeze, hash, parseFrozen, parseItem, parseSpec, type Item, type Tracker } from "./model.js";
 import { goalCommand, hookInput, hookOutput, runGoal } from "./command.js";
 import * as ledger from "../ledger/lock.js";
 import { githubTracker } from "./tracker.js";
 
-const dirs: string[] = [];
-function temp(): string { const d = mkdtempSync(join(tmpdir(), "nen-goal-")); dirs.push(d); return d; }
-afterEach(() => { vi.restoreAllMocks(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+function temp(): string { return makeTempDir("nen-goal-"); }
+afterEach(() => { vi.restoreAllMocks(); });
 const at = "2026-11-11T12:00:00Z";
 const item = (number: number, state: Item["state"] = "OPEN", kind: Item["kind"] = "issue"): Item => ({ number, state, kind, url: `https://github.com/o/r/issues/${number}`, closedAt: state === "OPEN" ? null : at });
 const definition = (conditions: unknown[] = [{ kind: "issues-closed", numbers: [1, 2] }]): unknown => ({ contract: "nen.goal/v1", target: "o/r", conditions, all: true });

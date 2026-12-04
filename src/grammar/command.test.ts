@@ -55,17 +55,15 @@ describe("nen parse <skill> -- the generic --grammar/--line engine (main's own f
     expect((await capture(["parse", "my-skill"])).code).toBe(2);
   });
 
-  // zheref/nen#170: `--line ""` used to be refused ("the line must open with
-  // the literal 'at'") on a grammar whose only clause is optional, while
-  // `--line "at"` exited 0 with the clause absent -- so the ORDINARY
-  // invocation of such a skill was the one spelling a caller had to know.
+  // zheref/nen#170, narrowed by #366: a fully bracketed clause accepts an
+  // EMPTY --line with the clause absent; an unbracketed introducer (`at
+  // [<gate>]`) is the spelling for which a bare 'at' parses instead.
   it("accepts an EMPTY --line when every clause of the grammar is optional", async () => {
-    const empty = await capture(["parse", "jutaisho", "--grammar", "at [<gate:G2|G4>]", "--line", ""]);
+    const empty = await capture(["parse", "jutaisho", "--grammar", "[at <gate:G2|G4>]", "--line", ""]);
     expect(empty.code).toBe(0);
     expect(empty.out).toEqual(["gate: (clause absent)"]);
     expect(empty.err).toEqual([]);
 
-    // Identical to the bare-literal spelling, which is the point.
     const bare = await capture(["parse", "jutaisho", "--grammar", "at [<gate:G2|G4>]", "--line", "at"]);
     expect(bare.code).toBe(0);
     expect(bare.out).toEqual(empty.out);
@@ -482,5 +480,175 @@ describe("nen parse izanagi/izanami -- dispatch through the merged family", () =
 describe("nen parse -- refuses an invocation with no skill named", () => {
   it("exits 2", async () => {
     expect((await capture(["parse"])).code).toBe(2);
+  });
+});
+
+describe("published kage-bunshin grammar (#593)", () => {
+  const urls = "https://github.com/zheref/hatsu/issues/470 https://github.com/zheref/nen/issues/300";
+  it("takes its published invocation without a custom template and reports absent cap", async () => {
+    const result = await capture(["parse", "kage-bunshin", `${urls} --parallel`, "--json"], [], { json: true });
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.out.join("\n"));
+    expect(parsed.slots[0].items).toEqual(urls.split(" "));
+    expect(parsed.echo).toContain("cap: (clause absent)");
+    const capped = await capture(["parse", "kage-bunshin", "--line", `${urls} --parallel --cap 3`]);
+    expect(capped.code).toBe(0);
+    expect(capped.out).toContain("cap: 3");
+  });
+  it("names missing mode, unknown mode and missing issues", async () => {
+    for (const [line, slot] of [[urls, "mode"], [`${urls} --unknown`, "mode"], ["--parallel", "urls"]]) {
+      const result = await capture(["parse", "kage-bunshin", `--line=${line}`]);
+      expect(result.code).toBe(2);
+      expect(result.err.join(" ")).toContain(`<${slot}>`);
+    }
+  });
+  it("passes first-anchor syntax through the public command", async () => {
+    const result = await capture(["parse", "bankai-rule", "--grammar", "<from:a|b> to <to:a|b> [ruling <text>]{first}", "--line", "a to b ruling x maps to y; the ruling is map"]);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("text: x maps to y; the ruling is map");
+  });
+});
+
+
+it("refuses mixed line sources and passthrough for kage-bunshin", async () => {
+  const line = "https://github.com/zheref/nen/issues/300 --parallel";
+  for (const args of [
+    [line, "--line", line],
+    [line, "--", "discarded"],
+  ]) {
+    const result = await capture(["parse", "kage-bunshin", ...args]);
+    expect(result.code).toBe(2);
+    expect(result.out).toEqual([]);
+  }
+});
+
+// Existing skills may still publish the same grammar explicitly.
+it("keeps an explicit kage-bunshin grammar usable for existing callers", async () => {
+  const urls = "https://github.com/zheref/hatsu/issues/470 https://github.com/zheref/nen/issues/300";
+  const result = await capture(["parse", "kage-bunshin", "--grammar", "<urls>{ } --<mode:sequential|parallel> [--cap <cap>]", "--line", `${urls} --parallel`, "--json"], [], { json: true });
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.out.join("\n")).slots[0].items).toEqual(urls.split(" "));
+});
+
+
+describe("NN#366 literal boundaries", () => {
+  it.each(["backlog-loop stalls on a closed issue", "backlog-loop stalls", "backlog_repo", "backlog/repo", "backlog.repo", "backlogé", "backlog:repo"])("AC-1 refuses a token containing the literal: %s", async (line) => {
+    const result = await capture(["parse", "classify", "--grammar", "backlog [<repo>]", "--line", line, "--json"], [], { json: true });
+    expect(result.code).toBe(2);
+    const parsed = JSON.parse(result.out.join("\n")) as { ok: boolean; slots: unknown[]; corrected: string | null };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.slots).toEqual([]);
+    expect(parsed.corrected).toBe("classify backlog");
+  });
+  it.each(["", "  ", "\t"])("AC-2 requires an unbracketed leading literal: %j", async (line) => {
+    const result = await capture(["parse", "classify", "--grammar", "backlog [<repo>]", "--line", line]);
+    expect(result.code).toBe(2);
+    expect(result.err.join("\n")).toContain("literal 'backlog'");
+  });
+  it.each(["backlog", "BACKLOG", "backlog\tzheref/nen", "backlog board renders twice"])("preserves complete literal tokens and free tails: %s", async (line) => {
+    expect((await capture(["parse", "classify", "--grammar", "backlog [<repo>]", "--line", line])).code).toBe(0);
+  });
+  it("fully bracketed clauses remain optional", async () => {
+    expect((await capture(["parse", "classify", "--grammar", "[backlog <repo>]", "--line", ""])).code).toBe(0);
+  });
+});
+
+
+describe("NN#366 review edge cases", () => {
+  it.each(["戻る先", "部署-prod"])("refuses a longer token following a non-ASCII literal: %s", async (line) => {
+    const literal = line.startsWith("戻る") ? "戻る" : "部署";
+    expect((await capture(["parse", "demo", "--grammar", `${literal} [<repo>]`, "--line", line])).code).toBe(2);
+  });
+  it.each(["戻る", "部署"])("accepts a complete non-ASCII literal: %s", async (literal) => {
+    expect((await capture(["parse", "demo", "--grammar", `${literal} [<repo>]`, "--line", literal])).code).toBe(0);
+    expect((await capture(["parse", "demo", "--grammar", `${literal} [<repo>]`, "--line", `${literal} target`])).code).toBe(0);
+  });
+  it.each(["at", "at first", "at first at second"])("reserves the required leading literal before a repeated optional one: %s", async (line) => {
+    const result = await capture(["parse", "demo", "--grammar", "at [<target>] [at <fallback>]", "--line", line], [], { json: true });
+    expect(result.code).toBe(0);
+    const value = JSON.parse(result.out.join("\n")) as { slots: { name: string; value: string }[] };
+    expect(value.slots).toEqual(line === "at" ? [] : line === "at first" ? [{ name: "target", value: "first", suffix: false }] : [{ name: "target", value: "first", suffix: false }, { name: "fallback", value: "second", suffix: false }]);
+  });
+  it("refuses a mixed word/symbol introducer rather than discarding its required word", async () => {
+    const result = await capture(["parse", "demo", "--grammar", "backlog [@<repo>]", "--line", ""]);
+    expect(result.code).toBe(2);
+    expect(result.err.join("\n")).toMatch(/word.*symbol|symbol.*word/);
+  });
+});
+
+
+describe("NN#366 an unbracketed leading clause may be omitted when a later clause supplies the line", () => {
+  // Hatsu's documented shapes, exit 0 on main before #366 and again after it.
+  it.each([
+    ["on [<lane>] against [<base>]", "against origin/main", ["lane: (clause absent)", "base: origin/main"]],
+    ["for [<scope>] as [<variant:final|register>]", "as final", ["scope: (clause absent)", "variant: final"]],
+    ["for [<path>] to [<tag>] as [<mode:check|sync>]", "as check", ["path: (clause absent)", "tag: (clause absent)", "mode: check"]],
+    ["for [<scope:code|ui>] against [<base>]", "against main", ["scope: (clause absent)", "base: main"]],
+  ])("%s + %j", async (grammar, line, echo) => {
+    const result = await capture(["parse", "demo", "--grammar", grammar, "--line", line]);
+    expect(result.code).toBe(0);
+    expect(result.out).toEqual(echo);
+    expect(result.err).toEqual([]);
+  });
+  it.each(["", "  "])("still refuses an empty line against the unbracketed leading literal: %j", async (line) => {
+    const result = await capture(["parse", "demo", "--grammar", "on [<lane>] against [<base>]", "--line", line, "--json"], [], { json: true });
+    expect(result.code).toBe(2);
+    const parsed = JSON.parse(result.out.join("\n")) as { ok: boolean; problems: string[] };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.problems.join(" ")).toContain("literal 'on'");
+  });
+});
+
+describe("amended #366: a bracketed introducer with no value refuses", () => {
+  const grammar = "<source> [to <target>] [--dry-run]";
+  it.each([
+    ["FI-PR-#42 to", "hiraishin FI-PR-#42"],
+    ["FI-PR-#42 to --dry-run", "hiraishin FI-PR-#42 --dry-run"],
+  ])("%j exits 2 naming <target>, with a corrected line that reparses", async (line, corrected) => {
+    const result = await capture(["parse", "hiraishin", "--grammar", grammar, "--line", line, "--json"], [], { json: true });
+    expect(result.code).toBe(2);
+    const parsed = JSON.parse(result.out.join("\n")) as { ok: boolean; problems: string[]; corrected: string | null };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.problems).toEqual([expect.stringContaining("<target> is introduced by 'to'")]);
+    expect(parsed.corrected).toBe(corrected);
+    const reparse = await capture(["parse", "hiraishin", "--grammar", grammar, "--line", corrected.slice("hiraishin ".length)]);
+    expect(reparse.code).toBe(0);
+  });
+  it.each([
+    ["<repo> [--cap <cap>]", "r --cap", "x r"],
+    ["[onto <x>]", "onto", "x"],
+  ])("%s + %j refuses with the introducer dropped", async (grammar, line, corrected) => {
+    const result = await capture(["parse", "x", "--grammar", grammar, `--line=${line}`, "--json"], [], { json: true });
+    expect(result.code).toBe(2);
+    expect((JSON.parse(result.out.join("\n")) as { corrected: string }).corrected).toBe(corrected);
+  });
+  it.each([
+    [grammar, "FI-PR-#42 to to", "FI-PR-#42 to"],
+    ["<repo> [--cap <cap>]", "x --cap --cap", "x --cap"],
+    [grammar, "a to b to", "a to b"],
+  ])("%s + %j: a repeated introducer offers no correction that refuses again or moves a value", async (template, line, first) => {
+    const result = await capture(["parse", "hiraishin", "--grammar", template, `--line=${line}`, "--json"], [], { json: true });
+    expect(result.code).toBe(2);
+    const parsed = JSON.parse(result.out.join("\n")) as { ok: boolean; slots: { value: string }[]; corrected: string | null };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.slots[0]?.value).toBe(first);
+    expect(parsed.corrected).toBeNull();
+    const text = await capture(["parse", "hiraishin", "--grammar", template, `--line=${line}`]);
+    expect(text.err.join("\n")).not.toContain("Corrected line:");
+  });
+  it("leaves supplied and omitted bracketed clauses alone", async () => {
+    expect((await capture(["parse", "hiraishin", "--grammar", grammar, "--line", "FI-PR-#42 to main --dry-run"])).code).toBe(0);
+    expect((await capture(["parse", "hiraishin", "--grammar", grammar, "--line", "FI-PR-#42 --dry-run"])).code).toBe(0);
+  });
+  it.each([["at [<gate>]", "at"], ["from [<base>]", "from"], ["backlog [<repo>]", "backlog"]])(
+    "an introducer OUTSIDE the brackets is complete alone: %s + %j",
+    async (grammar, line) => {
+      const result = await capture(["parse", "x", "--grammar", grammar, "--line", line]);
+      expect(result.code).toBe(0);
+      expect(result.out).toEqual([expect.stringMatching(/: \(clause absent\)$/)]);
+    },
+  );
+  it("symbol introducers keep their accepted empty segment", async () => {
+    expect((await capture(["parse", "state", "--grammar", "<repo>[@<gate>]", "--line", "hatsu@"])).code).toBe(0);
   });
 });

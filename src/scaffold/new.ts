@@ -8,7 +8,10 @@
 // own source tree is that framework's job, and every step of it here would be
 // nen deciding a project's shape from a catalogue entry.
 //
-// EVERY POST-STEP IS PRINTED AND NONE IS RUN. No repository is initialised, no
+// TEMPLATE POST-STEPS ARE PRINTED AND NONE IS RUN. Native seats instead
+// return a declared handoff; only the command layer can execute the selected
+// generator under --run-native. This planning module never starts a process.
+// No repository is initialised here, no
 // dependency is installed, no native project is generated, and no network call
 // is made -- including the toolchain check, which `scaffold init` runs and this
 // verb only names. Writing into a fresh directory and writing to the host are
@@ -35,6 +38,8 @@ import {
   type Workflow,
 } from "../schema/workflow.js";
 import { detect } from "../shu/detect.js";
+import type { NativeExecution } from "./native-types.js";
+import { initStep, nativePlan, quote, refuseUnprintableDir } from "./native.js";
 import { PROGRAM } from "../version.js";
 import { renderCommitMsgHook, renderPreCommitHook, writeHookFile, type HookSpec } from "./hook.js";
 import { PRE_COMMIT_HOOK, bootstrapRef, type ScaffoldWrite, type WriteAction } from "./init.js";
@@ -62,6 +67,7 @@ export const SCAFFOLD_NEW_CONTRACT = "nen.scaffold.new/v0.1";
 const PROJECT_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
 
 export interface ScaffoldNewOptions {
+  readonly runNative?: boolean;
   readonly stack: string;
   readonly name: string;
   /** The directory to create. Must not exist, or must be empty. */
@@ -105,6 +111,8 @@ export function postStepDir(dir: string): string {
 }
 
 export interface ScaffoldNewResult {
+  readonly nativeExecution?: NativeExecution;
+  readonly path?: "template" | "native-handoff" | "refused" | "native-failed";
   readonly contract: string;
   readonly stack: string;
   readonly name: string;
@@ -151,17 +159,6 @@ export function scaffoldNew(options: ScaffoldNewOptions): ScaffoldNewResult {
       `--name '${options.name}' is not a project name ([A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]). It is written into this tree's own manifest, and a name that has to be escaped first was never one.`,
     );
   }
-  const template = templateForStack(options.stack);
-  if (template === null) {
-    throw new VerbUsageError(
-      `the catalogue proposes no scaffold template for '${options.stack}', so nen has no tree to write. Create the project with its own generator, then run '${PROGRAM} scaffold init --repo <path> --stack ${options.stack}'.`,
-    );
-  }
-  if (template.noFreshTree !== null) {
-    throw new VerbUsageError(
-      `'scaffold new' has no fresh-tree form for '${options.stack}': ${template.noFreshTree}`,
-    );
-  }
   // The `--dir` spelling every post-step below is printed with -- and the one
   // this verb reports. Refused before the first write when it is ambiguous.
   const dir = postStepDir(options.dir);
@@ -171,7 +168,28 @@ export function scaffoldNew(options: ScaffoldNewOptions): ScaffoldNewResult {
   // the greater of this build's version and the template pack's minimum.
   const bootstrap = bootstrapRef(dir, options.nenRef);
   requireEmptyDir(dir);
-
+  const nativeDir = dir;
+  const native = nativePlan({ ...options, dir: nativeDir });
+  if (native !== null) return { contract: SCAFFOLD_NEW_CONTRACT, stack: options.stack, name: options.name, dir: nativeDir, ...native, writes: [], migrated: [], tools: null };
+  // Every remaining refusal is a PLAN with `path: "refused"` (NN#470/AC-4):
+  // the reason and the manual step a caller takes instead, as data, exit 2.
+  const refusedPlan = (reason: string, manual: string): ScaffoldNewResult => {
+    refuseUnprintableDir(nativeDir, options.platform);
+    return {
+      contract: SCAFFOLD_NEW_CONTRACT, stack: options.stack, name: options.name, dir: nativeDir, path: "refused",
+      writes: [], migrated: [], tools: null, exitCode: 2,
+      notes: [reason, "Nothing was written and no process was started."],
+      postSteps: [`${manual} Project name: ${quote(options.name)}; destination: ${quote(nativeDir)}.`, initStep({ ...options, dir: nativeDir })],
+    };
+  };
+  if (options.runNative) return refusedPlan(`--run-native requires a declared native scaffolder seat; '${options.stack}' declares none.`, `Run 'scaffold new' without --run-native, or create the tree with the stack's own tooling.`);
+  const template = templateForStack(options.stack);
+  if (template === null) {
+    return refusedPlan(`the catalogue proposes no scaffold template for '${options.stack}', so nen has no tree to write.`, `Create the project with its own generator.`);
+  }
+  if (template.noFreshTree !== null) {
+    return refusedPlan(`'scaffold new' has no fresh-tree form for '${options.stack}': ${template.noFreshTree}`, `Create the tree yourself.`);
+  }
   const writes: ScaffoldWrite[] = [];
   const notes: string[] = [];
   const values = { name: options.name, stack: options.stack };
@@ -260,6 +278,7 @@ export function scaffoldNew(options: ScaffoldNewOptions): ScaffoldNewResult {
       options.hook,
       refusedTrailerKeys(policy.commits),
       trailerAdmitted(policy.commits, options.hook.agentTrailer),
+      policy.commits.stripInjected,
     );
     // THROUGH ./hook.ts's WRITER, exactly as `scaffold init` does. A hook
     // written 0644 is one `git` skips in silence on every commit, and this verb

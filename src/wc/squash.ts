@@ -44,6 +44,7 @@
 // guard against, and the report says the check was NOT performed (an empty
 // `baseRefs`, a text line saying so) rather than rendering it as clean.
 
+import { renderCommand } from "./mechanical.js";
 import { GIT, outputLines, type Seams } from "../seam/exec.js";
 import { rawLines } from "../seam/lines.js";
 
@@ -112,8 +113,8 @@ interface GitCall {
   readonly error: string;
 }
 
-function runGit(seams: Seams, cwd: string, args: readonly string[]): GitCall {
-  const result = seams.run(GIT, [...args], { cwd });
+function runGit(seams: Seams, cwd: string, args: readonly string[], env?: Readonly<Record<string, string>>): GitCall {
+  const result = seams.run(GIT, [...args], env === undefined ? { cwd } : { cwd, env });
   return {
     code: result.code,
     stdout: result.stdout,
@@ -200,10 +201,12 @@ export function planSquash(seams: Seams, cwd: string, onto: string, base: Squash
   }
   const folded = parseFolded(log.stdout).reverse();
 
-  // FEWER THAN TWO IS NOT A REFUSAL. There is nothing to fold -- zero commits
-  // (--onto resolves to HEAD itself) or exactly one (nothing to collapse) --
-  // so this is the verb's own success case, reported at exit 0 by the caller.
-  if (folded.length < 2) {
+  // ZERO IS NOT A REFUSAL. There is nothing to fold (--onto resolves to HEAD
+  // itself), so this is the verb's own success case, reported at exit 0 by the
+  // caller. EXACTLY ONE is a reword (zheref/nen#469): it goes on through every
+  // guard below and is rewritten with the supplied message (--allow-empty, so an
+  // empty commit is reworded rather than dropped).
+  if (folded.length === 0) {
     return { kind: "nothing-to-squash", onto, mergeBase: mergeBaseSha, folded };
   }
 
@@ -366,17 +369,47 @@ export function findPublishedCommit(seams: Seams, cwd: string, commits: readonly
  * `planSquash` has answered `"ready"` -- every refusal this module makes
  * runs strictly before either of these two calls.
  */
-export function performSquash(seams: Seams, cwd: string, mergeBaseSha: string, messageFile: string): string {
+export function performSquash(
+  seams: Seams,
+  cwd: string,
+  mergeBaseSha: string,
+  messageFile: string,
+  commitOptions: {
+    readonly allowEmpty?: boolean;
+    /**
+     * A one-commit REWORD keeps that commit's author and author date (Nobunaga
+     * r2 on #617): read here, BEFORE the reset, and handed to `git commit` as
+     * GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL / GIT_AUTHOR_DATE. A fold of several
+     * commits is a new commit and is authored by whoever runs it, as before.
+     */
+    readonly preserveAuthorOf?: string;
+    /** Extra environment for the child `git commit` only -- ../commit/strip.ts's NEN_COMPOSED_TRAILER_KEYS (zheref/nen#594). */
+    readonly env?: Readonly<Record<string, string>>;
+    /** Appended to the failed-commit error, given git's stderr -- ../commit/strip.ts's stripFailureHint. */
+    readonly failureHint?: (gitStderr: string) => string;
+  } = {},
+): string {
+  let authorEnv: Record<string, string> = {};
+  if (commitOptions.preserveAuthorOf !== undefined) {
+    const sha = commitOptions.preserveAuthorOf;
+    const author = runGit(seams, cwd, ["log", "-1", "--format=%an%x00%ae%x00%ad", "--date=raw", sha]);
+    const [name, email, date] = author.stdout.replace(/\r?\n$/, "").split("\0");
+    if (author.code !== 0 || name === undefined || email === undefined || date === undefined || date === "") {
+      throw new SquashStateError(`could not read the author of '${sha}' to keep it on the reword ('git log -1 --format=%an%x00%ae%x00%ad --date=raw ${sha}' failed: ${author.error}). Nothing was reset or committed.`);
+    }
+    authorEnv = { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date };
+  }
+  const commitEnv = commitOptions.env === undefined && commitOptions.preserveAuthorOf === undefined ? undefined : { ...commitOptions.env, ...authorEnv };
   const reset = runGit(seams, cwd, ["reset", "--soft", mergeBaseSha]);
   if (reset.code !== 0) {
     throw new SquashStateError(
       `could not reset to '${mergeBaseSha}' ('git reset --soft ${mergeBaseSha}' failed: ${reset.error}). Nothing was committed; the branch is unchanged.`,
     );
   }
-  const commit = runGit(seams, cwd, ["commit", "-F", messageFile]);
+  const commit = runGit(seams, cwd, ["commit", "-F", messageFile, ...(commitOptions.allowEmpty ? ["--allow-empty"] : [])], commitEnv);
   if (commit.code !== 0) {
     throw new SquashStateError(
-      `reset to '${mergeBaseSha}' but 'git commit -F ${messageFile}' failed: ${commit.error}. The original commits are not lost -- recover them with 'git reset --hard ORIG_HEAD'.`,
+      `reset to '${mergeBaseSha}' but 'git commit -F ${messageFile}' failed: ${commit.error}. The original commits are not lost -- recover them with '${renderCommand(["git", "-C", cwd, "reset", "--soft", "ORIG_HEAD"])}'.${commitOptions.failureHint?.(commit.error) ?? ""}`,
     );
   }
   const head = runGit(seams, cwd, ["rev-parse", "HEAD"]);

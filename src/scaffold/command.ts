@@ -35,10 +35,11 @@ import type { Io } from "../index.js";
 import { shuCommand } from "../shu/command.js";
 import { renderToolsReport, type ToolsReport } from "../shu/tools.js";
 import { PROGRAM } from "../version.js";
-import { scaffoldInit, type ScaffoldInitResult, type ToolsOutcome } from "./init.js";
+import { executeNative } from "./native-exec.js";
+import { scaffoldHookOnly, scaffoldInit, type ScaffoldInitResult, type ToolsOutcome } from "./init.js";
 import { renderMigrate, scaffoldMigrate } from "./migrate.js";
 import { scaffoldNew, type ScaffoldNewResult } from "./new.js";
-import { defaultAgentTrailer, freshTreeSupport, resolveStackId } from "./templates.js";
+import { defaultAgentTrailer, freshTreeSupport, nativeHandoffStacks, resolveStackId } from "./templates.js";
 
 // A trailer key is interpolated into the hook both as an ERE inside a
 // single-quoted shell string and inside a double-quoted echo string (see
@@ -74,6 +75,8 @@ function freshTreeLines(): string {
   return [
     `  'new' writes a tree for:      ${list(support.freshTree)}`,
     `  'init' only (no fresh tree):  ${list(support.initOnly)}`,
+    `  native generator (--run-native): ${list(nativeHandoffStacks("generator"))}`,
+    `  manual IDE handoff (printed):    ${list(nativeHandoffStacks("manual"))}`,
     `  no template at all:           ${list(support.noTemplate)} -- 'init' adds no workflow and says so`,
   ].join("\n");
 }
@@ -88,11 +91,14 @@ usage:
                     (--stack <id> | --accept-detected)
                     [--hook-path .git/hooks/commit-msg] [--force]
                     [--canon-values-path .claude/canon-values.yml] [--scenario <name>]
-                    [--nen-ref vX.Y.Z] [--install-tools] [--dry-run] [--json]
+                    [--lint-argv '["tool","argument"]'] [--nen-ref vX.Y.Z] [--install-tools] [--dry-run] [--json]
+
+  nen scaffold init --repo <path> --hook-only --marker-env <VAR> [--agent-trailer <key>]
+                    [--run-trailer <key>] [--hook-path <dir>/commit-msg] [--force] [--dry-run] [--json]
 
   nen scaffold new --stack <id> --name <project> --dir <path>
                    [--marker-env <VAR> [--agent-trailer <key>] [--run-trailer <key>]]
-                   [--nen-ref vX.Y.Z] [--dry-run] [--json]
+                   [--nen-ref vX.Y.Z] [--run-native] [--dry-run] [--json]
 
   nen scaffold migrate --repo <path> [--dry-run] [--json]
 
@@ -115,7 +121,8 @@ workflow, .gitignore, the hook when a trailer convention is stated, and
 nen/contract.json -- proposed by 'nen shu detect' off the marker it just
 wrote, so a scaffolded project and a declared one cannot disagree. EVERY
 post-step (git init, a dependency install, a native prebuild) is PRINTED and
-none is run. It sits BESIDE a full project scaffolder rather than replacing
+none is run except the declared native generator under explicit --run-native.
+Native plans write no placeholder markers; manual IDE seats stay manual. It sits BESIDE a full project scaffolder rather than replacing
 one: it ports the toolchain/CI/declaration slice only.
 
 NEN NEVER GUESSES A STACK. 'init' takes --stack <id> or --accept-detected (the
@@ -158,7 +165,15 @@ attribution trailer --agent-trailer resolved to (zheref/nen#167).
 
 --hook-path defaults to .git/hooks/commit-msg, and names the DIRECTORY both
 generated hooks go in: the trunk guard is written as 'pre-commit' beside it,
-with no flag of its own. When a DIFFERENT hook already exists at either path,
+with no flag of its own. In a checkout whose .git is a gitdir file the two
+hook rows are refused (exit 1) and the rest is written: a linked worktree is
+told to run from the main checkout to install the shared hooks; a submodule or
+--separate-git-dir repository is told its hooks live in its own git directory.
+Pass --hook-path for hooks configured inside this checkout. Nen does not read
+core.hooksPath; state its matching hook path explicitly when configured. An
+explicit --hook-path outside .git/ that a symlink leads out of the repository
+is refused at exit 2 before any write.
+When a DIFFERENT hook already exists at either path,
 init REFUSES rather than overwriting it silently; pass --force to replace it
 (the existing hook is backed up to '<path>.bak' first). A hook with identical
 generated content is left alone either way (idempotent). The same
@@ -185,6 +200,22 @@ naming the missing policy -- there is no message a repository that has not
 admitted the key could ever write that would satisfy a check for it, so the
 hook does not pretend to check. '.gitignore' upkeep appends the policy's
 reports.dir beside '.nen/'.
+
+commits.stripInjected (zheref/nen#594) is the one OPT-IN that adds a step:
+with keys listed, the commit-msg hook gains a strip step, run before the
+refusals and only when NEN_COMPOSED_TRAILER_KEYS is set (the variable 'nen
+commit write' and 'nen wc squash' give their child 'git commit', beside a
+run id in NEN_STRIP_RUN), that removes a listed key a hook added -- and the
+composed message did not carry -- from the trailer block, reporting each
+removal on stderr and in <git dir>/nen-stripped-trailers.<run id> (the verbs'
+exit 4). Neither variable is ever exported by hand: found without a
+well-formed run id, the hook still strips but says the variable leaked and
+records nothing. It admits nothing: a plain 'git commit' strips nothing, and
+a key the message carried is refused as before. Every listed key must be one
+the policy refuses. With the list empty (the default) the hook is byte-identical to
+one generated before the key existed, so 'init' still reports it unchanged. A
+repository that edits the list regenerates the hook with 'nen scaffold init
+... --force'.
 
 --dry-run prints every write, every migration and every post-step, and
 performs none. It spawns NOTHING, probes included: the toolchain check is
@@ -376,7 +407,18 @@ function readHookSpec(
   return { agentTrailer, runTrailer, markerEnvVar: markerEnv };
 }
 
+function readLintArgv(value: string | undefined): readonly string[] | undefined {
+  if (value === undefined) return undefined;
+  let parsed: unknown;
+  try { parsed = JSON.parse(value); } catch { throw new VerbUsageError("--lint-argv must be a JSON array of argument strings."); }
+  if (!Array.isArray(parsed) || parsed.length < 2 || parsed.some((arg) => typeof arg !== "string" || arg.length === 0 || /[\x00-\x1f\x7f]/.test(arg))) {
+    throw new VerbUsageError("--lint-argv must name an executable and at least one argument in a JSON array, without controls.");
+  }
+  return parsed as string[];
+}
+
 function runInit(context: CommandContext): number {
+  if (context.args.booleans.has("run-native")) throw new VerbUsageError("--run-native belongs to scaffold new.");
   const hook = readHookSpec(context, true);
   if (hook === undefined) {
     throw new VerbUsageError("scaffold init requires --marker-env <VAR>.");
@@ -388,6 +430,15 @@ function runInit(context: CommandContext): number {
   const root = assertRepoRoot({
     repoFlag: requireRepoFlag(context, "It is the repository being scaffolded."),
   });
+  if (context.args.booleans.has("hook-only")) {
+    const forbidden = ["stack", "lint-argv", "directories", "canon-values-path", "scenario", "nen-ref"].filter(flag => context.args.values[flag] !== undefined);
+    forbidden.push(...["accept-detected", "install-tools"].filter(flag => context.args.booleans.has(flag)));
+    if (forbidden.length) throw new VerbUsageError(`--hook-only does not take ${forbidden.map(flag => `--${flag}`).join(", ")}; it installs only commit-msg from existing policy.`);
+    const result = scaffoldHookOnly({ root, hook, hookPath: context.args.values["hook-path"], force: context.args.booleans.has("force"), dryRun: context.args.booleans.has("dry-run") });
+    emit(context.io, context.json, result, [...result.writes.map(row => `${row.action}: ${row.path} -- ${row.why}`), ...result.notes.map(note => `note: ${note}`)]);
+    relayProse(context, result.notes.map(note => `note: ${note}`));
+    return result.exitCode;
+  }
   const stackFlag = context.args.values["stack"];
   const dryRun = context.args.booleans.has("dry-run");
   const installTools = context.args.booleans.has("install-tools");
@@ -407,6 +458,7 @@ function runInit(context: CommandContext): number {
     canonValuesPath: context.args.values["canon-values-path"],
     scenario: context.args.values["scenario"],
     stack: stackFlag === undefined ? undefined : resolveStackId(stackFlag),
+    lintArgv: readLintArgv(context.args.values["lint-argv"]),
     acceptDetected: context.args.booleans.has("accept-detected"),
     nenRef: context.args.values["nen-ref"],
     dryRun,
@@ -455,12 +507,13 @@ function runInit(context: CommandContext): number {
  * "done" and finds out three verbs later.
  */
 const INIT_ONLY_VALUES: readonly string[] = [
+  "lint-argv",
   "hook-path",
   "canon-values-path",
   "scenario",
   "directories",
 ];
-const INIT_ONLY_BOOLEANS: readonly string[] = ["force", "install-tools", "accept-detected"];
+const INIT_ONLY_BOOLEANS: readonly string[] = ["hook-only", "force", "install-tools", "accept-detected"];
 
 function runNew(context: CommandContext): number {
   const offending = [
@@ -486,23 +539,32 @@ function runNew(context: CommandContext): number {
   );
   const name = requireValue(context.args, "name", "It is written into this tree's own manifest.");
   const dir = requireValue(context.args, "dir", "It is the directory the fresh tree is written into.");
-  const result = scaffoldNew({
+  const planned = scaffoldNew({
     stack,
     name,
     dir,
     platform: context.seams.platform,
     hook: readHookSpec(context, false),
+    runNative: context.args.booleans.has("run-native"),
     nenRef: context.args.values["nen-ref"],
     dryRun: context.args.booleans.has("dry-run"),
   });
+  const execution = planned.nativeExecution === undefined ? null : executeNative(planned.nativeExecution, context.seams);
+  // After a generator that completed, its own step is done, so only `init`
+  // remains to print; any other outcome leaves the whole plan to the caller.
+  const result = execution === null ? planned : { ...planned, path: execution.path, exitCode: execution.exitCode, notes: [...planned.notes, ...execution.notes], postSteps: execution.exitCode === 0 ? planned.postSteps.slice(1) : planned.postSteps };
   emit(
     context.io,
     context.json,
     {
       contract: result.contract,
+      path: result.path ?? "template",
+      postSteps: result.postSteps,
+      notes: result.notes,
       writes: result.writes,
       migrated: result.migrated,
       tools: result.tools,
+      ...(execution === null ? {} : { generatorExitCode: execution.generatorExitCode, generatorSignal: execution.generatorSignal }),
       exitCode: result.exitCode,
     },
     renderNew(result),
@@ -513,7 +575,13 @@ function runNew(context: CommandContext): number {
     ...result.postSteps.map((step, index): string => `  ${index + 1}. ${step}`),
   ]);
   if (result.exitCode !== 0) {
-    context.io.err("nen: a write was refused -- see the report above");
+    context.io.err(
+      result.path === "native-failed"
+        ? `nen: the native generator ran and failed -- '${result.dir}' may hold a partial tree; see the report above`
+        : result.path === "refused"
+          ? "nen: scaffold new refused this plan -- nothing was written and no process started; see the report above"
+          : "nen: a write was refused -- see the report above",
+    );
   }
   return result.exitCode;
 }
@@ -524,6 +592,7 @@ function runNew(context: CommandContext): number {
  * accepted and ignored is a change the caller asked for and did not get.
  */
 const MIGRATE_REFUSED_VALUES: readonly string[] = [
+  "lint-argv",
   "directories",
   "agent-trailer",
   "run-trailer",
@@ -536,7 +605,7 @@ const MIGRATE_REFUSED_VALUES: readonly string[] = [
   "dir",
   "nen-ref",
 ];
-const MIGRATE_REFUSED_BOOLEANS: readonly string[] = ["force", "accept-detected", "install-tools"];
+const MIGRATE_REFUSED_BOOLEANS: readonly string[] = ["hook-only", "run-native", "force", "accept-detected", "install-tools"];
 
 function runMigrate(context: CommandContext): number {
   const offending = [
@@ -583,6 +652,7 @@ export const scaffoldCommand: Command = {
   },
   flags: {
     values: [
+      "lint-argv",
       "directories",
       "agent-trailer",
       "run-trailer",
@@ -595,7 +665,7 @@ export const scaffoldCommand: Command = {
       "dir",
       "nen-ref",
     ],
-    booleans: ["force", "accept-detected", "install-tools", "dry-run"],
+    booleans: ["force", "accept-detected", "install-tools", "dry-run", "run-native", "hook-only"],
   },
   run(context: CommandContext): number {
     const subcommand = requireSubcommand("scaffold", context.args, ["init", "new", "migrate"]);

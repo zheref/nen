@@ -224,6 +224,19 @@ export interface PrStateSource {
    * `runs-on` labels (zheref/nen#224, Feitan F2). OPTIONAL, failing closed.
    */
   pullRequestFiles?(repo: PrRef, prNumber: number): Promise<unknown[]>;
+  /**
+   * The three reads of the version-collision limb (zheref/nen#663), all
+   * read-only: one CURSOR page of OPEN pull requests oldest first (the raw
+   * GraphQL `pullRequests` connection `{ pageInfo, nodes }`, `cursor` null for
+   * the first page -- a query, never a mutation), one
+   * branch's LIVE tip SHA (`git/ref/heads/{branch}`), and the merge base of a
+   * branch and a commit (`compare/{base}...{head}`). OPTIONAL: a source
+   * without one cannot judge an opted-in repository, and the limb is then
+   * UNKNOWN naming it -- never clear. See ../pr/version_collision.ts.
+   */
+  openPullRequestsPage?(repo: PrRef, cursor: string | null): Promise<unknown>;
+  branchTip?(repo: PrRef, branch: string): Promise<string>;
+  mergeBase?(repo: PrRef, base: string, head: string): Promise<string>;
 }
 
 export interface FetchStateOptions {
@@ -1450,6 +1463,32 @@ export async function fetchPrState(
     };
   }
 
+  if (node.state !== "OPEN" && node.state !== "MERGED" && node.state !== "CLOSED") {
+    return { ok: false, reason: "the pull request state is missing or unrecognised", remedy: "Ask GitHub again; readiness requires an explicit OPEN, MERGED or CLOSED state." };
+  }
+
+  if (node.state === "MERGED" || node.state === "CLOSED") {
+    if ((node.state === "MERGED" || node.mergeCommitOid !== null && node.mergeCommitOid !== undefined) && (typeof node.mergeCommitOid !== "string" || !/^[0-9a-f]{40}$/i.test(node.mergeCommitOid))) return { ok: false, reason: "terminal pull request has no valid full merge commit SHA", remedy: "Ask GitHub again; a merged PR must name its merge commit." };
+    // Terminal reporting remains available if gate configuration cannot be read.
+    // Attribution uses the recorded PR base declaration, not proof of merge-time policy.
+    let approvalPolicyRead = options.identitiesAtBase === undefined;
+    const warnings: string[] = [];
+    if (options.identitiesAtBase !== undefined) {
+      try {
+        await options.identitiesAtBase(typeof node.baseRefOid === "string" ? node.baseRefOid : "");
+        approvalPolicyRead = true;
+      } catch {
+        warnings.push("human merge approval could not be confirmed: base gate configuration unread");
+      }
+    }
+    return { ok: true, warnings, state: {
+      pr_state: node.state, merge_commit: node.mergeCommitOid, head_sha: node.headRefOid,
+      base_sha: node.baseRefOid,
+      merged_by: authorLogin(node.mergedBy), merged_by_type: digPath(node.mergedBy, "__typename"),
+      approval_policy_read: approvalPolicyRead,
+    } };
+  }
+
   // CON-42/1's draft clause (zheref/nen#331) reads `isDraft`, and an answer
   // that is not a boolean is never read as "not a draft" (Feitan F4): GraphQL
   // types it `Boolean!`, so anything else is not a fact about the PR.
@@ -1730,6 +1769,8 @@ export async function fetchPrState(
     ok: true,
     warnings: [...threads.warnings, ...headWorkflow.warnings, ...earlier.warnings, ...budgetWarnings, ...requestWarnings],
     state: {
+      pr_state: node.state,
+      merge_commit: node.mergeCommitOid,
       mergeable,
       // CON-42/1's draft clause (zheref/nen#331): a draft is never ready.
       is_draft: node.isDraft,
@@ -1779,6 +1820,7 @@ export async function fetchPrState(
       // author, base_ref and default_branch NON-EMPTY -- so a degraded read
       // falls back to the ordinary at-head rounds rather than to a wider gate.
       author: authorLogin(node.author),
+      author_type: digPath(node.author, "__typename"),
       base_ref: typeof node.baseRefName === "string" ? node.baseRefName : "",
       // The base's tip commit (zheref/nen#249, Feitan F1): where `pr ready`
       // reads `checks.excluded`. "" when GitHub answered none, which honours

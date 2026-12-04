@@ -37,6 +37,7 @@
 // --write` would otherwise parse cleanly and be silently ignored -- and `--write`
 // is the ONE flag in this family that decides whether anything is written.
 
+import { changedLanes } from "./changed.js";
 import { assertRepoRoot, resolveRepoRoot } from "../repo/root.js";
 import { emit, requireRepoFlag, requireSubcommand, requireValue, VerbUsageError, type Command, type CommandContext } from "../cli/command.js";
 import type { FlagSpec } from "../cli/args.js";
@@ -85,7 +86,7 @@ export const SHU_SUBCOMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
   // `--select` IS `test`'s ALONE (zheref/nen#207): the lane's one declared
   // focused form, expanded per identifier. Refused everywhere else by the
   // foreign-flag rule below rather than ignored.
-  test: { values: ["lane", "effort", "heartbeat", "select"], booleans: ["dry-run", "stream"] },
+  test: { values: ["lane", "effort", "heartbeat", "select", "base"], booleans: ["dry-run", "stream", "changed"] },
   "ui-test": { values: ["lane", "effort", "heartbeat"], booleans: ["dry-run", "stream"] },
   lint: { values: ["lane", "effort", "heartbeat"], booleans: ["dry-run", "stream"] },
   typecheck: { values: ["lane", "effort", "heartbeat"], booleans: ["dry-run", "stream"] },
@@ -188,7 +189,12 @@ verbs:
               every coverage report its coverage row names, the run also
               records their capture sidecar (see --from-capture). With
               --select <id>[,<id>...] it runs the lane's declared FOCUSED form
-              instead -- see --select below.
+              instead -- see --select below. 'test --changed [--base <ref>]
+              --dry-run [--json]' runs NOTHING: it maps 'git diff
+              <base>...HEAD' onto each lane's project.lanes.<name>.paths
+              globs and reports the selected lanes, the uncovered paths and
+              the lanes that declare no paths (exit 0; 1 when Git cannot be
+              read faithfully). --base defaults to origin/<branch.base>.
   ui-test     Run the lane's UI/E2E suite.
   lint        Run the lane's linter and format check.
   typecheck   Run the lane's static type check (a TypeScript lane's
@@ -196,7 +202,13 @@ verbs:
               fails, the checker's own code reported on the step line. A
               lane that declares none is exit 4, naming the missing
               nen/contract.json pointer project.verbs.<lane>.typecheck.
-  archive     Produce the lane's distributable artifact.
+  archive     Produce the lane's distributable artifact. Each declared path
+              gains archive facts: status, bytes, modifiedAt, runStartedAt,
+              runEndedAt, producedThisRun, freshness, sha256 digest and error.
+              Only regular readable files are hashed, through a bounded buffer.
+              Freshness compares mtime with the archive run's start/end; it
+              does not bind a package to a build proof. Dry/preflight reports
+              say not-inspected, not-run and make no freshness claim.
   release     Publish it, where the lane declares a publication step.
   dev         Start the lane's DEBUG build. Long-running: nen inherits this
               terminal and hands it to the child. With --target <name> it
@@ -470,9 +482,20 @@ flags:
                    --dry-run and --json show the expanded argv and a
                    'selection' block naming what was appended, the results,
                    'executed' and 'zeroMatch'.
-  --base <ref>     'evidence' only, and REQUIRED. The other end of
+  --base <ref>     On 'evidence', REQUIRED: the other end of
                    'git diff --name-status <base>...HEAD' -- HEAD is always
-                   the checkout's own current commit, never a flag.
+                   the checkout's own current commit, never a flag. On
+                   'test --changed', optional: the other end of
+                   'git diff <base>...HEAD', defaulting to
+                   origin/<branch.base> from nen/workflow.json. On 'coverage
+                   --touched', see the second --base entry below.
+  --changed        'test' only. Select lanes and run NOTHING: map the
+                   committed '<base>...HEAD' diff onto each lane's
+                   project.lanes.<name>.paths globs and report selected
+                   lanes, uncovered paths and lanes with no paths
+                   (nen.shu.changed/v0.1, executed: false). Takes only
+                   --repo, --base, --dry-run and --json; exit 1 when Git
+                   cannot be read faithfully.
   --effort <id>    On every executing verb: the 'nen phase' effort whose OPEN
                    entry this run's steps are appended to, as
                    {verb, argv, exitCode, durationMs, stalled} -- the same
@@ -598,9 +621,17 @@ flags:
                    the target row, because "this whole app was touched" is
                    true of nearly every diff. REQUIRES --base; given without
                    it, exit 2. --json's 'touched' key carries
-                   { base, files, matched, unmatched, artifacts } -- 'files'
-                   is everything git named, 'matched' and 'unmatched' partition
-                   it by whether a row claimed it, and 'artifacts' is one
+                   { base, files, matched, unmatched, artifacts, exclusions }.
+                   'files' is what remains after the coverage row's declared
+                   'exclusions' (repo-relative path patterns); matched and
+                   unmatched partition it. Exclusions report every removed path,
+                   matching patterns and patterns matching no changed file. An
+                   absent declaration removes nothing and is stated explicitly.
+                   '=path' is exact; a plain path is a segment prefix; '*', '**'
+                   and '?' use Nen's shared path grammar. No tool config is read.
+                   Empty sets are allowed; malformed sets refuse before running.
+                   A fully excluded set is empty, so it does not produce exit 6.
+                   'artifacts' is one
                    { path, format, root, basis, rows, onDisk, error } per
                    report read, 'root' being the repo-relative directory its
                    paths were resolved against ('.' for the repository root).
@@ -621,10 +652,10 @@ flags:
                    the declared tool is spawned. STILL NEVER GATES, either
                    way: the exit code is the run's, exactly as bare
                    --threshold is.
-  --base <ref>     'coverage' only, and only WITH --touched -- given without
+  --base <ref>     On 'coverage', only WITH --touched -- given without
                    it, exit 2: it names the ref --touched diffs against and
-                   has nothing to do on its own. No default: nen never
-                   invents a base to compare against. Checked BEFORE anything
+                   has nothing to do on its own. No default there: nen never
+                   invents a base for a coverage comparison. Checked BEFORE anything
                    runs: a base beginning with '-' is exit 2 (git would read
                    it as an option), and so is one 'git rev-parse --verify
                    --quiet --end-of-options <base>^{commit}' cannot resolve.
@@ -1461,6 +1492,8 @@ export const shuCommand: Command = {
     const repoRoot = resolveRepoRoot({ repoFlag: context.repoFlag });
 
     try {
+      if (subcommand === "test" && context.args.booleans.has("changed")) return changedLanes(context, repoRoot);
+      if (subcommand === "test" && context.args.values["base"] !== undefined) throw new VerbUsageError("--base on test belongs to --changed.");
       if (subcommand === "detect") return runDetect(context, repoRoot);
       if (subcommand === "tools") {
         return runTools(context, repoRoot, {

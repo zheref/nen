@@ -10,6 +10,7 @@ import { ALT_REPO, BANKAI_REPO, LEGACY_REPO } from "./schema/fixtures/paths.js";
 import { defaultSeams, type CommandResult, type Seams } from "./seam/exec.js";
 import { VERSION } from "./version.js";
 import { noPortProbe } from "./seam/scripted.js";
+import { makeTempDir } from "./testing/tempdir.js";
 
 // `capture` is ASYNC because ./index.ts's `run()` is (../verbs/pr_ready.ts
 // reads GitHub over the network). Every call site below awaits it.
@@ -187,6 +188,7 @@ describe("nen schema check", () => {
       "nen/workflow.json#profile",
       "nen/workflow.json#runners",
       "nen/workflow.json#deploy.defaultTarget",
+      "nen/gates.json#delivery.head_ref_prefixes",
       "nen/workflow.json#release",
       "nen/workflow.json#idle",
       "nen/workflow.json#alwaysOverlaps",
@@ -752,6 +754,44 @@ describe("nen schema check -- the policy row's own refusal sentence", () => {
     ]);
     expect(result.code).toBe(1);
     expect(result.err.join("\n")).toContain("no built-in copy to fall back on");
+  });
+});
+
+describe("nen schema check -- reports.sections and review.scopes rows (zheref/nen#220 AC-4)", () => {
+  const withWorkflow = (workflow: unknown): string => {
+    const root = makeTempDir("nen-cli-sections-");
+    mkdirSync(join(root, "nen"), { recursive: true });
+    for (const file of ["labels.json", "repos.json", "colors.yml"]) {
+      copyFileSync(join(BANKAI_REPO, "nen", file), join(root, "nen", file));
+    }
+    writeFileSync(join(root, "nen", "workflow.json"), JSON.stringify(workflow));
+    return root;
+  };
+  const SCOPES = {
+    code: { persona: "nobunaga", tier: "deep", budget: 2, paths: ["**"] },
+    security: { persona: "feitan", tier: "deep", budget: 1, paths: ["hooks/", "contracts/permissions.json"] },
+  };
+
+  it("reports both rows ok, naming what each declares", async () => {
+    const root = withWorkflow({
+      reports: { sections: { landing: { template: "spiritual-message", blocks: ["masthead", "desk"] } } },
+      review: { scopes: SCOPES },
+    });
+    const result = await capture(["schema", "check", "--repo", root]);
+    expect(result.code, result.err.join("\n")).toBe(0);
+    const out = result.out.join("\n");
+    expect(out).toMatch(/ok {4}nen\/workflow\.json#reports\.sections {2}1 variant\(s\): landing/);
+    expect(out).toMatch(/ok {4}nen\/workflow\.json#review\.scopes {2}2 scope\(s\): code \(nobunaga\), security \(feitan\)/);
+  });
+
+  it("refuses a variant whose blocks repeat at exit 1, BY POINTER", async () => {
+    const root = withWorkflow({
+      reports: { sections: { landing: { template: "spiritual-message", blocks: ["masthead", "desk", "masthead"] } } },
+      review: { scopes: SCOPES },
+    });
+    const result = await capture(["schema", "check", "--repo", root]);
+    expect(result.code).toBe(1);
+    expect(result.out.join("\n")).toMatch(/FAIL {2}nen\/workflow\.json .*at reports\.sections\.landing\.blocks, names 'masthead' more than once/);
   });
 });
 

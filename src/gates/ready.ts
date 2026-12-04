@@ -332,6 +332,7 @@
 import {
   cancelledLatestReport,
   checksAllGreen,
+  checkAdmissible,
   readinessUndetermined,
   checksSettled,
   dependabotCarveOutSatisfied,
@@ -373,8 +374,9 @@ import {
 } from "../github/parse.js";
 import { producerOptInWarnings, untilText, type GateIdentities } from "../schema/gates.js";
 import { exactLoginPattern } from "../schema/pattern.js";
-import type { RollupEntry } from "../github/types.js";
+import { rollupEntryLabel, rollupEntryStatus, type RollupEntry } from "../github/types.js";
 import type { RunPullRequest, WorkflowRunEvidence } from "./producer.js";
+import type { VersionCollisionLimb, VersionCollisionResult } from "./version_collision_result.js";
 
 // ── tiny jq equivalents ──────────────────────────────────────────────────────
 //
@@ -493,6 +495,7 @@ export type ConjunctId =
 export type ConjunctStatus = "ready" | "failed" | "unevaluated";
 
 export interface Conjunct {
+  readonly checks?: readonly { readonly name: string; readonly conclusion: string; readonly excluded: boolean }[];
   readonly id: ConjunctId;
   /** 1-based position in evaluation order -- the table's own numbering. */
   readonly order: number;
@@ -544,6 +547,15 @@ export interface Conjunct {
   /** Existing obligations, including those excused by a met quorum. Absent when uncomputed. */
   readonly owedRounds?: readonly OwedRoundReport[];
   readonly aiPolicyQuorum?: AiPolicyQuorum;
+  /**
+   * The live plugin-version collision limb (zheref/nen#663), on the
+   * `checks-green` row ONLY, present only when the repository opted in: the
+   * default-branch tip declares it, or -- when that tip cannot be read,
+   * parsed or validated -- its raw JSON or another copy shows the opt-in
+   * (then `unknown`). ABSENT everywhere else: without the opt-in nothing more
+   * is read and the report is byte-identical. Additive to v0.1.
+   */
+  readonly versionCollision?: VersionCollisionLimb;
 }
 
 /** Policy judgment separate from the unchanged declared quorum and actual rounds. */
@@ -679,7 +691,7 @@ export interface EvaluationContext {
   readonly reviewers: readonly string[];
   /** The approver set actually applied, in the shell's own list handling. */
   readonly approvers: readonly string[];
-  readonly approvalPolicy: "required" | "review-round-only";
+  readonly approvalPolicy: "required" | "review-round-only" | "merge-is-approval";
   readonly policy: RoundPolicy;
   readonly headSha: string;
   /** CON-40's carve-out, computed ONCE and threaded into both CON-32(b) limbs. */
@@ -780,6 +792,15 @@ export interface EvaluateOptions {
    * (Feitan F1) and says so here; absent, the identities' own path is named.
    */
   readonly declaredExclusionsSource?: string;
+  /**
+   * The live version-collision result (zheref/nen#663), read by
+   * ../pr/version_collision.ts BEFORE this pure gate runs and folded into
+   * the CON-32(a) row as a limb. ABSENT when the repository has not opted
+   * in -- including a default tip that cannot decide with no evidence of
+   * the opt-in: the row is then exactly what it was. An opted-in repository
+   * whose default tip cannot be read or parsed arrives here as `unknown`.
+   */
+  readonly versionCollision?: VersionCollisionResult;
 }
 
 /**
@@ -1155,13 +1176,15 @@ function unreadable(error: ParseError): string {
  * cannot be computed says what it would have needed, never a blanket "the gate
  * did not get that far" -- the gate always gets that far now.
  */
-type RowResult =
+/** One row's outcome before it is laid into the table; exported for the fold's own tests. */
+export type RowResult =
   | {
       readonly status: "ready";
       readonly note: string | null;
       readonly roundQuorum?: QuorumResult | undefined;
       readonly owedRounds?: readonly OwedRoundReport[];
       readonly aiPolicyQuorum?: AiPolicyQuorum;
+      readonly versionCollision?: VersionCollisionLimb;
     }
   | {
       readonly status: "failed";
@@ -1169,8 +1192,9 @@ type RowResult =
       readonly roundQuorum?: QuorumResult | undefined;
       readonly owedRounds?: readonly OwedRoundReport[];
       readonly aiPolicyQuorum?: AiPolicyQuorum;
+      readonly versionCollision?: VersionCollisionLimb;
     }
-  | { readonly status: "unevaluated"; readonly missing: string };
+  | { readonly status: "unevaluated"; readonly missing: string; readonly versionCollision?: VersionCollisionLimb };
 
 const passed = (note: string | null = null, roundQuorum?: QuorumResult): RowResult => ({
   status: "ready",
@@ -1209,8 +1233,46 @@ function table(rows: Readonly<Record<ConjunctId, RowResult>>): readonly Conjunct
       ...(quorum === undefined ? {} : { roundQuorum: quorum }),
       ...(row.status === "unevaluated" || row.owedRounds === undefined ? {} : { owedRounds: row.owedRounds }),
       ...(row.status === "unevaluated" || row.aiPolicyQuorum === undefined ? {} : { aiPolicyQuorum: row.aiPolicyQuorum }),
+      // zheref/nen#663: ABSENT unless the repository opted in.
+      ...(row.versionCollision === undefined ? {} : { versionCollision: row.versionCollision }),
     };
   });
+}
+
+/**
+ * Fold the version-collision limb into the CON-32(a) row (zheref/nen#663),
+ * the way `round_quorum` folds into row 4: the contract publishes exactly six
+ * rows, so the limb is part of row 2 rather than a seventh. A collision FAILS
+ * the row, naming the version and every conflicting pull request; an unknown
+ * makes an otherwise green row UNKNOWN, naming the missing evidence -- never
+ * ready. On a row that already failed or is unknown, the limb's clause is
+ * appended, so the row's own opening (the line a caller quotes) is unchanged.
+ */
+export function foldVersionCollision(row: RowResult, result: VersionCollisionResult | undefined): RowResult {
+  if (result === undefined) return row;
+  const versionCollision: VersionCollisionLimb = {
+    status: result.status,
+    line: result.line,
+    proposedVersion: result.proposedVersion,
+    collisions: result.collisions,
+    missing: result.missing,
+  };
+  // A green row's own note (an honoured exclusion, a skip admitted beside a
+  // SUCCESS) is carried into the text that replaces it, never dropped.
+  const carried = row.status === "ready" && row.note !== null ? ` — the checks themselves are green: ${row.note}` : "";
+  if (result.status === "collision") {
+    const clause = `version collision (CON-32a, zheref/nen#663): ${result.line}`;
+    if (row.status === "ready") return { status: "failed", reason: `not-ready: ${clause}${carried}`, versionCollision };
+    if (row.status === "failed") return { ...row, reason: `${row.reason} — and ${clause}`, versionCollision };
+    return { status: "failed", reason: `not-ready: ${clause} — and the checks could not be judged: ${row.missing}`, versionCollision };
+  }
+  if (result.status === "unknown") {
+    const clause = `the version collision could not be judged (zheref/nen#663): ${result.missing.join("; ")}`;
+    if (row.status === "ready") return { status: "unevaluated", missing: `${clause}${carried}`, versionCollision };
+    if (row.status === "failed") return { ...row, reason: `${row.reason} — and ${clause}`, versionCollision };
+    return { status: "unevaluated", missing: `${row.missing}; and ${clause}`, versionCollision };
+  }
+  return { ...row, versionCollision };
 }
 
 /**
@@ -1327,9 +1389,9 @@ export function evaluateReady(
   // (Cursor Bugbot + Sasuke, bankai-core#577). An EMPTY approver set makes the
   // approve predicate vacuous, which is correct: owed rounds are still enforced
   // by pendingRounds().
-  const approverList = reviewers.filter((name): boolean =>
-    identities.defaultApprovers.includes(name),
-  );
+  const approverList = identities.approvalPolicy === "merge-is-approval"
+    ? [...identities.defaultApprovers]
+    : reviewers.filter((name): boolean => identities.defaultApprovers.includes(name));
   let approversCsv = approverList.join(",");
 
   // The shell reaches `.reviews` here through a tolerant `jq -e` whose failure
@@ -1355,17 +1417,32 @@ export function evaluateReady(
         (review): boolean =>
           identity.loginPattern.test(review.author) && review.commitId === head,
       );
-    if (postedAtHead) approversCsv = `${approversCsv},${name}`;
+    if (postedAtHead) {
+      approversCsv = `${approversCsv},${name}`;
+      if (identities.approvalPolicy === "merge-is-approval") approverList.push(name);
+    }
   }
   // `split(",") | map(select(length > 0))` -- the shell's own approver-list
   // handling, empties dropped and whitespace KEPT. Never trimmed here: trimming
   // would make the gate MORE PERMISSIVE than the shell (see shellApproverNames
   // in ./predicates.ts).
-  const approvers = approversCsv.split(",").filter((name): boolean => name.length > 0);
+  const approvers = identities.approvalPolicy === "merge-is-approval"
+    ? approverList : approversCsv.split(",").filter((name): boolean => name.length > 0);
 
   // CON-40 delivery-PR carve-out (bankai-core#720). Computed ONCE and threaded
   // into BOTH CON-32(b) limbs; every other predicate is untouched by it.
   const delivery = isDeliveryPr(identities, deliveryEvidence(state));
+
+  const humanApprover = identities.approvalPolicy === "merge-is-approval"
+    ? identities.reviewer(identities.defaultApprovers[0] ?? "") : undefined;
+  const humanOwnPr = humanApprover?.kind === "human" &&
+    typeof state["author"] === "string" && humanApprover.loginPattern.test(state["author"]) &&
+    state["author_type"] === "User";
+  const humanMergeNote = humanOwnPr
+    ? `the merge decision remains with ${humanApprover.name} (${state["author"]}); no human approval is inferred and no merge has occurred; this does not authorize an agent merge`
+    : null;
+  const reviewApprovers = humanOwnPr
+    ? approvers.filter((name) => name !== humanApprover.name) : approvers;
 
   const approvalNote =
     identities.approvalPolicy === "review-round-only" && approversCsv === ""
@@ -1486,12 +1563,14 @@ export function evaluateReady(
     // the common green path one pass cheaper.
     const report = cancelledLatestReport(latestChecks(checksExcluded));
     const cancelledList = report.cancelled.join(", ");
-    const failingList = report.failing.join(", ");
+    const failingList = latest.filter((entry) => cancelledLatestReport([entry]).failing.length > 0).map((entry) => `${rollupEntryLabel(entry) ?? "unnamed check"} (${rollupEntryStatus(entry) ?? "PENDING"})`).join(", ");
+    const pending = latest.filter((entry) => !checkAdmissible(entry) && (rollupEntryStatus(entry) === null || ["PENDING", "EXPECTED"].includes(rollupEntryStatus(entry) ?? ""))).map((entry) => `${entry.kind === "check_run" ? entry.name ?? "unnamed check" : entry.context ?? "unnamed check"} (${rollupEntryStatus(entry) ?? "PENDING"})`);
+    const pendingNote = pending.length === 0 ? "" : `; pending: ${pending.join(", ")}`;
     if (cancelledList !== "") {
       return failed(
         "not-ready: required checks are not all green (CON-32a) — latest run CANCELLED, no " +
           `verdict (needs a re-run, not a fix): ${cancelledList}` +
-          (failingList === "" ? "" : `; failing: ${failingList}`),
+          (failingList === "" ? "" : `; failing: ${failingList}`) + pendingNote,
       );
     }
     // EVERY CHECK SKIPPED OR NEUTRAL (zheref/nen#331): nothing failed, and
@@ -1505,7 +1584,7 @@ export function evaluateReady(
       );
     }
     return failed("not-ready: required checks reported but are not all green (CON-32a)" +
-      (failingList === "" ? "" : ` — failing: ${failingList}`));
+      (failingList === "" ? "" : ` — failing: ${failingList}`) + pendingNote);
   })();
 
   // ── row 6: zero unresolved threads (CON-32(d)) ──────────────────────────
@@ -1567,10 +1646,10 @@ export function evaluateReady(
     // "omitted" and "empty" are different values and the guard is the empty
     // array itself.
     if (
-      approversCsv === "" ||
-      reviewsAllApprovedAtHead(identities, reviews, head, approvers, delivery)
+      reviewApprovers.length === 0 ||
+      reviewsAllApprovedAtHead(identities, reviews, head, reviewApprovers, delivery)
     ) {
-      return passed(approvalNote);
+      return passed(humanMergeNote ?? approvalNote);
     }
     // NAME the approver(s) actually failing, with the reading applied to each,
     // rather than asserting which one it must be. On a delivery PR the old
@@ -1580,7 +1659,7 @@ export function evaluateReady(
     // BC-PR-#773). The verdict was right and the reason pointed at the wrong
     // reviewer, which is the "plausible, wrong" class bankai-core#639 and #698
     // were both about.
-    const unapproved = unapprovedApprovers(identities, reviews, head, approvers, delivery)
+    const unapproved = unapprovedApprovers(identities, reviews, head, reviewApprovers, delivery)
       .map(describeUnapproved)
       .join(";");
     if (unapproved !== "") {
@@ -1811,14 +1890,19 @@ export function evaluateReady(
     }
   }
 
+  const checkFacts = parsedChecks.ok ? ((): NonNullable<Conjunct["checks"]> => {
+    const included = new Set(excludeCheckNames(checksExcludedByRun, excludedNames));
+    const evidence = [...latestChecks([...included]), ...latestChecks(parsedChecks.value.filter((entry) => !included.has(entry)))];
+    return evidence.map((entry) => ({ name: entry.kind === "check_run" ? entry.name ?? "unnamed check" : entry.context ?? "unnamed check", conclusion: rollupEntryStatus(entry) ?? "PENDING", excluded: !included.has(entry) }));
+  })() : [];
   const conjuncts = table({
     mergeable: mergeableRow,
-    "checks-green": checksRow,
+    "checks-green": foldVersionCollision(checksRow, options.versionCollision),
     "round-stalled": stalledRow,
     "rounds-owed": owedRow,
     "approvals-at-head": approvalsRow,
     "unresolved-threads": threadsRow,
-  });
+  }).map((row): Conjunct => row.id === "checks-green" && (row.status !== "ready" || checkFacts.some((check) => check.excluded)) ? { ...row, checks: checkFacts } : row);
   const failing = conjuncts
     .filter((conjunct): boolean => conjunct.status === "failed")
     .map((conjunct): ConjunctId => conjunct.id);
@@ -1830,7 +1914,7 @@ export function evaluateReady(
   // row's sentence.
   const ready = firstFailed === undefined && firstUnknown === undefined;
   const line = ready
-    ? "ready"
+    ? humanMergeNote === null ? "ready" : `ready for the human merge decision: ${humanMergeNote}`
     : firstFailed !== undefined
       ? (firstFailed.reason ?? "not-ready")
       : `not-ready: ${firstUnknown?.clause ?? "CON-32"} could not be judged — ${firstUnknown?.missing ?? "a fact was missing"}`;

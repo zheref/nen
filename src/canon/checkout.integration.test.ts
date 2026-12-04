@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFamily, type Io } from "../index.js";
 import { defaultSeams, type Seams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { CHECKOUT_CONTRACT } from "./checkout.js";
 import { canonCommand } from "./command.js";
 
@@ -116,7 +117,7 @@ async function run(argv: readonly string[], seams: Seams, json = false): Promise
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
-describe.skipIf(!HAVE_GIT)("canon checkout + mirror -- one literal argv, two machines (zheref/nen#294)", () => {
+describe.skipIf(!HAVE_GIT)("canon checkout + mirror -- one literal argv, two machines (zheref/nen#294)", REAL_PROCESS_SUITE_OPTIONS, () => {
   // zheref/nen#373, Feitan round 2: a credential in the canon's origin never reaches the
   // SUCCESS path's text or --json, whatever whitespace sits inside the userinfo; and an '@'
   // in the origin's PATH never moves its host onto the consumer's (SEC-7).
@@ -219,7 +220,7 @@ describe.skipIf(!HAVE_GIT)("canon checkout + mirror -- one literal argv, two mac
   });
 });
 
-describe.skipIf(!HAVE_GIT)("mirror's checkout form -- the rules directory stays inside the checkout", () => {
+describe.skipIf(!HAVE_GIT)("mirror's checkout form -- the rules directory stays inside the checkout", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("refuses an absolute --stack-dir and one that climbs out of the checkout, at exit 2", async () => {
     const absolute = await run(["canon", "mirror", "check", "--canon-values", ".claude/canon-values.yml", "--stack-dir", "/etc", "--leaf", "rules"], MACHINE_A());
     expect(absolute.code).toBe(2);
@@ -257,7 +258,7 @@ async function verdict(canon: string): Promise<Record<string, unknown>> {
   return JSON.parse(result.out) as Record<string, unknown>;
 }
 
-describe.skipIf(!HAVE_GIT)("Nobunaga round 1 -- the git shapes that verified when they must not", () => {
+describe.skipIf(!HAVE_GIT)("Nobunaga round 1 -- the git shapes that verified when they must not", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("N1: an untracked file under status.showUntrackedFiles=no is dirty", async () => {
     const canon = freshCanon();
     git(canon, ["config", "status.showUntrackedFiles", "no"]);
@@ -345,7 +346,7 @@ describe.skipIf(!HAVE_GIT)("Nobunaga round 1 -- the git shapes that verified whe
   });
 });
 
-describe.skipIf(!HAVE_GIT)("Nobunaga round 2 -- objects and hooks that lie about the tree", () => {
+describe.skipIf(!HAVE_GIT)("Nobunaga round 2 -- objects and hooks that lie about the tree", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("R1: a replace ref swapping the tag's commit for an EVIL one does not make the modified tree verify", async () => {
     const canon = freshCanon();
     const tagCommit = git(canon, ["rev-parse", "v1.2.0^{commit}"]);
@@ -381,7 +382,7 @@ describe.skipIf(!HAVE_GIT)("Nobunaga round 2 -- objects and hooks that lie about
   });
 });
 
-describe.skipIf(!HAVE_GIT)("Copilot round 1 -- bytes a filter hides, and text a terminal would run", () => {
+describe.skipIf(!HAVE_GIT)("Copilot round 1 -- bytes a filter hides, and text a terminal would run", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("A: a clean filter that answers the committed text does not hide an injected file: the raw bytes are hashed", async () => {
     const canon = freshCanon();
     const file = join(canon, "handbooks", "stacks", "scenario-x", "rules", "01-a.md");

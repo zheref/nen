@@ -4,6 +4,7 @@
 // network -- `deps.openSource` is the one seam this file drives).
 
 import { afterEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../testing/tempdir.js";
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -651,6 +652,7 @@ describe("renderExplain", () => {
 function stubSource(overrides: Partial<PrStateSource> = {}): PrStateSource {
   const snapshot: PullRequestSnapshot = {
     pullRequest: {
+      state: "OPEN",
       number: 9,
       mergeable: "MERGEABLE",
       isDraft: false,
@@ -953,6 +955,7 @@ describe("prReady -- the checks-rollup distinction (zheref/nen#14, empty vs. unr
       repository: {
         defaultBranchRef: { name: "main" },
         pullRequest: {
+          state: "OPEN",
           number: 9,
           mergeable: "MERGEABLE",
           isDraft: false,
@@ -1024,6 +1027,7 @@ describe("prReady -- check-rollup pagination (zheref/nen#14's fact-check, zheref
   function pagedSnapshot(): PullRequestSnapshot {
     return {
       pullRequest: {
+        state: "OPEN",
         number: 9,
         mergeable: "MERGEABLE",
         isDraft: false,
@@ -1062,7 +1066,7 @@ describe("prReady -- check-rollup pagination (zheref/nen#14's fact-check, zheref
     expect(report.verdict).toBe("not-ready");
     expect(report.firstFailing).toBe("checks-green");
     // #532 retains the failure and names the entry that page two supplied.
-    expect(report.gateLine).toBe("caller-supplied judgement (not an authoritative verdict): not-ready: required checks reported but are not all green (CON-32a) — failing: sasuke / audit");
+    expect(report.gateLine).toBe("caller-supplied judgement (not an authoritative verdict): not-ready: required checks reported but are not all green (CON-32a) — failing: sasuke / audit (FAILURE)");
   });
 
   it("a FETCH FAILURE on page two is unevaluated, NEVER a partial ready -- the entry never seen cannot be weighed as green", async () => {
@@ -1387,6 +1391,7 @@ describe("prReady -- the happy path and the frozen --json contract", () => {
     const notReady = stubSource({
       pullRequestSnapshot: async (): Promise<PullRequestSnapshot> => ({
         pullRequest: {
+          state: "OPEN",
           number: 9,
           mergeable: "CONFLICTING",
           isDraft: false,
@@ -1421,6 +1426,7 @@ describe("prReady -- --exclude-check (zheref/hatsu#81)", () => {
     const onlyOwnCheck = stubSource({
       pullRequestSnapshot: async (): Promise<PullRequestSnapshot> => ({
         pullRequest: {
+          state: "OPEN",
           number: 9,
           mergeable: "MERGEABLE",
           isDraft: false,
@@ -1480,6 +1486,7 @@ describe("prReady -- --exclude-check (zheref/hatsu#81)", () => {
     const onlyExcluded = stubSource({
       pullRequestSnapshot: async (): Promise<PullRequestSnapshot> => ({
         pullRequest: {
+          state: "OPEN",
           number: 9,
           mergeable: "MERGEABLE",
           isDraft: false,
@@ -1630,6 +1637,7 @@ function redCheckAndThreads(): PrStateSource {
   return stubSource({
     pullRequestSnapshot: async (): Promise<PullRequestSnapshot> => ({
       pullRequest: {
+        state: "OPEN",
         number: 9,
         mergeable: "MERGEABLE",
         isDraft: false,
@@ -1671,7 +1679,7 @@ describe("prReady -- every CON-32 row is reported, not the first failure alone (
     expect(report.verdict).toBe("not-ready");
     expect(report.firstFailing).toBe("checks-green");
     expect(report.failing).toEqual(["checks-green", "unresolved-threads"]);
-    expect(report.gateLine).toBe("caller-supplied judgement (not an authoritative verdict): not-ready: required checks reported but are not all green (CON-32a) — failing: ci / windows");
+    expect(report.gateLine).toBe("caller-supplied judgement (not an authoritative verdict): not-ready: required checks reported but are not all green (CON-32a) — failing: ci / windows (FAILURE)");
     const threads = report.conjuncts.find((c): boolean => c.id === "unresolved-threads");
     expect(threads?.status).toBe("failed");
     expect(threads?.reason).toBe("not-ready: 2 unresolved review thread(s) (CON-32d)");
@@ -1689,7 +1697,7 @@ describe("prReady -- every CON-32 row is reported, not the first failure alone (
   it("the plain line stays the first failure; every OTHER failing row follows it", async () => {
     const { io, out } = capture();
     await prReady(input({ booleans: new Set() }), io, stubDeps(redCheckAndThreads()));
-    expect(out[0]).toBe("zheref/example#9: caller-supplied judgement (not an authoritative verdict): not-ready: required checks reported but are not all green (CON-32a) — failing: ci / windows");
+    expect(out[0]).toBe("zheref/example#9: caller-supplied judgement (not an authoritative verdict): not-ready: required checks reported but are not all green (CON-32a) — failing: ci / windows (FAILURE)");
     expect(out).toContain("  also FAILED CON-32(d): not-ready: 2 unresolved review thread(s) (CON-32d)");
   });
 
@@ -1860,6 +1868,7 @@ describe("prReady -- --require-head <sha> (zheref/nen#245)", () => {
     const headless = stubSource({
       pullRequestSnapshot: async (): Promise<PullRequestSnapshot> => ({
         pullRequest: {
+          state: "OPEN",
           number: 9,
           mergeable: "MERGEABLE",
           isDraft: false,
@@ -1979,6 +1988,7 @@ describe("prReady -- declared checks.excluded (zheref/nen#249)", () => {
     return stubSource({
       pullRequestSnapshot: async (): Promise<PullRequestSnapshot> => ({
         pullRequest: {
+          state: "OPEN",
           number: 9,
           mergeable: "MERGEABLE",
           isDraft: false,
@@ -3130,5 +3140,154 @@ describe("prReady placeholder diagnostics (#532)", () => {
       expect(report.verdict).toBe("not-ready");
       expect(report.conjuncts.find((row) => row.id === "checks-green")?.status).toBe("unevaluated");
     }
+  });
+});
+
+describe("terminal pull requests (#531)", () => {
+  it("answers merged/closed distinctly without readiness-only reads or synthetic unknown rows", async () => {
+    for (const state of ["MERGED", "CLOSED"]) {
+      const source = stubSource();
+      const snapshot = await source.pullRequestSnapshot({ owner: "o", repo: "n" }, 9);
+      if (snapshot.pullRequest === undefined) throw new Error("fixture PR is absent");
+      const pull = snapshot.pullRequest;
+      const terminal = stubSource({
+        pullRequestSnapshot: async () => ({ ...snapshot, pullRequest: { ...pull, state, mergeCommitOid: state === "MERGED" ? "1".repeat(40) : null }, checkRollup: undefined }),
+        reviews: async () => { throw new Error("terminal PR must not read reviews"); },
+        timeline: async () => { throw new Error("terminal PR must not read timeline"); },
+      });
+      const { io, out, err } = capture();
+      const code = await prReady(input(), io, stubDeps(terminal));
+      expect(code, err.join("\n")).toBe(10);
+      const report = JSON.parse(out.join("\n"));
+      expect(report.verdict).toBe(state.toLowerCase());
+      expect(report.terminal.mergeCommit).toBe(state === "MERGED" ? "1".repeat(40) : null);
+      expect(report.conjuncts).toEqual([]);
+      const text = capture();
+      expect(await prReady(input({ booleans: new Set() }), text.io, stubDeps(terminal))).toBe(10);
+      expect(text.out).toHaveLength(2);
+      expect(report.judgedHead).toBe("cafebabe");
+      expect(text.out[1]).toContain("judged head: cafebabe");
+      expect(text.out[0]).toContain(`${state.toLowerCase()}: merge commit`);
+    }
+  });
+});
+
+it("reports non-green names/conclusions and raw excluded checks apart in human/JSON output (#531)", async () => {
+  const source = stubSource(); const snapshot = await source.pullRequestSnapshot({ owner: "o", repo: "n" }, 9);
+  const red = stubSource({ pullRequestSnapshot: async () => ({ ...snapshot, checkRollup: [
+    { name: "ubuntu regression", status: "COMPLETED", conclusion: "FAILURE" },
+    { name: "mac waiting", status: "QUEUED", conclusion: null },
+    { name: "offline windows", status: "QUEUED", conclusion: null },
+  ] }) });
+  for (const mode of [new Set<string>(), new Set(["json"])]) {
+    const { io, out } = capture();
+    expect(await prReady(input({ values: { ...input().values, "exclude-check": "offline windows" }, booleans: mode }), io, stubDeps(red))).toBe(1);
+    if (mode.has("json")) {
+      const checks = JSON.parse(out.join("\n")).conjuncts.find((row: { id: string }) => row.id === "checks-green").checks;
+      expect(checks).toContainEqual({ name: "offline windows", conclusion: "PENDING", excluded: true });
+    } else {
+      expect(out).toContain("  EXCLUDED offline windows: PENDING");
+      expect(out).toContain("  CHECK ubuntu regression: FAILURE");
+      expect(out).toContain("  CHECK mac waiting: PENDING");
+    }
+  }
+});
+
+it("refuses to report a merged state with an invalid merge commit (#531)", async () => {
+  const source = stubSource(); const snapshot = await source.pullRequestSnapshot({ owner: "o", repo: "n" }, 9);
+  if (snapshot.pullRequest === undefined) throw new Error("missing fixture PR");
+  const pull = snapshot.pullRequest;
+  const invalid = stubSource({ pullRequestSnapshot: async () => ({ ...snapshot, pullRequest: { ...pull, state: "MERGED", mergeCommitOid: "invalid" } }) });
+  const { io, out } = capture();
+  expect(await prReady(input(), io, stubDeps(invalid))).toBe(1);
+  const report = JSON.parse(out.join("\n"));
+  expect(report.verdict).toBe("unevaluated");
+  expect(report.terminal).toBeUndefined();
+  expect(report.gateLine).toContain("merge commit SHA");
+});
+
+it("honours the requested head before reporting a terminal state (#531)", async () => {
+  const source = stubSource(); const snapshot = await source.pullRequestSnapshot({ owner: "o", repo: "n" }, 9);
+  if (snapshot.pullRequest === undefined) throw new Error("missing fixture PR");
+  const pull = snapshot.pullRequest;
+  for (const state of ["MERGED", "CLOSED"]) {
+    const terminal = stubSource({ pullRequestSnapshot: async () => ({ ...snapshot, pullRequest: { ...pull, state, mergeCommitOid: state === "MERGED" ? "1".repeat(40) : null } }) });
+    const { io, out } = capture();
+    expect(await prReady(input({ values: { ...input().values, "require-head": "abcdef0" } }), io, stubDeps(terminal))).toBe(8);
+    expect(JSON.parse(out.join("\n")).status).toBe("head-mismatch");
+  }
+});
+
+ it.each([undefined, null, "UNKNOWN", "open", 123])("refuses missing or foreign PR state %s (#531)", async (state) => {
+  const source = stubSource();
+  const snapshot = await source.pullRequestSnapshot({ owner: "o", repo: "n" }, 9);
+  if (snapshot.pullRequest === undefined) throw new Error("missing fixture PR");
+  const invalid = stubSource({ pullRequestSnapshot: async () => ({ ...snapshot, pullRequest: { ...snapshot.pullRequest!, state } }) });
+  const { io, out } = capture();
+  expect(await prReady(input(), io, stubDeps(invalid))).toBe(1);
+  expect(JSON.parse(out.join("\n")).verdict).toBe("unevaluated");
+ });
+
+
+describe("human merge reporting (NEN-661/AC-2, AC-4)", () => {
+  const config = readFileSync(new URL("../schema/fixtures/human-merge/nen/gates.json", import.meta.url), "utf8");
+  const humanRoot = makeTempDir("nen-human-merge-");
+  mkdirSync(join(humanRoot, "nen"));
+  writeFileSync(join(humanRoot, "nen/gates.json"), config);
+  const ownInput = (json = true): PrReadyInput => input({ repoFlag: humanRoot, values: { "gh-repo": "zheref/example" }, booleans: new Set(json ? ["json"] : []) });
+  const humanSource = async (state = "OPEN", mergedBy: unknown = { login: "solo-maintainer", __typename: "User" }): Promise<PrStateSource> => {
+    const snapshot = await stubSource().pullRequestSnapshot({ owner: "zheref", repo: "example" }, 9);
+    if (!snapshot.pullRequest) throw new Error("missing fixture");
+    return stubSource({
+      pullRequestSnapshot: async () => ({ ...snapshot, pullRequest: { ...snapshot.pullRequest!, state, author: { login: "solo-maintainer", __typename: "User" }, mergedBy, mergeCommitOid: state === "MERGED" ? "1".repeat(40) : null } }),
+      reviews: async () => { if (state !== "OPEN") throw new Error("terminal review read"); return [{ user: { login: "review-bot" }, state: "COMMENTED", commit_id: "cafebabe", submitted_at: "2025-01-01T00:00:00Z" }]; },
+      fileAtRef: async () => config,
+    });
+  };
+  it("reads the author type and retains the named approver in JSON", async () => {
+    const result = capture();
+    expect(await prReady(ownInput(), result.io, stubDeps(await humanSource()))).toBe(0);
+    const report = JSON.parse(result.out.join("\n"));
+    expect(report.meta.approvers).toEqual(["maintainer"]);
+    expect(report.gateLine).toContain("no human approval is inferred and no merge has occurred");
+  });
+  it.each([true, false])("reports a verified human merge without creating a review (JSON %s)", async (json) => {
+    const result = capture();
+    expect(await prReady(ownInput(json), result.io, stubDeps(await humanSource("MERGED")))).toBe(10);
+    expect(result.out.join("\n")).toContain("GitHub recorded maintainer (solo-maintainer) as the merger");
+    expect(result.out.join("\n")).toContain("under the recorded PR base declaration at");
+    expect(result.out.join("\n")).toContain("merge-time policy was not verified");
+  });
+  it.each([null, { login: "other-human", __typename: "User" }, { login: "solo-maintainer", __typename: "Bot" }, { login: "solo-maintainer" }])("does not substitute or infer a merger: %j", async (merger) => {
+    const result = capture();
+    expect(await prReady(ownInput(), result.io, stubDeps(await humanSource("MERGED", merger)))).toBe(10);
+    expect(result.out.join("\n")).toContain("human approval decision not confirmed");
+  });
+  it("does not treat closure as approval", async () => {
+    const result = capture();
+    expect(await prReady(ownInput(), result.io, stubDeps(await humanSource("CLOSED")))).toBe(10);
+    expect(result.out.join("\n")).toContain("human approval decision not confirmed");
+  });
+  it("refuses an alternate checkout-local declaration for terminal approval", async () => {
+    const path = join(humanRoot, "alternate.json");
+    writeFileSync(path, config);
+    const result = capture();
+    expect(await prReady({ ...ownInput(), values: { "gh-repo": "zheref/example", gates: path } }, result.io, stubDeps(await humanSource("MERGED")))).toBe(10);
+    expect(result.out.join("\n")).toContain("human approval decision not confirmed");
+    expect(result.out.join("\n")).not.toContain("counts as the human approval decision");
+  });
+  it("identifies an external caller-supplied declaration in terminal approval", async () => {
+    const path = join(makeTempDir("nen-human-caller-"), "gates.json");
+    writeFileSync(path, config);
+    const result = capture();
+    expect(await prReady({ ...ownInput(), values: { "gh-repo": "zheref/example", gates: path } }, result.io, stubDeps(await humanSource("MERGED")))).toBe(10);
+    expect(result.out.join("\n")).toContain("under the caller-supplied gates declaration");
+    expect(result.out.join("\n")).toContain("merge-time policy was not verified");
+  });
+  it("does not trust local policy after a failed base read", async () => {
+    const source = await humanSource("MERGED");
+    const result = capture();
+    expect(await prReady(ownInput(), result.io, stubDeps({ ...source, fileAtRef: async () => { throw new Error("unread"); } }))).toBe(10);
+    expect(result.out.join("\n")).not.toContain("counts as the human approval decision");
   });
 });
