@@ -336,6 +336,9 @@ export const releaseCommand: Command = {
   subcommands: ["compare", "preflight", "resolve-target", "self-check", "unit-check", "state"],
   summary: "Preflight table, target resolution, a release PR's self-enumeration check, release-unit membership, one tag's GitHub Release state, and immutable whole-tree comparison.",
   usage: USAGE,
+  exits: [
+    { verb: "release compare", code: 3, meaning: "unreadable: the input or Git object evidence could not be verified" },
+  ],
   flags: {
     values: [
       "kind",
