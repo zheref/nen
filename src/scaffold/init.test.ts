@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { renderCanonValuesTemplate, scaffoldInit } from "./init.js";
+
+import { NEXTJS_MULTI } from "../shu/fixtures/paths.js";
 
 const HOOK = { agentTrailer: "X-Agent", runTrailer: "X-Run", markerEnvVar: "X_AUTOMATED" };
 
@@ -22,6 +24,86 @@ function tempRoot(): string {
 }
 
 describe("scaffoldInit", () => {
+  it("explains multiple accepted lanes and the required explicit lane selection", () => {
+    const root = tempRoot(); cpSync(NEXTJS_MULTI, root, { recursive: true });
+    const result = scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, acceptDetected: true, dryRun: true });
+    expect(result.notes.join("\n")).toContain("2 lanes were found, so defaultLane is null and --lane is required");
+  });
+  /** A checkout whose `.git` is a gitdir file; `linked` adds the `commondir` a linked worktree's git dir carries. */
+  function gitdirCheckout(linked: boolean): { root: string; gitFile: string } {
+    const root = tempRoot();
+    const gitDir = tempRoot();
+    if (linked) writeFileSync(join(gitDir, "commondir"), "../..\n");
+    const gitFile = `gitdir: ${gitDir}\n`;
+    writeFileSync(join(root, ".git"), gitFile);
+    return { root, gitFile };
+  }
+
+  it.each([false, true])("declines only a linked worktree's default hook rows, names the main checkout, and writes the rest (dryRun=%s)", (dryRun) => {
+    const { root, gitFile } = gitdirCheckout(true);
+    const result = scaffoldInit({ root, platform: "linux", directories: ["src"], hook: HOOK, stack: STACK, dryRun });
+    expect(result.exitCode).toBe(1);
+    expect(result.hookOutcome).toBe("refused");
+    expect(result.preCommitOutcome).toBe("refused");
+    expect(result.hookError).toMatch(/linked worktree.*main checkout.*shared hooks/);
+    expect(result.preCommitError).toBe(result.hookError);
+    const hookRows = result.writes.filter((write) => write.path.startsWith(".git/hooks/"));
+    expect(hookRows.map((write) => write.action)).toEqual(["refused", "refused"]);
+    expect(result.writes.some((write) => write.path === "nen/contract.json" && write.action === (dryRun ? "would-create" : "created"))).toBe(true);
+    expect(existsSync(join(root, "src"))).toBe(!dryRun);
+    expect(existsSync(join(root, "nen", "contract.json"))).toBe(!dryRun);
+    expect(readFileSync(join(root, ".git"), "utf8")).toBe(gitFile);
+  });
+
+  it("words the refusal for a submodule or separate git dir without sending it to a main checkout", () => {
+    const { root } = gitdirCheckout(false);
+    const result = scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, stack: STACK, dryRun: true });
+    expect(result.hookOutcome).toBe("refused");
+    expect(result.hookError).toMatch(/submodule or a --separate-git-dir/);
+    expect(result.hookError).not.toMatch(/main checkout/);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses an explicit --hook-path whose directory is a symlink out of the repository, before any write", () => {
+    const root = tempRoot();
+    const outside = tempRoot();
+    symlinkSync(outside, join(root, ".githooks"));
+    expect(() => scaffoldInit({ root, platform: "linux", directories: ["must-not-exist"], hook: HOOK, stack: STACK, hookPath: ".githooks/commit-msg", force: true })).toThrow(/--hook-path: .*outside the repository/);
+    expect(readdirSync(outside)).toEqual([]);
+    expect(existsSync(join(root, "must-not-exist"))).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a DANGLING commit-msg symlink under --hook-path, without --force, before any write (Nobunaga R2-1a)", () => {
+    const root = tempRoot();
+    const outside = tempRoot();
+    mkdirSync(join(root, ".githooks"));
+    symlinkSync(join(outside, "planted"), join(root, ".githooks", "commit-msg"));
+    expect(() => scaffoldInit({ root, platform: "linux", directories: ["must-not-exist"], hook: HOOK, stack: STACK, hookPath: ".githooks/commit-msg" })).toThrow(/--hook-path: '\.githooks\/commit-msg' is a symlink/);
+    expect(readdirSync(outside)).toEqual([]);
+    expect(existsSync(join(root, "must-not-exist"))).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a pre-commit symlink beside --hook-path even under --force, and the target is untouched (Nobunaga R2-1b)", () => {
+    const root = tempRoot();
+    const outside = tempRoot();
+    const target = join(outside, "victim");
+    writeFileSync(target, "original\n");
+    mkdirSync(join(root, ".githooks"));
+    symlinkSync(target, join(root, ".githooks", "pre-commit"));
+    expect(() => scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, stack: STACK, hookPath: ".githooks/commit-msg", force: true })).toThrow(/--hook-path: '\.githooks\/pre-commit' is a symlink/);
+    expect(readFileSync(target, "utf8")).toBe("original\n");
+    expect(readdirSync(outside)).toEqual(["victim"]);
+    expect(existsSync(join(root, ".githooks", "commit-msg"))).toBe(false);
+  });
+
+  it("preserves an explicit contained hook path in a linked checkout", () => {
+    const { root } = gitdirCheckout(true);
+    const result = scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, stack: STACK, hookPath: ".husky/commit-msg" });
+    expect(result.hookWritten).toBe(join(root, ".husky", "commit-msg"));
+    expect(result.hookOutcome).toBe("installed");
+    expect(existsSync(join(root, ".husky", "pre-commit"))).toBe(true);
+    expect(() => scaffoldInit({ root, platform: "linux", directories: [], hook: HOOK, stack: STACK, hookPath: "../outside/commit-msg" })).toThrow(/--hook-path/);
+  });
+
   it("creates every requested directory that does not exist", () => {
     const root = tempRoot();
     const result = scaffoldInit({ root, platform: "linux", directories: ["src", "tests"], hook: HOOK, stack: STACK });

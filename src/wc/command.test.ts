@@ -28,9 +28,29 @@ async function capture(
   };
   const scripted = new ScriptedSeams(script);
   const seams: Seams = scripted;
-  const code = await runFamily(wcCommand, argv, repoFlag, false, io, seams);
+  const code = await runFamily(wcCommand, argv[1] === "catch-up" ? [...argv, "--trailer", "Hatsu-Agent: tester"] : argv, repoFlag, false, io, seams);
   return { code, out, err, seams: scripted };
 }
+
+describe("catch-up attribution input", () => {
+  it.each([{ allowed: [] }, { allowed: ["X-Agent"] }])("uses the configured attribution list $allowed as authoritative", async ({ allowed }) => {
+    const root = makeTempDir("nen-wc-attribution-");
+    mkdirSync(join(root, "nen"));
+    writeFileSync(join(root, "nen/workflow.json"), JSON.stringify({ commits: { allowedAttributionTrailers: allowed } }));
+    const err: string[] = [];
+    const code = await runFamily(wcCommand, ["wc", "catch-up", "--base", "main", "--trailer", "Other-Agent: tester"], root, false, { out: () => {}, err: line => err.push(line) }, new ScriptedSeams([]));
+    expect(code).toBe(2);
+    expect(err.join("\n")).toContain("attribution key");
+  });
+  it("refuses a non-attribution footer before any git call", async () => {
+    const out: string[] = [], err: string[] = [];
+    const seams = new ScriptedSeams([]);
+    const code = await runFamily(wcCommand, ["wc", "catch-up", "--base", "main", "--trailer", "Closes: #1"], BANKAI_REPO, false, { out: line => out.push(line), err: line => err.push(line) }, seams);
+    expect(code).toBe(2);
+    expect(err.join("\n")).toContain("attribution key");
+    expect(seams.calls).toHaveLength(0);
+  });
+});
 
 describe("nen wc classify -- CLI wiring", () => {
   it("reports must-move for a dirty trunk", async () => {
@@ -354,7 +374,9 @@ describe("nen wc squash -- CLI wiring", () => {
     const result = await capture(["wc", "squash", "--onto", "main", "--message-file", path], script, repo);
     expect(result.code).toBe(3);
     expect(result.out.join("\n")).toContain("squashed into newsha00");
-    expect(result.err.join("\n")).toMatch(/^nen wc: the written commit newsha00 carries a trailer this repository refuses: 'Co-authored-by' \(added by a hook.*git reset --soft ORIG_HEAD/m);
+    expect(result.err.join("\n")).toMatch(/^nen wc: the written commit newsha00 carries a trailer this repository refuses: 'Co-authored-by' \(added by a hook.*git -C .* reset --soft ORIG_HEAD/m);
+    expect(result.err.join("\n")).not.toContain("--hard"); // NN#609/AC-3: exit-3 recovery too.
+    expect(result.err.join("\n")).not.toMatch(/\bgit\s+reset\b/);
   });
 
   // zheref/nen#594: the fold under commits.stripInjected. The scripted `git
@@ -412,7 +434,7 @@ describe("nen wc squash -- CLI wiring", () => {
   it("a fold whose commit fails under a non-empty list names the regeneration, and leaves no sidecar (zheref/nen#594)", async () => {
     const result = await stripRun("Co-authored-by\n", "", true);
     expect(result.code).toBe(1);
-    expect(result.err.join("\n")).toMatch(/git reset --hard ORIG_HEAD.*The commit-msg hook refused 'Co-authored-by'.*the hook may predate commits\.stripInjected; regenerate it with 'nen scaffold init \.\.\. --force'/);
+    expect(result.err.join("\n")).toMatch(/git -C .* reset --soft ORIG_HEAD.*The commit-msg hook refused 'Co-authored-by'.*the hook may predate commits\.stripInjected; regenerate it with 'nen scaffold init \.\.\. --force'/);
     expect(readdirSync(join(result.repo, ".git")).filter((name): boolean => name.startsWith("nen-stripped-trailers"))).toEqual([]);
   });
 
@@ -623,12 +645,12 @@ const BEHIND = (n: number): ScriptedCall => ({ match: "git rev-list --count HEAD
 const AHEAD = (n: number): ScriptedCall => ({ match: "git rev-list --count origin/main..HEAD", result: { stdout: `${n}\n` } });
 const OWN_COMMITS = { match: "git log origin/main..HEAD --format=%H%x09%s", result: { stdout: "sha2\tsecond\nsha1\tfirst\n" } };
 
-async function captureJson(argv: readonly string[], script: readonly ScriptedCall[]): Promise<{ code: number; doc: Record<string, unknown>; err: string[]; seams: ScriptedSeams }> {
+async function captureJson(argv: readonly string[], script: readonly ScriptedCall[], attribution = true): Promise<{ code: number; doc: Record<string, unknown>; err: string[]; seams: ScriptedSeams }> {
   const out: string[] = [];
   const err: string[] = [];
   const io: Io = { out: (line): void => void out.push(line), err: (line): void => void err.push(line) };
   const seams = new ScriptedSeams(script);
-  const code = await runFamily(wcCommand, argv, BANKAI_REPO, true, io, seams);
+  const code = await runFamily(wcCommand, attribution && argv[1] === "catch-up" ? [...argv, "--trailer", "Hatsu-Agent: tester"] : argv, BANKAI_REPO, true, io, seams);
   return { code, doc: out.length === 0 ? {} : (JSON.parse(out.join("\n")) as Record<string, unknown>), err, seams };
 }
 
@@ -692,6 +714,13 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
     expect(gitCalls(result.seams)).toContain("git rebase origin/main");
   });
 
+  it("refuses a merge with no agent identity before writing", async () => {
+    const result = await captureJson(["wc", "catch-up", "--base", "main", "--strategy", "merge"], [...NOTHING_PENDING, CLEAN, FETCHED, HEAD_BEFORE, BEHIND(1), AHEAD(1)], false);
+    expect(result.code).toBe(2);
+    expect(result.err.join("\n")).toContain("--trailer");
+    expect(gitCalls(result.seams).some(call => call.startsWith("git merge --no-edit"))).toBe(false);
+  });
+
   it("auto picks MERGE when a commit is already on the upstream", async () => {
     const result = await captureJson(["wc", "catch-up", "--base", "main"], [
       ...NOTHING_PENDING,
@@ -704,11 +733,11 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
       { match: "git rev-parse --abbrev-ref @{upstream}", result: { stdout: "origin/work\n" } },
       { match: "git fetch origin work", result: { code: 0 } },
       { match: "git merge-base --is-ancestor sha1 origin/work", result: { code: 0 } },
-      { match: "git merge --no-edit origin/main", result: { code: 0 } },
+      { match: "git merge --no-edit -m Merge origin/main\n\nHatsu-Agent: tester origin/main", result: { code: 0 } },
     ]);
     expect(result.code).toBe(0);
     expect(result.doc["strategy"]).toBe("merge");
-    expect(gitCalls(result.seams)).toContain("git merge --no-edit origin/main");
+    expect(gitCalls(result.seams)).toContain("git merge --no-edit -m Merge origin/main\n\nHatsu-Agent: tester origin/main");
     expect(gitCalls(result.seams)).not.toContain("git rebase origin/main");
   });
 
@@ -726,7 +755,7 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
       ...NOTHING_PENDING, CLEAN, FETCHED, HEAD_BEFORE, BEHIND(2), AHEAD(1),
     ]);
     expect(result.code).toBe(0);
-    expect(result.out.join("\n")).toContain("would run: git merge --no-edit origin/main  (1 ahead, 2 behind)");
+    expect(result.out.join("\n")).toContain("would run: git merge --no-edit -m $'Merge origin/main\\n\\nHatsu-Agent: tester' origin/main  (1 ahead, 2 behind)");
     expect(gitCalls(result.seams).some((call): boolean => call.startsWith("git merge"))).toBe(false);
   });
 
@@ -768,7 +797,7 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
   it("on a MERGE, ours is stage 2 and theirs stage 3 -- the label follows the strategy, not the stage", async () => {
     const result = await captureJson(["wc", "catch-up", "--base", "main", "--strategy", "merge"], [
       ...NOTHING_PENDING, CLEAN, FETCHED, HEAD_BEFORE, BEHIND(2), AHEAD(1),
-      { match: "git merge --no-edit origin/main", result: { code: 1 } },
+      { match: "git merge --no-edit -m Merge origin/main\n\nHatsu-Agent: tester origin/main", result: { code: 1 } },
       { match: UNMERGED, result: { stdout: "a.ts\0" } },
       { match: CHECK, result: { code: 0 } },
       stagesOf([["a.ts", [1, 2, 3]]]),
@@ -783,7 +812,7 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
     const path = "docs/ünï.md";
     const result = await captureJson(["wc", "catch-up", "--base", "main", "--strategy", "merge"], [
       ...NOTHING_PENDING, CLEAN, FETCHED, HEAD_BEFORE, BEHIND(2), AHEAD(1),
-      { match: "git merge --no-edit origin/main", result: { code: 1 } },
+      { match: "git merge --no-edit -m Merge origin/main\n\nHatsu-Agent: tester origin/main", result: { code: 1 } },
       { match: UNMERGED, result: { stdout: `${path}\0` } },
       { match: CHECK, result: { code: 0 } },
       stagesOf([[path, [2, 3]]]),
@@ -796,7 +825,7 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
     // The stage is listed, the show fails: an error at exit 1, never "deleted".
     const failed = await capture(["wc", "catch-up", "--base", "main", "--strategy", "merge"], [
       ...NOTHING_PENDING, CLEAN, FETCHED, HEAD_BEFORE, BEHIND(2), AHEAD(1),
-      { match: "git merge --no-edit origin/main", result: { code: 1 } },
+      { match: "git merge --no-edit -m Merge origin/main\n\nHatsu-Agent: tester origin/main", result: { code: 1 } },
       { match: UNMERGED, result: { stdout: `${path}\0` } },
       { match: CHECK, result: { code: 0 } },
       stagesOf([[path, [2, 3]]]),
@@ -811,7 +840,7 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
     const ESC = String.fromCharCode(0x1b);
     const script = (): ScriptedCall[] => [
       ...NOTHING_PENDING, CLEAN, FETCHED, HEAD_BEFORE, BEHIND(2), AHEAD(1),
-      { match: "git merge --no-edit origin/main", result: { code: 1 } },
+      { match: "git merge --no-edit -m Merge origin/main\n\nHatsu-Agent: tester origin/main", result: { code: 1 } },
       { match: UNMERGED, result: { stdout: "a.ts\0" } },
       { match: CHECK, result: { code: 0 } },
       stagesOf([["a.ts", [2, 3]]]),
@@ -828,7 +857,7 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
   it("a failure that leaves no conflict is exit 1 with the git error, not a decided outcome", async () => {
     const result = await capture(["wc", "catch-up", "--base", "main", "--strategy", "merge"], [
       ...NOTHING_PENDING, CLEAN, FETCHED, HEAD_BEFORE, BEHIND(2), AHEAD(1),
-      { match: "git merge --no-edit origin/main", result: { code: 128, stderr: "fatal: refusing to merge unrelated histories" } },
+      { match: "git merge --no-edit -m Merge origin/main\n\nHatsu-Agent: tester origin/main", result: { code: 128, stderr: "fatal: refusing to merge unrelated histories" } },
       { match: UNMERGED, result: { stdout: "" } },
       { match: CHECK, result: { code: 0 } },
     ]);
@@ -858,6 +887,25 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
     expect(gitCalls(result.seams)).not.toContain("git status --porcelain=v1 -uall");
   });
 
+  it("refuses to continue a merge without explicit attribution", async () => {
+    const result = await captureJson(["wc", "catch-up", "--base", "main", "--strategy", "merge"], [
+      BASE_OK,
+      { match: "git rebase --show-current-patch", result: { code: 128, stderr: "fatal: no rebase in progress" } },
+      { match: "git rev-parse --git-dir", result: { code: 0, stdout: ".git\n" } },
+  { match: "git rev-parse --git-dir", result: { code: 0, stdout: ".git\n" } },
+      { match: "git rev-parse --verify --quiet MERGE_HEAD", result: { code: 0, stdout: "abc\n" } },
+      { match: "git rev-parse HEAD", result: { stdout: "mid00000\n" } },
+      { match: "git rev-parse HEAD", result: { stdout: "after000\n" } },
+      BEHIND(1),
+      AHEAD(2),
+      { match: UNMERGED, result: { stdout: "" } },
+      { match: CHECK, result: { code: 0 } },
+    ], false);
+    expect(result.code).toBe(2);
+    expect(result.err.join("\n")).toContain("--trailer");
+    expect(gitCalls(result.seams).some(call => call.startsWith("git commit"))).toBe(false);
+  });
+
   it("RESUMES an in-progress merge with git commit --no-edit", async () => {
     const result = await captureJson(["wc", "catch-up", "--base", "main", "--strategy", "merge"], [
       BASE_OK,
@@ -871,7 +919,7 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
       AHEAD(2),
       { match: UNMERGED, result: { stdout: "" } },
       { match: CHECK, result: { code: 0 } },
-      { match: "git commit --no-edit", result: { code: 0 } },
+      { match: "git -c trailer.ifexists=replace commit --cleanup=strip --no-edit --trailer Hatsu-Agent: tester", result: { code: 0 } },
     ]);
     expect(result.code).toBe(0);
     expect(result.doc).toMatchObject({ strategy: "merge", resumed: true, after: "after000" });
@@ -1012,16 +1060,36 @@ const ON_WORK = { match: "git symbolic-ref --short HEAD", result: { stdout: "fea
 const WORK_OK = { match: "git check-ref-format --branch feature/work", result: { code: 0 } };
 const PUSH_WORK = "git push origin -- refs/heads/feature/work:refs/heads/feature/work";
 const PUSH_WORK_U = "git push -u origin -- refs/heads/feature/work:refs/heads/feature/work";
-const NO_TRACKING = { match: "git rev-parse --abbrev-ref feature/work@{upstream}", result: { code: 128 } };
-const TRACKING = { match: "git rev-parse --abbrev-ref feature/work@{upstream}", result: { stdout: "origin/feature/work\n" } };
+const NO_TRACKING = [
+  { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "" } },
+  { match: "git config --get branch.feature/work.merge", result: { code: 1 } },
+  { match: "git config --get branch.feature/work.pushRemote", result: { code: 1 } },
+  { match: "git config --get branch.feature/work.remote", result: { code: 1 } },
+];
+const TRACKING = { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "origin/feature/work\n" } };
 const FETCH_WORK = { match: "git fetch --end-of-options origin refs/heads/feature/work:refs/remotes/origin/feature/work", result: { code: 0 } };
 /** `git remote`, which the replace route (--set-upstream over an upstream of another name) reads to find origin -- rule 3 of ./publish.ts's header. */
 const REMOTES_O = { match: "git remote", result: { stdout: "origin\n" } };
 
 describe("nen wc publish -- push the current branch to origin, never a force, never the trunk", () => {
+  it("sets upstream automatically on a first bare publish", async () => {
+    const result = await captureJson(["wc", "publish"], [ON_WORK, WORK_OK, ...NO_TRACKING, { match: PUSH_WORK_U, result: { code: 0 } }]);
+    expect(result.code).toBe(0);
+    expect(gitCalls(result.seams)).toContain(PUSH_WORK_U);
+  });
+
+  it("fails closed when tracking configuration cannot be read", async () => {
+    const result = await capture(["wc", "publish"], [
+      ON_WORK, WORK_OK, NO_TRACKING[0]!,
+      { match: "git config --get branch.feature/work.merge", result: { code: 3, stderr: "unreadable config" } },
+    ]);
+    expect(result.code).toBe(1);
+    expect(gitCalls(result.seams).some((call) => call.startsWith("git push"))).toBe(false);
+  });
+
   it("pushes with -u on --set-upstream when there is no upstream yet, reporting the nen.wc.publish/v0.1 document", async () => {
     const result = await captureJson(["wc", "publish", "--set-upstream"], [
-      ON_WORK, WORK_OK, NO_TRACKING, { match: PUSH_WORK_U, result: { code: 0 } },
+      ON_WORK, WORK_OK, ...NO_TRACKING, { match: PUSH_WORK_U, result: { code: 0 } },
     ]);
     expect(result.code).toBe(0);
     expect(Object.keys(result.doc)).toEqual(["contract", "branch", "remote", "destination", "upstreamBefore", "ahead", "needsForce", "pushed", "dryRun", "retargetedUpstream"]);
@@ -1040,7 +1108,7 @@ describe("nen wc publish -- push the current branch to origin, never a force, ne
   });
 
   it("a local branch tracking a DIFFERENTLY NAMED upstream on a NON-origin remote: bare refuses naming the route, --set-upstream publishes under its own name to origin -- or to --remote -- never to the upstream's branch (zheref/nen#271; Nobunaga F1)", async () => {
-    const TRACKING_TOPIC = { match: "git rev-parse --abbrev-ref feature/work@{upstream}", result: { stdout: "fork/topic\n" } };
+    const TRACKING_TOPIC = { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "fork/topic\n" } };
     const TOPIC_OK = { match: "git check-ref-format --branch topic", result: { code: 0 } };
     const BOTH = { match: "git remote", result: { stdout: "origin\nfork\n" } };
     const FETCH_TOPIC = { match: "git fetch --end-of-options fork refs/heads/topic:refs/remotes/fork/topic", result: { code: 0 } };
@@ -1087,7 +1155,7 @@ describe("nen wc publish -- push the current branch to origin, never a force, ne
   });
 
   it("--dry-run prints the push line and pushes nothing", async () => {
-    const result = await capture(["wc", "publish", "--set-upstream", "--dry-run"], [ON_WORK, WORK_OK, NO_TRACKING]);
+    const result = await capture(["wc", "publish", "--set-upstream", "--dry-run"], [ON_WORK, WORK_OK, ...NO_TRACKING]);
     expect(result.code).toBe(0);
     expect(result.out).toEqual([`would run: ${PUSH_WORK_U}  (no upstream yet)`]);
     expect(gitCalls(result.seams).some((call): boolean => call.startsWith("git push"))).toBe(false);
@@ -1137,7 +1205,7 @@ describe("nen wc publish -- push the current branch to origin, never a force, ne
     // An upstream whose branch half is force-shaped is refused before the fetch.
     const badUpstream = await capture(["wc", "publish"], [
       ON_WORK, WORK_OK,
-      { match: "git rev-parse --abbrev-ref feature/work@{upstream}", result: { stdout: "origin/+feature/work\n" } },
+      { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "origin/+feature/work\n" } },
       { match: "git check-ref-format --branch +feature/work", result: { code: 0 } },
     ]);
     expect(badUpstream.code).toBe(2);
@@ -1159,7 +1227,7 @@ describe("nen wc publish -- push the current branch to origin, never a force, ne
 // ── nen wc publish: the trunk is refused as a DESTINATION (zheref/nen#234) ──
 
 describe("nen wc publish -- a branch tracking the trunk is published under its own name only with --set-upstream, and the trunk is never a destination", () => {
-  const TRACKING_MAIN = { match: "git rev-parse --abbrev-ref feature/work@{upstream}", result: { stdout: "origin/main\n" } };
+  const TRACKING_MAIN = { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "origin/main\n" } };
   const MAIN_OK = { match: "git check-ref-format --branch main", result: { code: 0 } };
   const FETCH_MAIN = { match: "git fetch --end-of-options origin refs/heads/main:refs/remotes/origin/main", result: { code: 0 } };
   const PROBE_OWN = "git ls-remote --exit-code origin refs/heads/feature/work";
@@ -1251,7 +1319,7 @@ describe("nen wc publish -- a branch tracking the trunk is published under its o
 
   it("the same holds for master as the tracked name", async () => {
     const trunk = "master";
-    const tracking = { match: "git rev-parse --abbrev-ref feature/work@{upstream}", result: { stdout: `origin/${trunk}\n` } };
+    const tracking = { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: `origin/${trunk}\n` } };
     const trunkOk = { match: `git check-ref-format --branch ${trunk}`, result: { code: 0 } };
     const bare = await capture(["wc", "publish"], [ON_WORK, WORK_OK, tracking, trunkOk, REMOTES_O]);
     expect(bare.code).toBe(2);
@@ -1301,7 +1369,7 @@ describe("nen wc publish -- a branch tracking the trunk is published under its o
 describe("nen wc publish -- a stacked branch tracking ANOTHER effort's branch is never pushed onto it (zheref/nen#271)", () => {
   const STACKED = { match: "git symbolic-ref --short HEAD", result: { stdout: "fable/kurapika/bump-and-link-guards\n" } };
   const STACKED_OK = { match: "git check-ref-format --branch fable/kurapika/bump-and-link-guards", result: { code: 0 } };
-  const TRACKING_BASE = { match: "git rev-parse --abbrev-ref fable/kurapika/bump-and-link-guards@{upstream}", result: { stdout: "origin/fable/kurapika/ten-installed-surface\n" } };
+  const TRACKING_BASE = { match: "git for-each-ref --format=%(upstream:short) refs/heads/fable/kurapika/bump-and-link-guards", result: { stdout: "origin/fable/kurapika/ten-installed-surface\n" } };
   const BASE_OK = { match: "git check-ref-format --branch fable/kurapika/ten-installed-surface", result: { code: 0 } };
   const FETCH_BASE = { match: "git fetch --end-of-options origin refs/heads/fable/kurapika/ten-installed-surface:refs/remotes/origin/fable/kurapika/ten-installed-surface", result: { code: 0 } };
   const PROBE_STACKED = "git ls-remote --exit-code origin refs/heads/fable/kurapika/bump-and-link-guards";
@@ -1386,7 +1454,7 @@ describe("nen wc publish -- a stacked branch tracking ANOTHER effort's branch is
   it("an upstream that names the branch's OWN name on another remote is not a mismatch: no refusal, no retarget", async () => {
     const result = await captureJson(["wc", "publish"], [
       ON_WORK, WORK_OK,
-      { match: "git rev-parse --abbrev-ref feature/work@{upstream}", result: { stdout: "fork/feature/work\n" } },
+      { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "fork/feature/work\n" } },
       WORK_OK,
       { match: "git fetch --end-of-options fork refs/heads/feature/work:refs/remotes/fork/feature/work", result: { code: 0 } },
       { match: "git merge-base --is-ancestor fork/feature/work HEAD", result: { code: 0 } },
@@ -1448,7 +1516,7 @@ describe("nen wc publish -- a stacked branch tracking ANOTHER effort's branch is
 // ── nen wc publish: the remote is the upstream's (Copilot review on zheref/nen#231) ──
 
 describe("nen wc publish -- the remote pushed to is the one the upstream names", () => {
-  const TRACKING_FORK = { match: "git rev-parse --abbrev-ref feature/work@{upstream}", result: { stdout: "fork/feature/work\n" } };
+  const TRACKING_FORK = { match: "git for-each-ref --format=%(upstream:short) refs/heads/feature/work", result: { stdout: "fork/feature/work\n" } };
   const FETCH_FORK = "git fetch --end-of-options fork refs/heads/feature/work:refs/remotes/fork/feature/work";
   const PUSH_FORK = "git push fork -- refs/heads/feature/work:refs/heads/feature/work";
 
@@ -1482,7 +1550,7 @@ describe("nen wc publish -- the remote pushed to is the one the upstream names",
 
   it("--remote names where a branch with NO upstream goes, after 'git remote' confirms it exists", async () => {
     const result = await captureJson(["wc", "publish", "--set-upstream", "--remote", "fork"], [
-      ON_WORK, WORK_OK, NO_TRACKING,
+      ON_WORK, WORK_OK, ...NO_TRACKING,
       { match: "git remote", result: { stdout: "origin\nfork\n" } },
       { match: "git push -u fork -- refs/heads/feature/work:refs/heads/feature/work", result: { code: 0 } },
     ]);
@@ -1490,7 +1558,7 @@ describe("nen wc publish -- the remote pushed to is the one the upstream names",
     expect(result.doc).toMatchObject({ remote: "fork", destination: "feature/work", upstreamBefore: null, pushed: true });
 
     const unknown = await capture(["wc", "publish", "--remote", "nosuch"], [
-      ON_WORK, WORK_OK, NO_TRACKING,
+      ON_WORK, WORK_OK, ...NO_TRACKING,
       { match: "git remote", result: { stdout: "origin\n" } },
     ]);
     expect(unknown.code).toBe(2);
@@ -1573,10 +1641,19 @@ describe("nen wc publish / catch-up -- a git without --end-of-options is refused
   });
 
   it("any other fetch failure is still reported as the fetch failure it is, at exit 1", async () => {
-    const result = await capture(["wc", "publish"], [ON_WORK, WORK_OK, TRACKING, WORK_OK, { match: FETCH_WORK.match, result: { code: 128, stderr: "fatal: couldn't find remote ref refs/heads/feature/work" } }]);
+    const result = await capture(["wc", "publish"], [ON_WORK, WORK_OK, TRACKING, WORK_OK, { match: FETCH_WORK.match, result: { code: 128, stderr: "fatal: unable to access 'https://example.invalid/repo.git/': Could not resolve host: example.invalid" } }]);
     expect(result.code).toBe(1);
-    expect(result.err.join("\n")).toMatch(/could not fetch the upstream 'origin\/feature\/work'.*couldn't find remote ref/);
+    expect(result.err.join("\n")).toMatch(/could not fetch the upstream 'origin\/feature\/work'.*Could not resolve host/);
     expect(gitCalls(result.seams)).not.toContain("git --version");
+    expect(gitCalls(result.seams).some((call) => call.startsWith("git push"))).toBe(false);
+  });
+
+  it("a same-name upstream whose branch is gone from the remote is pushed back there, tracking kept, nothing counted (Nobunaga N1)", async () => {
+    const result = await captureJson(["wc", "publish"], [ON_WORK, WORK_OK, TRACKING, WORK_OK, { match: FETCH_WORK.match, result: { code: 128, stderr: "fatal: couldn't find remote ref refs/heads/feature/work" } }, { match: PUSH_WORK, result: { code: 0 } }]);
+    expect(result.code).toBe(0);
+    expect(result.doc).toMatchObject({ remote: "origin", upstreamBefore: "origin/feature/work", ahead: null, needsForce: false, pushed: true, retargetedUpstream: false });
+    expect(gitCalls(result.seams)).toContain(PUSH_WORK);
+    expect(gitCalls(result.seams).some((call) => call.startsWith("git merge-base"))).toBe(false);
   });
 });
 
