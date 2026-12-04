@@ -602,7 +602,7 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
 
   const readHead = prOnce !== null && typeof prOnce.headRefOid === "string" ? prOnce.headRefOid : "<head>";
   const facts = {
-    contract: options.child === true ? "nen.pr.merge-child/v0.1" : MERGE_DELIVERY_CONTRACT,
+    contract: options.child === true ? "nen.pr.merge-child/v1" : MERGE_DELIVERY_CONTRACT,
     target: target.slug,
     pr: ref.number,
     base,

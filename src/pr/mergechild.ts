@@ -6,7 +6,7 @@ import { withLedgerLock, writeLedgerAtomically } from "../ledger/lock.js";
 import { NEN_COMMON_ROOT } from "../ledger/roots.js";
 import { containedOn } from "../canon/paths.js";
 import { mergeDelivery, type MergeDeliveryOptions, type MergeDeliveryOutcome } from "./mergedelivery.js";
-export const CHILD_MERGE_LEDGER_CONTRACT = "nen.pr.child-merge-ledger/v0.1";
+export const CHILD_MERGE_LEDGER_CONTRACT = "nen.pr.child-merge-ledger/v1";
 export interface ChildMergeRecord { readonly repo: string; readonly pr: number; readonly base: string; readonly judgedSha: string; readonly verdict: string; readonly at: string }
 function append(commonDir: string, record: ChildMergeRecord): string {
   const path = join(commonDir, ...NEN_COMMON_ROOT, "child-merges.json");
