@@ -67,7 +67,7 @@ it("reads check requirements from classic protection and rulesets and pins the r
     headRefOid: "a",
     statusCheckRollup: { nodes: [{ commit: { oid: "a", committedDate: "2025-06-01T11:00:00Z", statusCheckRollup: null } }] },
   };
-  const read = () => normalizePullRequestResponse({ repository: { pullRequest } });
+  const read = (): ReturnType<typeof normalizePullRequestResponse> => normalizePullRequestResponse({ repository: { pullRequest } });
   expect(read().headObservedAt).toBe("2025-06-01T11:00:00Z");
   expect(read().requiredCheckContexts).toEqual([{ name: "ci", appId: 42 }, { name: "package", appId: null }]);
   expect(normalizePullRequestResponse({ repository: { pullRequest: { state: "OPEN" } } }).requiredCheckContexts).toBeNull();
