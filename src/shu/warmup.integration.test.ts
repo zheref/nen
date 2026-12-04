@@ -50,6 +50,7 @@ import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
 import { inProgress } from "../wc/catchup.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { shuCommand } from "./command.js";
 
 /** The identity every commit below is made with. Nobody's, and never read back. */
@@ -131,7 +132,11 @@ async function warmup(argv: readonly string[]): Promise<{ code: number; out: str
   return { code, out, err };
 }
 
-describe.skipIf(!HAVE_GIT)("nen shu warmup, against the real git", () => {
+// These real-git cases timed out at the 5s default on the shared Windows pool
+// (failed runs on main 8ec2f186 and on PR heads, 2026-11-30); the platform rule
+// and the evidence are in src/testing/suite-budget.ts.
+
+describe.skipIf(!HAVE_GIT)("nen shu warmup, against the real git", REAL_PROCESS_SUITE_OPTIONS, () => {
   let root = "";
   let upstream = "";
   let work = "";

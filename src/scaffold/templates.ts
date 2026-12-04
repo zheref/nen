@@ -37,8 +37,10 @@
 // `templates/` in both directions and against `templates/index.json`, so the
 // list cannot fall behind the data quietly.
 
+import laneWorkflowPack from "../../templates/ci-lanes.json";
 import fullTemplate from "../../templates/full/template.json";
 import minimalTemplate from "../../templates/minimal/template.json";
+import proseTemplate from "../../templates/prose/template.json";
 import templateIndex from "../../templates/index.json";
 import workflowPack from "../../templates/workflow.json";
 
@@ -53,6 +55,9 @@ export const TEMPLATE_INDEX_FILE = "index.json";
 
 /** The one document each template directory holds. */
 export const TEMPLATE_FILE = "template.json";
+
+/** The one-job-per-lane CI workflow, beside the index for the same reason. */
+export const LANE_WORKFLOW_TEMPLATE_FILE = "ci-lanes.json";
 
 /** The default policy document, beside the index rather than in a directory. */
 export const WORKFLOW_TEMPLATE_FILE = "workflow.json";
@@ -84,6 +89,7 @@ interface BundledTemplate {
 const BUNDLED: readonly BundledTemplate[] = [
   { directory: "full", document: fullTemplate },
   { directory: "minimal", document: minimalTemplate },
+  { directory: "prose", document: proseTemplate },
 ];
 
 /** Every bundled template directory name, for the test that pins the list. */
@@ -425,10 +431,11 @@ export function stackHosts(stack: string): Readonly<Record<string, readonly stri
 /**
  * The template for one stack, or null when the catalogue proposes none.
  *
- * NULL IS AN ANSWER THE PACK GIVES, not an omission: two of the seven stacks
- * carry `scaffoldTemplate: null` with the pack's own reason beside it, and a
- * scaffold that invented a skeleton for a stack the catalogue declined to
- * propose one for would be nen deciding a project's shape. `scaffold init`
+ * NULL IS AN ANSWER THE PACK GIVES, not an omission: no bundled stack carries
+ * `scaffoldTemplate: null` today (#470 gave Compose desktop and WinUI one), but
+ * a pack that declines to propose one states its reason beside the null, and a
+ * scaffold that invented a skeleton for such a stack would be nen deciding a
+ * project's shape. `scaffold init`
  * reports the CI step `skipped` and says so.
  */
 export function templateForStack(stack: string): StackTemplate | null {
@@ -486,6 +493,93 @@ export function templateForStack(stack: string): StackTemplate | null {
     freshTree: [...shared, ...own].sort((a, b): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
     postSteps: postSteps as readonly string[],
   };
+}
+
+/** One lane of a multi-lane declaration, as the lane workflow needs it. */
+export interface WorkflowLane {
+  readonly lane: string;
+  readonly stack: string;
+}
+
+/** A lane the lane workflow cannot give a job, and why, in one clause. */
+export interface UncoveredLane {
+  readonly lane: string;
+  readonly stack: string;
+  readonly why: string;
+}
+
+/** The lane workflow, or every lane that stopped it being written. */
+export type LaneWorkflow =
+  | { readonly kind: "written"; readonly path: string; readonly body: string }
+  | { readonly kind: "uncovered"; readonly path: string; readonly lanes: readonly UncoveredLane[] };
+
+/**
+ * The shape a lane name must have to be printed into a generated workflow.
+ *
+ * STACK_ID's allowlist, for STACK_ID's reason. A lane name is a directory name
+ * (../shu/detect.ts `laneName`), so it can carry a space, a quote or a `$`, and
+ * it lands in a YAML scalar and a job id. A name that would need escaping in
+ * either is refused by name rather than escaped: the caller types it into
+ * `--lane`, and a name that survives YAML but not a shell is no better.
+ */
+const LANE_TOKEN = STACK_ID;
+
+/**
+ * The CI workflow for a declaration with MORE THAN ONE lane -- several stacks,
+ * or one stack in several directories (zheref/nen#586): `templates/ci-lanes.json`'s header once, then its `job`
+ * once per lane, each on the runner that lane's own stack template names and
+ * each verb pinned to its lane with `--lane`.
+ *
+ * ALL OR NOTHING. A lane whose stack has no template has no runner nen can
+ * name, and a lane whose name is not a plain token cannot be printed safely;
+ * either way that lane would get no job, and a workflow that quietly skips a
+ * lane is a green check over code nothing built -- the defect this exists to
+ * end. So any uncovered lane returns every uncovered lane, and the caller
+ * writes no file and names the manual step.
+ */
+export function laneWorkflow(lanes: readonly WorkflowLane[], nenRef: string): LaneWorkflow {
+  const path = `${TEMPLATE_DIRECTORY}/${LANE_WORKFLOW_TEMPLATE_FILE}`;
+  const pack = laneWorkflowPack as Record<string, unknown>;
+  const ciPath = assertWritablePath(stringAt(pack, path, "path"), path, "path");
+  const header = stringAt(pack, path, "header");
+  const job = stringAt(pack, path, "job");
+  const uncovered: UncoveredLane[] = [];
+  const jobs: string[] = [];
+  const ids = new Set<string>();
+  const sorted = [...lanes].sort((a, b): number => (a.lane < b.lane ? -1 : a.lane > b.lane ? 1 : 0));
+  for (const { lane, stack } of sorted) {
+    if (!LANE_TOKEN.test(lane)) {
+      uncovered.push({
+        lane,
+        stack,
+        why: "its name is not a plain token (letters, digits, '.', '_', '-'), so nen will not print it into a job id or a YAML scalar",
+      });
+      continue;
+    }
+    const template = knownStacks().includes(stack) ? templateForStack(stack) : null;
+    if (template === null) {
+      uncovered.push({ lane, stack, why: `the catalogue proposes no template for '${stack}', so nen has no runner to name` });
+      continue;
+    }
+    // A job id takes no '.', so a dot becomes '_', and GitHub compares job ids
+    // case-insensitively -- so two lanes that differ only in a dot or in case
+    // would share an id, which GitHub refuses at parse time.
+    const id = `shu-${lane.replace(/\./g, "_")}`;
+    if (ids.has(id.toLowerCase())) {
+      uncovered.push({ lane, stack, why: `its job id '${id}' is already another lane's (job ids ignore case)` });
+      continue;
+    }
+    ids.add(id.toLowerCase());
+    jobs.push(
+      substitute(
+        job,
+        { job: id, lane: `'${lane}'`, runner: template.runner, nenRef },
+        `the lane CI template (${path})`,
+      ),
+    );
+  }
+  if (uncovered.length > 0) return { kind: "uncovered", path: ciPath, lanes: uncovered };
+  return { kind: "written", path: ciPath, body: `${header}${jobs.join("\n")}` };
 }
 
 /** Which stacks `scaffold new` can write a tree for, and which it cannot. */
@@ -556,4 +650,26 @@ export function substitute(
     );
   }
   return out;
+}
+
+/** A declared native planning seat. Execution is a separate module and explicit command opt-in. */
+export function nativeSeat(stack: string): unknown {
+  return profileById(loadProfilesPack(), stack).raw.nativeScaffolder;
+}
+
+/** Documentation-only behavior is declared by the catalogue, never inferred as project kind. */
+export function documentationStack(stack: string): boolean {
+  return profileById(loadProfilesPack(), stack).raw.documentationDetection === true;
+}
+
+export function unsupportedDocumentationSeats(stack: string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(profileById(loadProfilesPack(), stack).verbs).map(([verb, cell]) => [verb, { unsupported: cell.kind === "unsupported" && cell.invocation.kind === "unsupported" ? cell.invocation.reason : "Declare this command explicitly." }]));
+}
+
+export function nativeHandoffStacks(mode?: "generator" | "manual"): readonly string[] {
+  return knownStacks().filter((stack): boolean => {
+    const seat = nativeSeat(stack);
+    if (seat === undefined) return false;
+    return mode === undefined || (typeof seat === "object" && seat !== null && (seat as Record<string, unknown>)["mode"] === mode);
+  });
 }

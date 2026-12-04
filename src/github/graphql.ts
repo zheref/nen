@@ -142,13 +142,14 @@ export const PULL_REQUEST_QUERY = `
         number
         state
         mergeCommit { oid }
+        mergedBy { login __typename }
         mergeable
         isDraft
         headRefOid
         headRefName
         baseRefName
         baseRefOid
-        author { login }
+        author { login __typename }
         labels(first:100) { nodes { name } }
         reviewRequests(first:100) {
           nodes { requestedReviewer { ... on User { login } ... on Bot { login } ... on Team { name } } }
@@ -250,6 +251,22 @@ export const REVIEW_THREADS_QUERY = `
     }
   }`;
 
+// ONE page of the repository's OPEN pull requests, oldest first, by CURSOR
+// (zheref/nen#663 round 2, N1): the version-collision limb's inventory. A
+// cursor is a position in the connection, not an offset, so a pull request
+// closed or reopened between two page reads cannot shift a later row out of
+// both passes -- the hole REST `page=N` left. `isCrossRepository` is the fork
+// flag. A query, never a mutation: read-only.
+export const OPEN_PULL_REQUESTS_QUERY = `
+  query($owner:String!, $name:String!, $cursor:String) {
+    repository(owner:$owner, name:$name) {
+      pullRequests(states: OPEN, first: 100, after: $cursor, orderBy: {field: CREATED_AT, direction: ASC}) {
+        pageInfo { hasNextPage endCursor }
+        nodes { number isDraft isCrossRepository baseRefName headRefOid headRepository { nameWithOwner } }
+      }
+    }
+  }`;
+
 // --- connection unwrapping ---------------------------------------------------
 
 // `{ nodes: [...] }` -> `[...]`, and NOTHING else.
@@ -330,6 +347,7 @@ export interface GhPullRequestNode {
   readonly state?: unknown;
   /** `mergeCommit.oid`, unwrapped; `null`/absent while unmerged. */
   readonly mergeCommitOid?: unknown;
+  readonly mergedBy?: unknown;
   readonly author: unknown;
   // Unwrapped from `labels(first:100) { nodes { name } }`.
   readonly labels: unknown;
@@ -496,6 +514,7 @@ function toGhPullRequestNode(raw: unknown): GhPullRequestNode | undefined {
     baseRefOid: raw["baseRefOid"],
     state: raw["state"],
     mergeCommitOid: digPath(raw, "mergeCommit", "oid"),
+    mergedBy: raw["mergedBy"],
     // `author { login }` is ALREADY the shape parsePullRequest() reads
     // (`{login}` object or bare string), so it is carried across untouched.
     author: raw["author"],

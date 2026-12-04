@@ -71,4 +71,3 @@ export function resolveHoldState(result: CommandResult, holdVar: string): HoldSt
   // difference).
   return { kind: "held", value, recognizedTruthy: HOLD_TRUTHY.has(lowered) };
 }
-

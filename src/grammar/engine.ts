@@ -66,6 +66,10 @@ export interface Alternative {
 }
 
 export interface Slot {
+  /** An explicitly first-anchored trailing free-text clause. */
+  readonly firstAnchored?: boolean;
+  /** A hyphen introducer separated from the preceding slot in the template. */
+  readonly separatorRequiresSpace?: boolean;
   /**
    * The position's name: its one alternative's name, or every alternative's
    * name joined by '|' (`gate|severity|label`) when the template alternates.
@@ -79,16 +83,11 @@ export interface Slot {
   readonly separatorKind: "word" | "symbol" | null;
   /**
    * True when the separator itself sits inside `[ ... ]` (`[@<gate>]`), so a
-   * line may omit separator and slot together. False for a separator written
-   * OUTSIDE the brackets (`onto [<target-branch>]`): there the literal is
-   * required whenever the line says anything at all.
-   *
-   * "AT ALL" IS THE QUALIFICATION zheref/nen#170 added. On a grammar where
-   * every slot is bracketed, the EMPTY line omits the clause and its literal
-   * together and parses -- identically to the bare literal -- because the
-   * invocation with nothing in it is the ordinary one for such a skill. A
-   * grammar carrying one required slot is unaffected: the empty line still
-   * refuses, naming that slot.
+   * line may omit separator and slot together -- but a WORD separator present
+   * with no value after it refuses (amended #366). False for a separator
+   * written OUTSIDE the brackets (`onto [<target-branch>]`): the leading
+   * literal refuses an empty line, and may be omitted only when nothing in the
+   * grammar is required and a later clause supplies the line (#170, #366).
    */
   readonly separatorOptional: boolean;
   readonly optional: boolean;
@@ -137,10 +136,11 @@ export class GrammarError extends Error {
 //   [ ... ]             an optional trailing clause -- a separator plus its slot
 //                       (`[@<gate>]`, `[every <mode>]`), a slot behind a literal
 //                       written outside the brackets (`onto [<target-branch>]`),
-//                       or literal words alone (`[then sweep]`). When EVERY slot
-//                       a template declares is bracketed, the empty line is a
-//                       complete invocation of it and parses with every clause
-//                       absent -- zheref/nen#170
+//                       or literal words alone (`[then sweep]`). An empty
+//                       invocation requires the leading literal itself to
+//                       be bracketed; optional values do not make it optional.
+//                       A bracketed word introducer present with no value
+//                       (`[to <target>]` + 'x to') refuses.
 //   [+]                 an optional literal suffix on the slot just declared,
 //                       recognised by its bracket group holding NOTHING ELSE
 //   <slot>{+}           a LIST slot (zheref/nen#410): one or more values joined
@@ -156,7 +156,7 @@ export class GrammarError extends Error {
 //                       them is refused, never read as free text. It is the
 //                       generic form of futon's '<severity>[+]|<label>'
 
-const TOKEN = /<([^<>]+)>|\[|\]|\{[^{}\s<>[\]|]+\}|\||[^\s<>[\]{}|]+/g;
+const TOKEN = /<([^<>]+)>|\[|\]|\{ \}|\{[^{}\s<>[\]|]+\}|\||[^\s<>[\]{}|]+/g;
 
 /**
  * A literal word waiting for the slot it will introduce, TAGGED WITH THE BRACKET
@@ -173,7 +173,7 @@ export function parseTemplate(template: string): Grammar {
   const slots: Slot[] = [];
   const clauses: OptionalClause[] = [];
   let pendingWords: PendingWord[] = [];
-  let pendingSymbol: { readonly symbol: string; readonly depth: number } | null = null;
+  let pendingSymbol: { readonly symbol: string; readonly depth: number; readonly requiresSpace: boolean } | null = null;
   let depth = 0;
   // `|` seen after a slot: the NEXT slot is another way to fill that position
   // (zheref/nen#410), not a new position.
@@ -241,6 +241,14 @@ export function parseTemplate(template: string): Grammar {
       alternationPending = true;
       continue;
     }
+    if (raw === "{first}" && template.slice(0, match.index).trimEnd().endsWith("]")) {
+      const last = slots[slots.length - 1];
+      if (depth !== 0 || last === undefined || !last.optional || !last.separatorOptional || last.separatorKind !== "word" || last.values.length > 0 || last.joiner !== null || last.suffix !== null || last.alternatives.length !== 1 || clauses.some((clause) => clause.slotsBefore >= slots.length) || template.slice(TOKEN.lastIndex).trim() !== "") {
+        throw new GrammarError("{first} requires a final optional word-introduced free-text clause: '[literal <text>]{first}'");
+      }
+      slots[slots.length - 1] = { ...last, firstAnchored: true };
+      continue;
+    }
     if (inner === undefined && raw.startsWith("{") && raw.endsWith("}")) {
       const last = slots[slots.length - 1];
       const joiner = raw.slice(1, -1);
@@ -260,7 +268,7 @@ export function parseTemplate(template: string): Grammar {
     }
     if (inner === undefined) {
       // A literal.
-      if (/^[^A-Za-z0-9]+$/.test(raw)) {
+      if (/^[^\p{L}\p{N}]+$/u.test(raw)) {
         // `[+]` -- an optional literal suffix on the slot just declared -- is
         // recognised by its bracket group holding NOTHING ELSE: the next thing
         // after the literal must be the closing ']'. Requiring that lookahead is
@@ -282,7 +290,7 @@ export function parseTemplate(template: string): Grammar {
         }
         // A symbol like `@` or `#` glued to the next slot arrives as its own
         // token because TOKEN stops at `<`.
-        pendingSymbol = { symbol: raw, depth };
+        pendingSymbol = { symbol: raw, depth, requiresSpace: /^-+$/.test(raw) && /\s/.test(template[match.index - 1] ?? "") };
         continue;
       }
       pendingWords.push({ word: raw, depth });
@@ -313,6 +321,12 @@ export function parseTemplate(template: string): Grammar {
       };
       alternationPending = false;
       continue;
+    }
+
+    if (pendingSymbol !== null && pendingWords.length > 0) {
+      throw new GrammarError(
+        `template '${template}' is refused: words and a symbol both introduce <${name}>; one would discard the other. Use one introducer per slot, e.g. '${pendingWords.map((pending): string => pending.word).join(" ")} [<${name}>]' or '[${pendingSymbol.symbol}<${name}>]'.`,
+      );
     }
 
     if (pendingSymbol === null && new Set(pendingWords.map((pending): number => pending.depth)).size > 1) {
@@ -360,6 +374,7 @@ export function parseTemplate(template: string): Grammar {
       values,
       separator,
       separatorKind: separator === null ? null : pendingSymbol !== null ? "symbol" : "word",
+      ...(pendingSymbol?.requiresSpace === true ? { separatorRequiresSpace: true } : {}),
       separatorOptional: separatorDepth !== null && separatorDepth > 0,
       optional,
       suffix: null,
@@ -428,8 +443,19 @@ function escapeRegex(value: string): string {
  */
 export function splitLastWord(text: string, phrase: string): { head: string; tail: string } | null {
   const words = phrase.trim().split(/\s+/).map(escapeRegex);
-  const pattern = new RegExp(`(?<![A-Za-z0-9])${words.join("\\s+")}(?![A-Za-z0-9])`, "gi");
+  const pattern = new RegExp(`(?<!\\S)${words.join("\\s+")}(?=\\s|$)`, "gi");
   return lastSplit(text, pattern);
+}
+
+/** Marked clauses use futon's whitespace-delimited, case-sensitive anchor. */
+function firstWordPattern(phrase: string, leading = false): RegExp {
+  const words = phrase.trim().split(/\s+/).map(escapeRegex);
+  return new RegExp(`${leading ? "^" : "(?<!\\S)"}${words.join("\\s+")}(?=\\s|$)`);
+}
+
+export function splitFirstWord(text: string, phrase: string): { head: string; tail: string } | null {
+  const hit = firstWordPattern(phrase).exec(text);
+  return hit === null ? null : { head: text.slice(0, hit.index), tail: text.slice(hit.index + hit[0].length) };
 }
 
 /** The LAST occurrence of a symbol separator. No word boundary: `@` and `#` have none. */
@@ -458,12 +484,12 @@ function lastSplit(text: string, pattern: RegExp): { head: string; tail: string 
  * later separator, which is the LAST occurrence -- because everything to its
  * left has, by construction, already been resolved away.
  */
-function stripLeading(text: string, separator: string, kind: "word" | "symbol" | null): string | null {
+function stripLeading(text: string, separator: string, kind: "word" | "symbol" | null, caseSensitive = false): string | null {
   if (kind === "symbol") {
     return text.startsWith(separator) ? text.slice(separator.length) : null;
   }
   const words = separator.trim().split(/\s+/).map(escapeRegex);
-  const pattern = new RegExp(`^${words.join("\\s+")}(?![A-Za-z0-9])`, "i");
+  const pattern = caseSensitive ? firstWordPattern(separator, true) : new RegExp(`^${words.join("\\s+")}(?=\\s|$)`, "i");
   const hit = pattern.exec(text);
   if (hit === null) return null;
   return text.slice(hit[0].length);
@@ -537,6 +563,8 @@ interface InvocationParse {
   readonly attempted: ReadonlySet<string>;
   readonly clausePresent: readonly boolean[];
   readonly structuredFailures: readonly { readonly slot: Slot; readonly text: string }[];
+  /** A bracketed word introducer was present with no value (amended #366). */
+  readonly dangling: boolean;
 }
 
 export function parseInvocation(skill: string, grammar: Grammar, line: string): ParseResult {
@@ -549,7 +577,18 @@ export function parseInvocation(skill: string, grammar: Grammar, line: string): 
   if (incomplete) return { ...result, corrected: null };
   // Legacy-only refusals keep their placeholders. Structured recovery must
   // account for every problem before it can offer a concrete whole line.
-  if (structuredFailures.length === 0) return result;
+  if (structuredFailures.length === 0) {
+    // A dangling-introducer correction drops the introducer; with a repeated
+    // one ('src to to', 'a to b to') the dropped form can refuse again or move
+    // a value between slots. Offer it only when it reparses to the same slots
+    // and clauses this parse read -- the rule structured corrections follow.
+    if (!parsed.dangling || result.corrected === null) return result;
+    const reparsed = parseInvocationOnce(skill, grammar, result.corrected.slice(skill.length).trimStart()).result;
+    const same = reparsed.ok && reparsed.slots.length === result.slots.length &&
+      reparsed.slots.every((value, index) => sameSlotValue(value, result.slots[index]!)) &&
+      reparsed.clauses.every((clause, index) => clause.present === result.clauses[index]?.present);
+    return same ? result : { ...result, corrected: null };
+  }
   if (result.problems.length !== structuredFailures.length) return { ...result, corrected: null };
   const correctionValues = new Map(parsed.values);
   const attempted = new Set(parsed.attempted);
@@ -590,27 +629,47 @@ function sameSlotValue(actual: SlotValue, expected: SlotValue): boolean {
     actual.alternative === expected.alternative && items;
 }
 
+/**
+ * A bracketed word introducer present with nothing after it (`[to <target>]`
+ * + 'src to'): the caller started the clause and left it empty, so it refuses
+ * rather than reading as absent (amended #366). An introducer written OUTSIDE
+ * the brackets (`at [<gate>]`) is complete on its own, and symbol introducers
+ * (`<repo>[@<gate>]` + 'hatsu@') keep their accepted empty segment.
+ */
+function danglingIntroducer(slot: Slot, value: string): boolean {
+  return slot.separatorOptional && slot.separatorKind === "word" && value.trim() === "";
+}
+
+function danglingProblem(slot: Slot): string {
+  return `<${slot.name}> is introduced by '${slot.separator ?? ""}' but the line gives it no value. Supply <${slot.name}> after '${slot.separator ?? ""}', or drop '${slot.separator ?? ""}' to omit the clause.`;
+}
+
 /** Parse only: no correction generation beyond legacy placeholders, no recovery. */
 function parseInvocationOnce(skill: string, grammar: Grammar, line: string): InvocationParse {
   const found = new Map<string, SlotValue>();
   const missing: string[] = [];
   const problems: string[] = [];
   const clausePresent: boolean[] = grammar.clauses.map((): boolean => false);
-  // A GRAMMAR WITH NOTHING REQUIRED IN IT HAS AN EMPTY INVOCATION (zheref/nen#170).
-  // `at [<gate>]` used to refuse `--line ""` -- "the line must open with the
-  // literal 'at'" -- while `--line "at"` parsed with the clause absent, so the
-  // ordinary invocation of a skill whose only clause is optional was the one
-  // spelling a caller had to be told about. Literal-only `[ ... ]` clauses are
-  // optional by construction and take no part in this; it is the SLOTS that
-  // decide, and when every one of them is bracketed the whole line may be
-  // omitted. A grammar carrying one required slot still refuses, at 2, with
-  // that slot named -- which is the check below, unchanged.
+  let dangling = false;
+  // Brackets apply only to what they enclose: `at [<gate>]` requires `at` on
+  // an EMPTY line, while `[at <gate>]` may be omitted altogether (NN#366). A
+  // line that supplies a later clause may still omit an unbracketed leading
+  // clause when nothing in the grammar is required (zheref/nen#170):
+  // `on [<lane>] against [<base>]` + 'against main' parses with <lane> absent.
   const nothingRequired = grammar.slots.every((slot): boolean => slot.optional);
+  const lineEmpty = line.trim() === "";
 
   // RIGHT TO LEFT (see the header). Each separator -- and each literal-only
   // clause, which is resolved exactly like a separator that captures nothing --
   // is resolved against what the entries to its right have not already taken.
   let remaining = line.trim();
+  const first = grammar.slots[0];
+  // The required leading word belongs to the first slot even when a later
+  // optional clause repeats it. Reserve it before right-to-left splitting.
+  const leadingTail = first !== undefined && first.separator !== null && first.separatorKind === "word" && !first.separatorOptional
+    ? stripLeading(remaining, first.separator, first.separatorKind, first.firstAnchored === true)
+    : null;
+  if (leadingTail !== null) remaining = leadingTail.trim();
   const order = templateOrder(grammar);
   for (let at = order.length - 1; at >= 0; at -= 1) {
     const entry = order[at];
@@ -642,13 +701,20 @@ function parseInvocationOnce(skill: string, grammar: Grammar, line: string): Inv
     if (slot === undefined || slot.separator === null) continue;
     const split =
       slot.separatorKind === "symbol"
-        ? splitLastSymbol(remaining, slot.separator)
-        : splitLastWord(remaining, slot.separator);
+        ? slot.separatorRequiresSpace === true
+          ? lastSplit(remaining, new RegExp(`(?<!\\S)${escapeRegex(slot.separator)}`, "g"))
+          : splitLastSymbol(remaining, slot.separator)
+        : slot.firstAnchored === true ? splitFirstWord(remaining, slot.separator) : splitLastWord(remaining, slot.separator);
     if (split === null) {
       if (!slot.optional) missing.push(slot.name);
       continue;
     }
     remaining = split.head;
+    if (danglingIntroducer(slot, split.tail)) {
+      problems.push(danglingProblem(slot));
+      dangling = true;
+      continue;
+    }
     found.set(slot.name, { name: slot.name, value: split.tail.trim(), suffix: false });
   }
 
@@ -657,18 +723,23 @@ function parseInvocationOnce(skill: string, grammar: Grammar, line: string): Inv
   // `onto [<target-branch>]` + 'onto' reported target-branch: onto. The literal
   // is stripped (or its absence ruled on) FIRST, so the separator can never be
   // read as the value.
-  const first = grammar.slots[0];
   if (first !== undefined) {
     let text: string | null = remaining.trim();
-    if (first.separator !== null) {
-      const stripped = stripLeading(text, first.separator, first.separatorKind);
+    if (first.separator !== null && leadingTail === null) {
+      const stripped = stripLeading(text, first.separator, first.separatorKind, first.firstAnchored === true);
       if (stripped !== null) {
         text = stripped.trim();
-      } else if ((first.separatorOptional || nothingRequired) && first.optional) {
-        // The whole clause is omissible: either the template bracketed the
-        // separator too (`[onto <slot>]`), or the separator is outside the
-        // brackets (`at [<gate>]`) and NOTHING in this grammar is required, so
-        // an empty line supplies nothing and that is a complete invocation.
+        if (danglingIntroducer(first, text)) {
+          problems.push(danglingProblem(first));
+          dangling = true;
+          text = null;
+        }
+      } else if (first.optional && (first.separatorOptional || (nothingRequired && !lineEmpty && text === ""))) {
+        // The whole clause is omissible: the template bracketed the separator
+        // too (`[onto <slot>]`), or the separator sits outside the brackets
+        // (`on [<lane>]`), nothing is required, and the later clauses consumed
+        // a non-empty line. An empty line against an unbracketed leading
+        // literal falls through to the refusal below (NN#366 AC-2).
         // Text that is neither the clause nor nothing belongs to no slot.
         if (text !== "") {
           problems.push(
@@ -799,6 +870,7 @@ function parseInvocationOnce(skill: string, grammar: Grammar, line: string): Inv
     attempted,
     clausePresent,
     structuredFailures,
+    dangling,
   };
 }
 
@@ -831,7 +903,7 @@ function correctedLine(
       // (`onto [<target-branch>]`): 'onto' alone is a complete valid line,
       // and a corrected line that dropped the literal would not be.
       if (slot.separator !== null && !slot.separatorOptional) {
-        out += slot.separatorKind === "symbol" ? slot.separator : ` ${slot.separator}`;
+        out += slot.separatorKind === "symbol" && !/^-+$/.test(slot.separator) ? slot.separator : ` ${slot.separator}`;
       }
       continue;
     }
@@ -843,7 +915,7 @@ function correctedLine(
     if (slot.separator === null) {
       out += ` ${rendered}`;
     } else if (slot.separatorKind === "symbol") {
-      out += `${slot.separator}${rendered}`;
+      out += `${/^-+$/.test(slot.separator) ? " " : ""}${slot.separator}${rendered}`;
     } else {
       out += ` ${slot.separator} ${rendered}`;
     }
@@ -874,9 +946,13 @@ function matchValue(alternative: Alternative, text: string): string | undefined 
   return alternative.values.find((candidate): boolean => candidate.toLowerCase() === text.toLowerCase());
 }
 
+function splitItems(text: string, joiner: string): string[] {
+  return joiner === " " ? text.trim().split(/\s+/) : text.split(joiner);
+}
+
 function splitAll(text: string, separators: readonly string[]): string[] {
   let pieces = [text];
-  for (const separator of separators) pieces = pieces.flatMap((piece): string[] => piece.split(separator));
+  for (const separator of separators) pieces = pieces.flatMap((piece): string[] => splitItems(piece, separator));
   return pieces;
 }
 
@@ -889,7 +965,7 @@ interface StructuredRepair {
 function repairFreeList(slot: Slot, text: string): SlotValue | undefined {
   const free = slot.alternatives.find((alternative) => alternative.values.length === 0);
   if (free === undefined || free.joiner === null) return undefined;
-  const items = text.split(free.joiner).map((item) => item.trim()).filter((item) => item !== "");
+  const items = splitItems(text, free.joiner).map((item) => item.trim()).filter((item) => item !== "");
   if (items.length === 0) return undefined;
   const own = resolveSlot(slot, items.join(free.joiner));
   if (typeof own === "string" || (slot.alternatives.length > 1 && own.alternative !== free.name)) return undefined;
@@ -961,7 +1037,7 @@ function resolveSlot(slot: Slot, text: string): SlotValue | string {
 
   for (const alternative of enumerated) {
     if (alternative.joiner !== null) {
-      const items = text.split(alternative.joiner).map((item): string => item.trim());
+      const items = splitItems(text, alternative.joiner).map((item): string => item.trim());
       const hits = items.map((item): string | undefined => matchValue(alternative, item));
       if (hits.every((hit): boolean => hit !== undefined)) {
         const normalised = hits as string[];
@@ -995,7 +1071,7 @@ function resolveSlot(slot: Slot, text: string): SlotValue | string {
 
   if (touched.length === 0 && free !== undefined) {
     if (free.joiner === null) return { name: slot.name, value: text, suffix: false, ...tag(free) };
-    const items = text.split(free.joiner).map((item): string => item.trim());
+    const items = splitItems(text, free.joiner).map((item): string => item.trim());
     if (items.some((item): boolean => item === "")) {
       return `<${free.name}> is one or more values joined by '${free.joiner}', and '${text}' has an empty item (a leading, trailing or doubled '${free.joiner}').`;
     }
@@ -1010,7 +1086,7 @@ function resolveSlot(slot: Slot, text: string): SlotValue | string {
   if (alternative === undefined) return `'${text}' fills no alternative of <${slot.name}>.`;
   const setText = `${alternative.values.join(" | ")} (case-insensitively)`;
   if (alternative.joiner !== null) {
-    const items = text.split(alternative.joiner).map((item): string => item.trim());
+    const items = splitItems(text, alternative.joiner).map((item): string => item.trim());
     if (items.some((item): boolean => item === "")) {
       return `<${alternative.name}> is one or more of ${setText} joined by '${alternative.joiner}', and '${text}' has an empty item (a leading, trailing or doubled '${alternative.joiner}').`;
     }

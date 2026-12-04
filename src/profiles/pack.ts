@@ -119,6 +119,7 @@ import gatsbyDocument from "../../profiles/gatsby.json";
 import gradleAndroidDocument from "../../profiles/gradle-android.json";
 import indexDocument from "../../profiles/index.json";
 import nextjsDocument from "../../profiles/nextjs.json";
+import proseDocument from "../../profiles/prose.json";
 import xcodeIosDocument from "../../profiles/xcode-ios.json";
 
 /** The pack's directory name, relative to the repository root. */
@@ -415,6 +416,7 @@ const BUNDLED: readonly BundledFile[] = [
   { file: "gatsby.json", document: gatsbyDocument },
   { file: "gradle-android.json", document: gradleAndroidDocument },
   { file: "nextjs.json", document: nextjsDocument },
+  { file: "prose.json", document: proseDocument },
   { file: "xcode-ios.json", document: xcodeIosDocument },
 ];
 
@@ -739,10 +741,11 @@ export interface PackMinimum {
  * seam-side half of that verb never sees this value -- ../shu/coverage-defaults
  * .ts reads it and hands it across as a STRING that lands in a message.
  *
- * `path` IS NULLABLE, AND FOR MOST STACKS IT IS NULL. Four of the seven have no
+ * `path` IS NULLABLE, AND FOR MOST STACKS IT IS NULL. Five of the seven have no
  * conventional location at all: two have no tests to instrument, one has no
- * coverage plugin declared, and one prints its report to STDOUT rather than to
- * a file. `why` carries that sentence, and a null with a reason is worth more
+ * coverage plugin declared, one prints its report to STDOUT rather than to a
+ * file, and one writes under a fresh GUID directory per run. `why` carries that
+ * sentence, and a null with a reason is worth more
  * than a plausible path nobody measured -- which is the same rule `minimum`
  * above follows.
  */

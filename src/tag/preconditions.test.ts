@@ -8,9 +8,9 @@ function script(options: {hold?:string; previousCode?:number; fetchCode?:number;
   if (options.hold === "true") return calls;
   calls.push(git("rev-parse --verify --quiet refs/tags/v0.9.0^{commit}", {code:options.previousCode ?? 0,stdout:previous}));
   if (options.previousCode) return calls;
-  calls.push(git("rev-parse --verify --end-of-options HEAD^{commit}", {stdout:sha}),git("fetch origin main", {code:options.fetchCode ?? 0}));
+  calls.push(git("rev-parse --verify --end-of-options HEAD^{commit}", {stdout:sha}),git("fetch --no-tags --refmap= origin refs/heads/main:refs/remotes/origin/main", {code:options.fetchCode ?? 0}));
   if (options.fetchCode) return calls;
-  calls.push(git(`merge-base --is-ancestor ${sha} origin/main`, {code:options.ancestorCode ?? 0}));
+  calls.push(git(`merge-base --is-ancestor ${sha} refs/remotes/origin/main`, {code:options.ancestorCode ?? 0}));
   if (options.ancestorCode) return calls;
   calls.push(git(`ls-tree -r --name-only -z ${sha} -- :(literal)changelog.d`, {stdout:options.fragments ?? ""}));
   return calls;
@@ -38,4 +38,42 @@ describe("release section reconciliation",()=>{
   it("old section citations cannot satisfy the new section",()=>{const seams=release(text("### Added\n- Feature"),{stdout:`${sha}\t${previous}\tordinary commit\n`});expect(checkTagPreconditions(seams,"/repo","HEAD","v1.0.0",{...base,mode:"release"})).toMatchObject({ok:false,exit:1,reason:expect.stringContaining("42")});});
   it("terminal allowance read failure is unreadable, not unmet",()=>{const seams=release(text("- Feature"),{code:128,stderr:"missing history"});expect(checkTagPreconditions(seams,"/repo","HEAD","v1.0.0",{...base,mode:"release"})).toMatchObject({ok:false,exit:2});});
   it("uncollated Unreleased refuses before history reads",()=>{const seams=new ScriptedSeams([...script(),git(`show ${sha}:CHANGELOG.md`,{stdout:text("- Feature ([#42](https://github.com/zheref/example/pull/42))").replace("_(nothing awaiting release.)_","- Pending")})]);expect(checkTagPreconditions(seams,"/repo","HEAD","v1.0.0",{...base,mode:"release"})).toMatchObject({ok:false,exit:1});});
+  it("treats nested change headings below Unreleased as part of its contents", () => {
+    const content = text("- Feature").replace("_(nothing awaiting release.)_", "_(nothing awaiting release.)_\n\n### Added\n- Pending");
+    const seams = new ScriptedSeams([...script(), git(`show ${sha}:CHANGELOG.md`, { stdout: content })]);
+    expect(checkTagPreconditions(seams, "/repo", "HEAD", "v1.0.0", { ...base, mode: "release" }))
+      .toMatchObject({ ok: false, exit: 1, reason: "CHANGELOG Unreleased is not empty after collation" });
+  });
+  it("allows a fully collated changelog with no Unreleased section", () => {
+    const content = text("- Feature ([#42](https://github.com/zheref/example/pull/42))")
+      .replace("## Unreleased\n_(nothing awaiting release.)_\n\n", "");
+    expect(checkTagPreconditions(release(content), "/repo", "HEAD", "v1.0.0", { ...base, mode: "release" }))
+      .toMatchObject({ ok: true });
+  });
+  it("bounds the target at the next version heading even when the older one is deeper", () => {
+    const content = text("### Added\n- Feature").replace("## v0.9.0", "### v0.9.0");
+    const seams = release(content, { stdout: `${sha}\t${previous}\tordinary commit\n` });
+    expect(checkTagPreconditions(seams, "/repo", "HEAD", "v1.0.0", { ...base, mode: "release" }))
+      .toMatchObject({ ok: false, exit: 1, reason: expect.stringContaining("42") });
+  });
+  it("reads terminal collation history at the target-tree path even when that path is absent locally", () => {
+    const content = text("- Feature");
+    const side = "c".repeat(40);
+    const blob = "d".repeat(40);
+    const path = "release/CHANGELOG.md";
+    const seams = new ScriptedSeams([
+      ...script(),
+      git(`show ${sha}:${path}`, { stdout: content }),
+      git(`log --merges --format=%s --end-of-options ${previous}..${sha}`, { stdout: "Merge pull request #42 from collation\n" }),
+      git(`log -1 --no-show-signature --format=%H%x09%P%x09%s --end-of-options ${sha}^{commit} --`, {
+        stdout: `${sha}\t${previous} ${side}\tMerge pull request #42 from collation\n`,
+      }),
+      git(`ls-tree -z ${sha} -- ${path}`, { stdout: `100644 blob ${blob}\t${path}\0` }),
+      git(`cat-file blob ${blob}`, { stdout: content }),
+      git(`ls-tree -z ${previous} -- ${path}`),
+      git(`log --merges --no-show-signature --format=%H%x09%P%x09%s --end-of-options ${previous}..${side} --`),
+    ]);
+    expect(checkTagPreconditions(seams, "/repo", "HEAD", "v1.0.0", { ...base, mode: "release", changelog: path }))
+      .toMatchObject({ ok: true });
+  });
 });

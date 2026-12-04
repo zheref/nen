@@ -31,6 +31,7 @@ import { join } from "node:path";
 import type { Io } from "../index.js";
 import { runFamily } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
+import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
 
 /** The identity every commit below is made with. Nobody's, and never read back. */
@@ -155,7 +156,11 @@ function messageFile(content: string): string {
   return path;
 }
 
-describe.skipIf(!HAVE_GIT)("nen wc squash, against the real git", () => {
+// These real-git cases timed out at the 5s default on the shared Windows pool
+// (failed runs on main 8ec2f186 and on PR heads, 2026-11-30); the platform rule
+// and the evidence are in src/testing/suite-budget.ts.
+
+describe.skipIf(!HAVE_GIT)("nen wc squash, against the real git", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("refuses a missing agent trailer before changing branch, index or worktree, then accepts it", async () => {
     const work = freshBranch("agent-trailer", ["feat: first", "feat: second"]);
     mkdirSync(join(work, "nen"));
@@ -361,14 +366,16 @@ describe.skipIf(!HAVE_GIT)("nen wc squash, against the real git", () => {
     expect(mustGit(work, ["rev-parse", "HEAD"])).toBe(beforeHead);
   });
 
-  it("exits 0 with nothing moved when fewer than two commits would fold", async () => {
+  it("rewrites one unpublished commit without changing its tree", async () => {
     const work = freshBranch("single-commit-case", ["feat: only one"]);
     const beforeHead = mustGit(work, ["rev-parse", "HEAD"]);
     const msg = messageFile("feat: would fold\n");
 
     const result = await squash(["squash", "--repo", work, "--onto", "main", "--message-file", msg]);
     expect(result.code).toBe(0);
-    expect(result.out.join("\n")).toMatch(/nothing to squash/);
-    expect(mustGit(work, ["rev-parse", "HEAD"])).toBe(beforeHead);
+    expect(result.out.join("\n")).toMatch(/squashed into/);
+    expect(mustGit(work, ["rev-parse", "HEAD"])).not.toBe(beforeHead);
+    expect(mustGit(work, ["log", "-1", "--format=%s"])).toBe("feat: would fold");
+    expect(mustGit(work, ["diff", "--stat", beforeHead, "HEAD"])).toBe("");
   });
 });

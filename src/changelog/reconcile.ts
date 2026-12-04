@@ -103,6 +103,8 @@ export interface ReconcileInput {
   readonly range: string;
   /** `--changelog` as given: absolute, or relative to the repository root. */
   readonly changelogPath: string;
+  /** A caller that already validated and read a repository-relative path from a Git tree. */
+  readonly changelogPathKind?: "target-tree";
   /** Its text, already read through the shared reader. */
   readonly changelogText: string;
   /** Scopes changelog link matching to THIS repository. */
@@ -358,7 +360,7 @@ export function decideReleasePrAllowance(
     );
   }
   const withSection: Known = { ...known, section };
-  const path = pathInRepo(root, input.changelogPath);
+  const path = input.changelogPathKind === "target-tree" ? input.changelogPath : pathInRepo(root, input.changelogPath);
   if (path === null) {
     return verdict(
       "changelog-outside-repo",

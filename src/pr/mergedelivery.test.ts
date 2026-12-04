@@ -9,12 +9,14 @@ import { afterAll, describe, expect, it } from "vitest";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ScriptedSeams, type ScriptedCall } from "../seam/scripted.js";
+import { CriteriaTestSeams as ScriptedSeams } from "../issue/criteria-test-seams.js";
+import { type ScriptedCall } from "../seam/scripted.js";
 import { BANKAI_REPO } from "../schema/fixtures/paths.js";
 import type { PrReadyDeps } from "../verbs/pr_ready.js";
 import type { PrStateSource } from "../github/pr_state.js";
 import type { PullRequestSnapshot } from "../github/graphql.js";
 import { MergeUnitUsageError } from "./mergeunit.js";
+import { manifest, sha, VERSION_FILE, withOptIn } from "./version_collision.testkit.js";
 import { mergeExit } from "./command.js";
 import {
   deliveryExit,
@@ -48,16 +50,17 @@ function tmpRoot(workflow: unknown = null): string {
 }
 
 /** ./mergeunit.test.ts's own passing fixture, with the base set to the integration branch. */
-function readySource(head: string = HEAD): PrStateSource {
+function readySource(head: string = HEAD, baseOid: string = BASE_OID): PrStateSource {
   const snapshot: PullRequestSnapshot = {
     pullRequest: {
+      state: "OPEN",
       number: 9,
       mergeable: "MERGEABLE",
       isDraft: false,
       headRefOid: head,
       headRefName: RUN_HEAD,
       baseRefName: INTEGRATION,
-      baseRefOid: BASE_OID,
+      baseRefOid: baseOid,
       author: { login: "someone" },
       labels: [],
       reviewRequests: [],
@@ -551,6 +554,30 @@ describe("mergeDelivery -- a non-main base, every gate reused", () => {
     expect(outcome.lines.join("\n")).toMatch(/^policy files: the changed files could not be read in full .* -- refused\.$/m);
   });
 
+  it("refuses a live plugin-version collision through its in-process readiness gate (zheref/nen#663, AC-3)", async () => {
+    // The base tip already carries the version the head proposes; every check
+    // is green and the head is unchanged. Only the live limb refuses.
+    const plain = readySource();
+    const source: PrStateSource = {
+      ...plain,
+      // The default tip, opted in, is a commit GitHub names.
+      pullRequestSnapshot: async (repo, n): Promise<PullRequestSnapshot> => ({ ...(await plain.pullRequestSnapshot(repo, n)), defaultBranchOid: sha("d1") }),
+      fileAtRef: async (_repo, path): Promise<string | null> =>
+        path === "nen/gates.json" ? withOptIn(readFileSync(join(BANKAI_REPO, "nen", "gates.json"), "utf8")) : path === VERSION_FILE ? manifest("1.4.0") : null,
+      pullRequestFiles: async (): Promise<unknown[]> => [{ filename: "claude/skills/x.md" }],
+      // The cursor-paged connection the reader walks: one empty page, the subject not listed.
+      openPullRequestsPage: async (): Promise<unknown> => ({ nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }),
+      branchTip: async (_repo, branch): Promise<string> => sha(branch === "main" ? "d1" : "e2"),
+      mergeBase: async (): Promise<string> => sha("0a"),
+    };
+    const outcome = await run(tmpRoot(), script(), { deps: readyDeps(source) });
+    expect(outcome.report.ready).toBe(false);
+    expect(outcome.report.ok).toBe(false);
+    expect(outcome.lines.join("\n")).toContain("pr ready: not-ready: version collision (CON-32a, zheref/nen#663): collision: version 1.4.0 is already at the tip of");
+    // A complete view: the collision stands on its own, with nothing left unread.
+    expect(outcome.lines.join("\n")).not.toContain("also not read");
+  });
+
   it("refuses a 'ready' judged on the checkout's own gates file (zheref/nen#372, Feitan 3)", async () => {
     const source: PrStateSource = {
       ...readySource(),
@@ -801,10 +828,17 @@ describe("helpers", () => {
 describe("explicit trusted child autonomy (#570)", () => {
   const head = "c".repeat(40);
   const policy = { branch: { base: "main" }, childAutonomy: { enabled: true, allowedBases: [INTEGRATION], allowedActors: ["someone"], allowedAuthors: ["someone"], humanGatedBases: ["release/human"] } };
-  const initial = (base = INTEGRATION, localPolicy: unknown = policy): ScriptedCall[] => script({ pr: prOnceCall({ headRefOid: head, baseRefName: base, headRefName: "child/independent" }), baseWorkflow: workflowAt(BASE_OID, localPolicy), defaultWorkflow: workflowAt("main", localPolicy), protection: protectionCalls(base), chain: chainCall(base) });
-  const fresh = (options: { head?: string; workflow?: unknown; default?: string; protected?: boolean } = {}): ScriptedCall[] => [
-    { match: "gh pr view 9 --repo zheref/example --json baseRefName,baseRefOid,headRefOid,state", result: { stdout: JSON.stringify({ baseRefName: INTEGRATION, baseRefOid: BASE_OID, headRefOid: options.head ?? head, state: "OPEN" }) } },
-    defaultBranchCall(options.default ?? "main"), workflowAt(BASE_OID, options.workflow ?? policy), workflowAt("main", options.workflow ?? policy), ...protectionCalls(INTEGRATION, options.protected ?? false), VIEWER_CALL,
+  const initial = (base = INTEGRATION, localPolicy: unknown = policy, reviewDecision = ""): ScriptedCall[] => {
+    const standard = prOnceCall({ headRefOid: head, baseRefName: base, headRefName: "child/independent" });
+    const pr = {
+      match: `${standard.match},isDraft,reviewDecision`,
+      result: { stdout: JSON.stringify({ ...JSON.parse(standard.result.stdout ?? "{}"), isDraft: false, reviewDecision }) },
+    };
+    return script({ pr, baseWorkflow: workflowAt(BASE_OID, localPolicy), defaultWorkflow: workflowAt("main", localPolicy), protection: protectionCalls(base), chain: chainCall(base) });
+  };
+  const fresh = (options: { head?: string; baseOid?: string; workflow?: unknown; default?: string; protected?: boolean; isDraft?: boolean; reviewDecision?: string; chain?: unknown } = {}): ScriptedCall[] => [
+    { match: "gh pr view 9 --repo zheref/example --json baseRefName,baseRefOid,headRefOid,state,isDraft,reviewDecision", result: { stdout: JSON.stringify({ baseRefName: INTEGRATION, baseRefOid: options.baseOid ?? BASE_OID, headRefOid: options.head ?? head, state: "OPEN", isDraft: options.isDraft ?? false, reviewDecision: options.reviewDecision ?? "" }) } },
+    defaultBranchCall(options.default ?? "main"), workflowAt(BASE_OID, options.workflow ?? policy), workflowAt("main", options.workflow ?? policy), ...protectionCalls(INTEGRATION, options.protected ?? false), VIEWER_CALL, chainCall(INTEGRATION, options.chain),
   ];
   const child = async (root: string, calls: ScriptedCall[], source: PrStateSource | null = readySource(head)): Promise<Awaited<ReturnType<typeof mergeChild>>> => mergeChild({ typedRef: "zheref/example#9", repoFlag: root, requirements: REQUIREMENTS, requireHead: head, run: true, seams: new ScriptedSeams(calls), root, deps: readyDeps(source) });
   it("requires exact-head Ready, pins merge and durably records repo/PR/base/judged SHA", async () => {
@@ -850,5 +884,39 @@ describe("explicit trusted child autonomy (#570)", () => {
       expect(outcome.report.ok, outcome.lines.join("\n")).toBe(false); expect(outcome.report.ran).toBe(false);
       expect(seams.calls.some((call) => call.args[0] === "pr" && call.args[1] === "merge")).toBe(false);
     }
+  });
+  it.each([
+    ["draft added after Ready", { isDraft: true }, "child PR is a draft"],
+    ["changes requested after Ready", { reviewDecision: "CHANGES_REQUESTED" }, "GitHub reports changes requested"],
+    ["new required approval", { reviewDecision: "REVIEW_REQUIRED" }, "required review is outstanding"],
+    ["base commit advanced", { baseOid: "b".repeat(40) }, "child head/state/base identity changed"],
+    ["parent armed to auto-merge", { chain: [{ number: 10, baseRefName: "main", autoMergeRequest: {} }] }, "auto-merge would carry the child"],
+  ] as const)("refuses a %s before attempting the merge", async (_name, change, reason) => {
+    const result = await child(tmpRoot(policy), [...initial(), ...fresh(change)]);
+    expect(result.report.ran).toBe(false);
+    expect(result.lines.join("\n")).toContain(reason);
+  });
+  it("refuses a GitHub review hold already present in the plan", async () => {
+    const result = await child(tmpRoot(policy), initial(INTEGRATION, policy, "CHANGES_REQUESTED"));
+    expect(result.report.ran).toBe(false);
+    expect(result.report.gates).toContainEqual(expect.objectContaining({ name: "child hold", ok: false }));
+  });
+  it("requires Ready on the same base commit used to authorize the child", async () => {
+    const result = await child(tmpRoot(policy), initial(), readySource(head, "b".repeat(40)));
+    expect(result.report.ran).toBe(false);
+    expect(result.lines.join("\n")).toContain("readiness was not judged against the pinned base commit");
+  });
+  it("rereads the checkout's human-gated branch.base before preparing the ledger", async () => {
+    const root = tmpRoot(policy);
+    const source = readySource(head);
+    const result = await child(root, [...initial(), ...fresh()], {
+      ...source,
+      pullRequestSnapshot: async (...args) => {
+        writeFileSync(join(root, "nen", "workflow.json"), JSON.stringify({ ...policy, branch: { base: INTEGRATION } }));
+        return source.pullRequestSnapshot(...args);
+      },
+    });
+    expect(result.report.ran).toBe(false);
+    expect(result.lines.join("\n")).toContain("current child base is declared human-gated");
   });
 });

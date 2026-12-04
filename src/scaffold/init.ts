@@ -27,9 +27,10 @@
 // run never calls it.
 
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { VerbUsageError } from "../cli/command.js";
 import { containedPath, realContainment } from "../repo/contain.js";
+import { gitEntryKind } from "../repo/linked.js";
 import { loadContract } from "../schema/contract.js";
 import {
   CONTRACT_FILE,
@@ -51,14 +52,18 @@ import { PROGRAM, VERSION } from "../version.js";
 import { renderCommitMsgHook, renderPreCommitHook, writeHookFile, type HookSpec } from "./hook.js";
 import {
   NEN_REF,
+  documentationStack,
+  unsupportedDocumentationSeats,
   TEMPLATE_DIRECTORY,
   WORKFLOW_TEMPLATE_FILE,
   compareNenRefs,
   defaultWorkflowDocument,
   minimumNenRef,
   stackHosts,
+  laneWorkflow,
   substitute,
   templateForStack,
+  type WorkflowLane,
 } from "./templates.js";
 
 /** `nen.scaffold.init/v0.1` -- this verb's own versioned contract string. */
@@ -167,7 +172,7 @@ export interface ScaffoldInitOptions {
   /** Repo-relative directories to create, e.g. ["src", "tests", "docs"]. */
   readonly directories: readonly string[];
   readonly hook: HookSpec;
-  /** Repo-relative path for the git hook. Default '.git/hooks/commit-msg'. */
+  /** Repo-relative hook path. A linked checkout must state it explicitly. */
   readonly hookPath?: string;
   /**
    * When a DIFFERENT hook already lives at the hook path, overwrite it
@@ -182,6 +187,8 @@ export interface ScaffoldInitOptions {
   readonly stack?: string;
   /** Accept `nen shu detect`'s proposal exactly as `detect --write` writes it. */
   readonly acceptDetected?: boolean;
+  /** Explicit argv for the documentation lint seat; never inferred or executed here. */
+  readonly lintArgv?: readonly string[];
   /** The nen release the generated workflow pins. Omitted, nen chooses one. */
   readonly nenRef?: string;
   /** Print every write and perform none. Spawns nothing, not even a probe. */
@@ -296,7 +303,7 @@ function proposeProject(
         project: {
           lanes: { [named]: { stack: named, cwd: "." } },
           defaultLane: named,
-          verbs: { [named]: {} },
+          verbs: { [named]: documentationStack(named) ? unsupportedDocumentationSeats(named) : {} },
           hosts: stackHosts(named),
         },
       },
@@ -324,6 +331,27 @@ function proposeProject(
     stack: named,
     notes,
   };
+}
+
+/**
+ * Every lane the proposal declares, with its stack, for the per-lane workflow.
+ * A lane with no string stack is passed on with an empty one, so the workflow
+ * reports it uncovered rather than leaving it out without a word.
+ */
+function proposedLanes(document: Record<string, unknown>): readonly WorkflowLane[] {
+  const project = document["project"];
+  const lanes =
+    typeof project === "object" && project !== null ? (project as Record<string, unknown>)["lanes"] : undefined;
+  if (typeof lanes !== "object" || lanes === null) return [];
+  const out: WorkflowLane[] = [];
+  for (const [lane, entry] of Object.entries(lanes as Record<string, unknown>)) {
+    // `$`-prefixed keys are metadata (`$comment`), which the contract reader
+    // skips too (../schema/contract.ts `parseLanes`) -- never a lane.
+    if (lane.startsWith("$")) continue;
+    const stack = typeof entry === "object" && entry !== null ? (entry as Record<string, unknown>)["stack"] : undefined;
+    out.push({ lane, stack: typeof stack === "string" ? stack : "" });
+  }
+  return out;
 }
 
 /**
@@ -468,6 +496,38 @@ function symlinkEscape(root: string, absolute: string, printed: string): string 
   return `'${printed}' would be written to '${check.real}', outside the repository at ${root}: '${check.link ?? absolute}' is a symlink pointing at '${check.target ?? check.real}'. nen writes what its report says it writes, so this write is refused rather than followed -- remove the link, or point --repo at the tree you meant.`;
 }
 
+/** True when `path` exists and is a symbolic link, dangling or not. */
+function isSymlink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/** True when `absolute` is the repository's `.git` entry or below it. */
+function isUnderDotGit(root: string, absolute: string): boolean {
+  const rel = relative(join(root, ".git"), absolute);
+  return rel === "" || !(rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith("../") || isAbsolute(rel));
+}
+
+/**
+ * Why the DEFAULT hook path cannot be written in this checkout, or null when
+ * it can. The recourse depends on the layout (Nobunaga N3 on zheref/nen#620):
+ * a linked worktree shares its hooks with the main checkout, while a submodule
+ * or a `--separate-git-dir` repository keeps them in its own git directory.
+ */
+function defaultHookRefusal(root: string): string | null {
+  const kind = gitEntryKind(root);
+  if (kind === "linked-worktree") {
+    return "this checkout is a linked worktree: its .git is a gitdir file, so there is no .git/hooks here, and git reads hooks from the main checkout's shared git directory. Run scaffold init from the main checkout to install the shared hooks, or pass --hook-path for a hooks path inside this checkout that core.hooksPath names. nen does not parse Git configuration; the hook was not written.";
+  }
+  if (kind === "gitdir-file") {
+    return "this checkout's .git is a gitdir file (a submodule or a --separate-git-dir repository), so there is no .git/hooks here: git reads this repository's hooks from the git directory that file names. Pass --hook-path for a hooks path inside this checkout that core.hooksPath names, or install the hook in that git directory yourself. nen does not parse Git configuration; the hook was not written.";
+  }
+  return null;
+}
+
 /** The errno a failed filesystem call carried, for a `refused` row. */
 function errnoOf(error: unknown): string {
   const code = (error as NodeJS.ErrnoException).code;
@@ -536,6 +596,34 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
   // refusal rather than half-way through a report.
   const hookRelative = options.hookPath ?? join(".git", "hooks", "commit-msg");
   const hookPath = containFlag(root, hookRelative, "--hook-path");
+  // AN EXPLICIT --hook-path IS HELD TO THE REAL PATH TOO, unless it is under
+  // `.git/` (which is legitimately a symlink in some layouts): a symlinked
+  // `.githooks` would otherwise send an executable, and a `--force` backup,
+  // outside the tree while the report named a path inside it.
+  //
+  // AND NEITHER HOOK FILE MAY BE A SYMLINK (Nobunaga R2-1 on zheref/nen#620).
+  // The directory check above cannot see a leaf link: a DANGLING
+  // `.githooks/commit-msg -> /outside/x` resolves to nothing, and the write
+  // would create an executable wherever it points; a `pre-commit` link to an
+  // outside file would be overwritten under --force. Both leaves are lstat'ed
+  // and a symlink at either is refused at exit 2, before any write.
+  if (options.hookPath !== undefined && !isUnderDotGit(root, hookPath)) {
+    const escape = symlinkEscape(root, hookPath, options.hookPath);
+    if (escape !== null) throw new VerbUsageError(`--hook-path: ${escape}`);
+    for (const leaf of [hookPath, join(dirname(hookPath), PRE_COMMIT_HOOK)]) {
+      if (isSymlink(leaf)) {
+        throw new VerbUsageError(
+          `--hook-path: '${repoRelative(root, leaf)}' is a symlink, and nen never writes a hook through one: the write (or a --force backup) would land wherever it points, outside what the report names. Remove the link, or pass a --hook-path whose hook files are regular files. Nothing was written.`,
+        );
+      }
+    }
+  }
+  // THE DEFAULT HOOK PATH NEEDS A `.git` DIRECTORY (zheref/nen#533 AC-3). In a
+  // checkout whose `.git` is a gitdir file there is no `.git/hooks` to write
+  // to, so the two hook rows are refused with the recourse for THIS layout,
+  // and every other step of the run still happens -- exactly as when the
+  // filesystem refuses a hook write. Decided here, before the first write.
+  const hookBlocked = options.hookPath === undefined ? defaultHookRefusal(root) : null;
   const canonValuesPath =
     options.canonValuesPath === undefined
       ? null
@@ -548,6 +636,18 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
   const proposed = proposeProject(report, options.stack, accept);
   const stack = proposed.stack;
   notes.push(...proposed.notes);
+  if (options.lintArgv !== undefined) {
+    if (stack === null || !documentationStack(stack)) {
+      throw new VerbUsageError("--lint-argv requires one explicitly confirmed documentation stack.");
+    }
+    if (options.lintArgv.length < 2 || options.lintArgv.some((arg) => typeof arg !== "string" || arg.length === 0 || /[\x00-\x1f\x7f]/.test(arg))) {
+      throw new VerbUsageError("--lint-argv must name an executable and at least one argument in a JSON array, without controls.");
+    }
+    const project = proposed.document.project as { verbs: Record<string, Record<string, unknown>> };
+    for (const verbs of Object.values(project.verbs)) {
+      verbs.lint = { exe: options.lintArgv[0], argv: options.lintArgv.slice(1) };
+    }
+  }
 
   // ── 1b. the policy, resolved BEFORE the first write too ────────────────────
   //
@@ -636,9 +736,11 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
     });
   }
 
-  step(dirname(hookPath), (): void => {
-    ensureDir(dirname(hookPath), createdDirectories, dry);
-  });
+  if (hookBlocked === null) {
+    step(dirname(hookPath), (): void => {
+      ensureDir(dirname(hookPath), createdDirectories, dry);
+    });
+  }
   /**
    * One generated hook, under the four outcomes this verb has.
    *
@@ -658,6 +760,10 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
     desired: string,
     what: string,
   ): { outcome: HookOutcome; error: string | null } => {
+    if (hookBlocked !== null) {
+      record(path, "refused", hookBlocked);
+      return { outcome: "refused", error: hookBlocked };
+    }
     const existing = existingText(path);
     if (existing !== null && existing === desired) {
       // Same content already installed -- nothing to do, nothing to back up.
@@ -721,11 +827,16 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
     // policy, rather than one that checks for a trailer nobody could add
     // without it also being refused. `hookSpec` carries the SAME reconciliation
     // for `runTrailer`, computed above: an existing policy's `commits.runTrailer`
-    // wins over `--run-trailer` too.
+    // wins over `--run-trailer` too. `commits.stripInjected` (zheref/nen#594)
+    // goes through as the policy states it: empty -- the default -- renders
+    // the hook byte for byte as before (so an existing hook stays
+    // `unchanged`); a list adds ./hook.ts's strip step, and a repository that
+    // edits it regenerates with --force.
     renderCommitMsgHook(
       hookSpec,
       refusedTrailerKeys(policy.commits),
       trailerAdmitted(policy.commits, options.hook.agentTrailer),
+      policy.commits.stripInjected,
     ),
     "commit-msg",
   );
@@ -945,22 +1056,68 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
   }
 
   // ── 5. the stack's CI workflow ─────────────────────────────────────────────
-  const template = stack === null ? null : templateForStack(stack);
-  if (stack === null) {
-    notes.push(
-      "no single stack: this proposal declares lanes for more than one, so no CI workflow is added. Re-run per stack with --stack <id> if you want one.",
-    );
-  } else if (template === null) {
-    notes.push(
-      `no CI workflow: the catalogue proposes no template for '${stack}', so nen has none to add. Write the workflow yourself; every step in it is 'nen shu <verb> --repo .'.`,
-    );
+  //
+  // ONE LANE, its stack template's workflow. SEVERAL (zheref/nen#586) -- more
+  // than one stack, or one stack in several directories, where defaultLane is
+  // null and a verb with no --lane refuses -- one job per lane from
+  // templates/ci-lanes.json; or, when a lane cannot have a job, no file and a
+  // note naming the step, never a workflow that skips a lane.
+  //
+  // THE LANES ARE THE DECLARATION'S. A declaration already on disk that is not
+  // this run's proposal was refused above and stands, and it is the file CI's
+  // verbs will read -- so a workflow written from the proposal would name
+  // lanes it does not declare, or omit `--lane` where it has no default.
+  let ci: { path: string; body: string; what: string } | null = null;
+  const lanes = ((): readonly WorkflowLane[] => {
+    if (existingContract === null || existingContract === contractBody) return proposedLanes(proposed.document);
+    try {
+      const declared = JSON.parse(existingContract) as unknown;
+      if (typeof declared === "object" && declared !== null && !Array.isArray(declared)) {
+        const own = proposedLanes(declared as Record<string, unknown>);
+        if (own.length > 0) return own;
+      }
+    } catch {
+      // Fall through: an unreadable declaration is reported by its own row.
+    }
+    // A declaration that states no lane (a `dependency` block alone, say) has
+    // not decided this, so the proposal's lanes stand.
+    return proposedLanes(proposed.document);
+  })();
+  if (stack === null || lanes.length > 1) {
+    const lanesCi = laneWorkflow(lanes, bootstrap.ref);
+    if (lanesCi.kind === "written") {
+      ci = {
+        path: lanesCi.path,
+        body: lanesCi.body,
+        what: `one job per lane (${lanes.map((lane): string => `${lane.lane}: ${lane.stack}`).sort().join(", ")})`,
+      };
+    } else {
+      const each = lanesCi.lanes.map((lane): string => `'${lane.lane}' (${lane.stack}): ${lane.why}`).join("; ");
+      notes.push(
+        `no CI workflow: the declaration has ${lanes.length} lanes across ${new Set(lanes.map((lane): string => lane.stack)).size === 1 ? "one stack" : `${new Set(lanes.map((lane): string => lane.stack)).size} stacks`}, and ${lanesCi.lanes.length === 1 ? "one lane" : `${lanesCi.lanes.length} lanes`} cannot have a job -- ${each}. nen writes the per-lane workflow only when it covers every lane, so ${lanesCi.path} is not written. The manual step: write ${lanesCi.path} with one job per lane, each running 'nen shu tools', then 'nen shu build', 'nen shu test' and 'nen shu lint', every one with '--repo . --lane <lane>' on a runner that carries that lane's toolchain.`,
+      );
+    }
   } else {
-    const ciPath = join(root, ...template.ci.path.split("/"));
-    const body = substitute(
-      template.ci.body,
-      { runner: template.runner, nenRef: bootstrap.ref },
-      `the '${template.template}' CI template`,
-    );
+    const template = templateForStack(stack);
+    if (template === null) {
+      notes.push(
+        `no CI workflow: the catalogue proposes no template for '${stack}', so nen has none to add. Write the workflow yourself; every step in it is 'nen shu <verb> --repo .'.`,
+      );
+    } else {
+      ci = {
+        path: template.ci.path,
+        body: substitute(
+          template.ci.body,
+          { runner: template.runner, nenRef: bootstrap.ref },
+          `the '${template.template}' CI template`,
+        ),
+        what: `the '${template.template}' template's workflow for ${stack}`,
+      };
+    }
+  }
+  if (ci !== null) {
+    const ciPath = join(root, ...ci.path.split("/"));
+    const { body, what } = ci;
     const existing = existingText(ciPath);
     if (existing === body) {
       record(ciPath, "skipped", "the same workflow is already there");
@@ -968,22 +1125,22 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
       record(
         ciPath,
         "refused",
-        `a DIFFERENT file already exists at '${template.ci.path}' -- refusing to overwrite it, the same rule the commit-msg hook follows. Diff it against the template and keep the one you mean.`,
+        `a DIFFERENT file already exists at '${ci.path}' -- refusing to overwrite it, the same rule the commit-msg hook follows. Diff it against the template and keep the one you mean.`,
       );
     } else if (dry) {
-      record(ciPath, "would-create", `the '${template.template}' template's workflow for ${stack}`);
+      record(ciPath, "would-create", what);
       notes.push(...bootstrap.notes);
     } else {
       // `.github/workflows/` is the second directory this verb creates, and is
       // held to the same real-path rule as `nen/` for the same reason.
-      const escape = symlinkEscape(root, ciPath, template.ci.path);
+      const escape = symlinkEscape(root, ciPath, ci.path);
       if (escape !== null) {
         record(ciPath, "refused", escape);
       } else {
         step(ciPath, (): void => {
           mkdirSync(dirname(ciPath), { recursive: true });
           writeFileSync(ciPath, body, "utf8");
-          record(ciPath, "created", `the '${template.template}' template's workflow for ${stack}`);
+          record(ciPath, "created", what);
           notes.push(...bootstrap.notes);
         });
       }
@@ -1117,4 +1274,56 @@ export function scaffoldInit(options: ScaffoldInitOptions): ScaffoldInitResult {
     tools,
     exitCode: refused ? 1 : 0,
   };
+}
+
+/**
+ * Install only the trailer guard from an existing policy; no project lane is needed.
+ *
+ * Refusals exit 1, as the full `init`'s hook refusal does (#450 AC-2: the
+ * existing-foreign-hook refusal is unchanged). The destination must be named
+ * `commit-msg` -- the only hook name Git calls for a message -- so `--force`
+ * cannot turn another tracked file into an executable script, and an existing
+ * `<hook>.bak` is never overwritten: the only copy of an earlier foreign hook
+ * would be lost (Feitan F3). A `--run-trailer` the existing policy overrides is
+ * named in `notes`, in the full `init`'s words.
+ */
+export function scaffoldHookOnly(options: Pick<ScaffoldInitOptions, "root" | "hook" | "hookPath" | "force" | "dryRun">): {
+  contract: string; writes: readonly ScaffoldWrite[]; notes: readonly string[]; exitCode: number;
+} {
+  const loaded = loadWorkflow(options.root);
+  if (!loaded.present) throw new VerbUsageError(`--hook-only requires existing ${WORKFLOW_FILE}; no policy or lane was created.`);
+  const path = containFlag(options.root, options.hookPath ?? join(".git", "hooks", "commit-msg"), "--hook-path");
+  if (basename(path) !== "commit-msg") throw new VerbUsageError(`--hook-only installs a commit-msg hook; --hook-path must name a file called 'commit-msg', not '${basename(path)}'.`);
+  const hookContainment = realContainment(options.root, path);
+  if (hookContainment.link !== null || !hookContainment.contained) throw new VerbUsageError("--hook-only refuses redirected hook paths; use a regular contained hook path.");
+  for (const candidate of [path, `${path}.bak`]) {
+    try { if (lstatSync(candidate).isSymbolicLink()) throw new VerbUsageError("--hook-only refuses symlink hook or backup destinations."); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  }
+  const policy = loaded.workflow.commits;
+  if (!trailerAdmitted(policy, options.hook.agentTrailer)) throw new VerbUsageError(`--agent-trailer '${options.hook.agentTrailer}' is not admitted by ${WORKFLOW_FILE}.`);
+  const notes: string[] = [];
+  if (options.hook.runTrailer !== null && options.hook.runTrailer !== policy.runTrailer) {
+    notes.push(
+      policy.runTrailer === null
+        ? `--run-trailer '${options.hook.runTrailer}' is not required: this repository's ${WORKFLOW_FILE} already exists and states no commits.runTrailer, and an existing policy wins over this invocation's flags. Add "commits": { "runTrailer": "${options.hook.runTrailer}" } to that file (then re-run) to require it.`
+        : `--run-trailer '${options.hook.runTrailer}' is ignored: this repository's ${WORKFLOW_FILE} already states commits.runTrailer '${policy.runTrailer}', and an existing policy wins over this invocation's flags. The generated hook requires '${policy.runTrailer}', not '${options.hook.runTrailer}'.`,
+    );
+  }
+  const desired = renderCommitMsgHook({ ...options.hook, runTrailer: policy.runTrailer }, refusedTrailerKeys(policy), true);
+  const existing = existingText(path);
+  const relativePath = relative(options.root, path).split(sep).join("/");
+  const row = (action: WriteAction, why: string, exitCode = 0): { contract: string; writes: readonly ScaffoldWrite[]; notes: readonly string[]; exitCode: number } => ({ contract: SCAFFOLD_INIT_CONTRACT, writes: [{ path: relativePath, action, why }], notes, exitCode });
+  if (existing === desired) return row("skipped", "the same generated commit-msg hook is already installed");
+  if (existing !== null && !options.force) return row("refused", "a different commit-msg hook exists; pass --force to back it up and replace it", 1);
+  if (existing !== null && existsSync(`${path}.bak`)) return row("refused", `${relativePath}.bak already exists and may be the only copy of an earlier hook; move it aside, then re-run with --force`, 1);
+  if (options.dryRun) return row("would-create", existing === null ? "install only commit-msg" : "back up and replace commit-msg");
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    if (existing !== null) writeFileSync(`${path}.bak`, readFileSync(path), { flag: "wx" });
+    writeHookFile(path, desired);
+    return row("created", "installed only commit-msg from existing workflow policy");
+  } catch (error) {
+    return row("refused", `hook could not be written: ${(error as NodeJS.ErrnoException).code ?? "I/O error"}`, 1);
+  }
 }

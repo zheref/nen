@@ -8,8 +8,8 @@
 // nobody scripted -- so "the register flags reach no gh unless they must"
 // is proved by the fixture rather than asserted in a comment.
 
-import { describe, expect, it } from "vitest";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFamily, type Io } from "../index.js";
@@ -29,6 +29,19 @@ import { viewArgv } from "../pr/fetch.js";
 import { listArgv } from "../pr/threads.js";
 import { parseTarget } from "../github/target.js";
 import type { RollupEntry } from "../github/types.js";
+import { defaultDeps, prReady } from "../verbs/pr_ready.js";
+import type { PullRequestSnapshot } from "../github/graphql.js";
+import type { PrStateSource } from "../github/pr_state.js";
+import { makeTempDir } from "../testing/tempdir.js";
+import { BANKAI_REPO } from "../schema/fixtures/paths.js";
+
+// THE GATE IS WATCHED, NOT REPLACED: every call still runs the real `nen pr
+// ready`, so each test below behaves as it always did -- and a test can say
+// the gate was never asked (zheref/nen#639: a MERGED row is not evaluated).
+vi.mock("../verbs/pr_ready.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../verbs/pr_ready.js")>();
+  return { ...actual, prReady: vi.fn(actual.prReady) };
+});
 
 const FIELD = "";
 const LOG_FORMAT = `%H${FIELD}%s${FIELD}%an${FIELD}%aI`;
@@ -136,6 +149,7 @@ describe("parseObjects -- the read seam", () => {
       "reviewRequests",
       "linked",
       "readiness",
+      "ledger",
       "notes",
     ]);
   });
@@ -231,7 +245,18 @@ describe("nen report data --objects-from", () => {
       "generatedAtLocal", "generatedDateLocal", "timeZone", "sessions",
     ]);
     const objects = document["objects"] as ReportObject[];
-    expect(objects.map((row): number => row.number)).toEqual([85, 87]);
+    // The rows round-trip WHOLE, field for field -- not merely in order. The
+    // reader adds only `notes` and, on a PR, the offline ledger row naming why
+    // no ledger comment was read; every field the file carried comes back as-is.
+    const offlineLedger = "ledger comments were not read from GitHub (offline objects file)";
+    expect(objects).toEqual([
+      { ...ISSUE_ROW, notes: [] },
+      {
+        ...PR_ROW,
+        notes: [],
+        ledger: { state: "not-read", verdict: "could-not-read", reason: offlineLedger, url: null, line: `could-not-read: ${offlineLedger}` },
+      },
+    ]);
     // And no gh call was made: the offline path is offline.
     expect(captured.seams.calls.every((call): boolean => call.command === "git")).toBe(true);
   });
@@ -400,7 +425,7 @@ async function live(argv: readonly string[], calls: readonly ScriptedCall[]): Pr
     out: (line): void => void out.push(line),
     err: (line): void => void err.push(line),
   };
-  const seams = new ScriptedSeams([...script(), ...calls], { now: (): Date => NOW, platform: "linux" });
+  const seams = new ScriptedSeams([...script(), ...calls, { match: "gh api repos/zheref/nen/pulls/217", result: { code: 1, stderr: "ledger read unavailable in readiness fixture" } }], { now: (): Date => NOW, platform: "linux" });
   const code = await runFamily(reportCommand, argv, null, false, io, seams);
   return { code, out, err, seams };
 }
@@ -438,6 +463,7 @@ describe("the live register", () => {
       "reviewRequests",
       "linked",
       "readiness",
+      "ledger",
       "notes",
     ]);
     expect(row["labels"]).toEqual(["nen:severity/high", "nen:lane/cli"]);
@@ -527,6 +553,65 @@ describe("the live register", () => {
   });
 });
 
+describe("a pull request that is no longer open is not evaluated (zheref/nen#639)", () => {
+  beforeEach(() => {
+    vi.mocked(prReady).mockClear();
+  });
+
+  const rowOf = (captured: Captured): Record<string, unknown> =>
+    (JSON.parse(captured.out.join("\n")) as { objects: ReportObject[] }).objects[0] as unknown as Record<string, unknown>;
+  const checkRunCalls = (captured: Captured): number =>
+    captured.seams.calls.filter((call): boolean => call.args.join(" ").includes("/check-runs")).length;
+
+  it("gives a MERGED row the state verdict, with no check-run read and no gate call", async () => {
+    // No check-runs answer is scripted: a read would throw.
+    const captured = await live(LIVE_PR, [viewCall({ state: "MERGED", mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" }), threadsCall(THREAD_NODES)]);
+    expect(captured.code, captured.err.join("\n")).toBe(0);
+    const row = rowOf(captured);
+    expect(row["state"]).toBe("MERGED");
+    expect(row["readiness"]).toEqual({
+      verdict: "merged",
+      reason: "merged — not evaluated: CON-32 readiness is a statement about an open pull request",
+      source: "state",
+    });
+    expect(row["notes"]).toEqual([]);
+    expect(checkRunCalls(captured)).toBe(0);
+    expect(vi.mocked(prReady)).not.toHaveBeenCalled();
+    expect(captured.err.join("\n")).not.toMatch(/readiness gate|mergeable/);
+  });
+
+  it("gives a CLOSED row the closed verdict, the same way, whatever case GitHub spells it in", async () => {
+    // No head SHA either: a row that is not evaluated has no readiness to miss.
+    const captured = await live(LIVE_PR, [viewCall({ state: "closed", headRefOid: null }), threadsCall(THREAD_NODES)]);
+    expect(captured.code, captured.err.join("\n")).toBe(0);
+    expect(rowOf(captured)["notes"]).toEqual([]);
+    expect(rowOf(captured)["readiness"]).toEqual({
+      verdict: "closed",
+      reason: "closed without merging — not evaluated: CON-32 readiness is a statement about an open pull request",
+      source: "state",
+    });
+    expect(checkRunCalls(captured)).toBe(0);
+    expect(vi.mocked(prReady)).not.toHaveBeenCalled();
+  });
+
+  it("still asks the gate about an OPEN row (the watch sees a real call)", async () => {
+    const captured = await live(LIVE_PR, [viewCall(), checkRunsCall([]), threadsCall(THREAD_NODES)]);
+    expect(captured.code).toBe(0);
+    expect(checkRunCalls(captured)).toBe(1);
+    expect(vi.mocked(prReady)).toHaveBeenCalledTimes(1);
+  });
+
+  it("links neither a hex colour nor the pull request's own number", async () => {
+    const captured = await live(LIVE_PR, [
+      viewCall({ state: "MERGED", body: '<span style="color:#000000">tint</span> This is #217 in the stack. Closes #591.' }),
+      threadsCall(THREAD_NODES),
+    ]);
+    expect(captured.code, captured.err.join("\n")).toBe(0);
+    expect(rowOf(captured)["linked"]).toEqual([591]);
+    expect(captured.out.join("\n")).not.toMatch(/#0\b/);
+  });
+});
+
 describe("readiness, and which authority answered it", () => {
   const withRuns = async (runs: readonly unknown[]): Promise<Captured> =>
     live(LIVE_PR, [viewCall(), checkRunsCall(runs), threadsCall(THREAD_NODES)]);
@@ -584,6 +669,74 @@ describe("readiness, and which authority answered it", () => {
     // No check run readable, and the in-process gate has no token here.
     expect(readinessOf(captured)).toBeNull();
     expect(captured.err.join("\n")).toMatch(/objects: the readiness gate/);
+  });
+});
+
+describe("computed readiness uses the real in-process gate (zheref/nen#220)", () => {
+  // Only the transport is replaced. A preassembled `source: "computed"` row
+  // would pass even if objects.ts stopped calling prReady, or ignored its
+  // verdict. Both gate outcomes below must travel through the production gate.
+  it.each(["MERGEABLE", "CONFLICTING"])("computes %s without a readiness check, and never combines authorities", async (mergeable) => {
+    const root = makeTempDir("nen-objects-computed-");
+    const gates = readFileSync(join(BANKAI_REPO, "nen", "gates.json"), "utf8");
+    mkdirSync(join(root, "nen"));
+    writeFileSync(join(root, "nen", "gates.json"), gates);
+    const base = "b".repeat(40);
+    const snapshot = vi.fn(async (): Promise<PullRequestSnapshot> => ({
+      pullRequest: {
+        // main's gate fails closed on a missing state (51de9900): an open PR
+        // must say OPEN, or the computed authority is unevaluated.
+        state: "OPEN",
+        number: 217, mergeable, isDraft: false, headRefOid: HEAD_SHA,
+        headRefName: "feature/report", baseRefName: "main", baseRefOid: base,
+        author: { login: "someone" }, labels: [], reviewRequests: [],
+      },
+      defaultBranch: "main", defaultBranchOid: base,
+      checkRollup: [{ name: "ci / build", status: "COMPLETED", conclusion: "SUCCESS" }],
+      checkRollupPageInfo: { hasNextPage: false, endCursor: null },
+      reviewRequests: [], reviewRequestsPageInfo: { hasNextPage: false, endCursor: null },
+    }));
+    const source: PrStateSource = {
+      pullRequestSnapshot: snapshot,
+      reviews: async () => [
+        { user: { login: "sasuke" }, state: "APPROVED", commit_id: HEAD_SHA, submitted_at: NOW.toISOString() },
+        { user: { login: "tenma" }, state: "APPROVED", commit_id: HEAD_SHA, submitted_at: NOW.toISOString() },
+      ],
+      reviewThreadsPage: async () => ({ nodes: [], hasNextPage: false, endCursor: null }),
+      timeline: async () => [],
+      checkRollupPage: async () => { throw new Error("the check rollup has no second page"); },
+      reviewRequestsPage: async () => { throw new Error("the review requests have no second page"); },
+      fileAtRef: async (_repo, path) => path === "nen/gates.json" ? gates : null,
+    };
+    const opened = vi.spyOn(defaultDeps, "openSource").mockReturnValue({ ok: true, source });
+    const argv = LIVE_PR.map((arg) => arg === COVERAGE_REPO ? root : arg);
+    try {
+      const computed = await live(argv, [viewCall(), checkRunsCall([]), threadsCall(THREAD_NODES)]);
+      expect(computed.code, computed.err.join("\n")).toBe(0);
+      const rows = (JSON.parse(computed.out.join("\n")) as { objects: ReportObject[] }).objects;
+      const readiness = rows[0]?.readiness;
+      expect(rows).toHaveLength(1);
+      expect(readiness?.source).toBe("computed");
+      expect(readiness?.verdict).toBe(mergeable === "MERGEABLE" ? "ready" : "not-ready");
+      expect(readiness?.reason).toMatch(mergeable === "MERGEABLE" ? /^ready$/ : /^not-ready: mergeable=CONFLICTING/);
+      expect(opened).toHaveBeenCalledTimes(1);
+      expect(opened).toHaveBeenCalledWith("GH_TOKEN");
+      expect(snapshot).toHaveBeenCalledTimes(1);
+      expect(snapshot).toHaveBeenCalledWith({ owner: "zheref", repo: "nen", number: 217, typed: "217" }, 217);
+
+      opened.mockClear();
+      snapshot.mockClear();
+      opened.mockImplementation(() => { throw new Error("a check verdict must never open the computed gate"); });
+      const checked = await live(argv, [viewCall(), checkRunsCall([readinessRun()]), threadsCall(THREAD_NODES)]);
+      expect(checked.code, checked.err.join("\n")).toBe(0);
+      const checkedRows = (JSON.parse(checked.out.join("\n")) as { objects: ReportObject[] }).objects;
+      expect(checkedRows).toHaveLength(1);
+      expect(checkedRows[0]?.readiness).toEqual({ verdict: "ready", reason: "ready", source: "check" });
+      expect(opened).not.toHaveBeenCalled();
+      expect(snapshot).not.toHaveBeenCalled();
+    } finally {
+      opened.mockRestore();
+    }
   });
 });
 
@@ -816,6 +969,76 @@ describe("the read seam's remaining refusals", () => {
   it("refuses a row that is not an object at all, naming its index", () => {
     expect(() => parseObjects([PR_ROW, null], "o.json")).toThrow(/row 1 is null, not an object/);
     expect(() => parseObjects([["pr", 87]], "o.json")).toThrow(/row 0 is a list of 2, not an object/);
+  });
+
+  // zheref/nen#639: registers published before the reference pattern was
+  // tightened carry `linked: [0]` from a hex colour. They still load.
+  it("leaves a non-positive `linked` entry out with a note, and still loads the file", () => {
+    const [pr, issue] = parseObjects([{ ...PR_ROW, linked: [0, 85] }, { ...ISSUE_ROW, linked: [87, 0] }], "o.json") as ReportObject[];
+    expect(pr?.linked).toEqual([85]);
+    expect(pr?.notes).toEqual(["linked[] carried 0, which numbers no issue or pull request; left out"]);
+    expect(issue?.linked).toEqual([87]);
+    expect(issue?.notes).toEqual(["linked[] carried 0, which numbers no issue or pull request; left out"]);
+    expect(renderObjects([pr as ReportObject]).join("\n")).not.toMatch(/#0\b/);
+  });
+
+  it("leaves a row's own number out of its `linked`, silently, as the live path does", () => {
+    const [pr, issue] = parseObjects([{ ...PR_ROW, linked: [85, 87] }, { ...ISSUE_ROW, linked: [85, 87] }], "o.json") as ReportObject[];
+    expect(pr?.linked).toEqual([85]);
+    expect(pr?.notes).toEqual([]);
+    expect(issue?.linked).toEqual([87]);
+    expect(issue?.notes).toEqual([]);
+  });
+
+  it("accepts `source: \"state\"` on a MERGED or CLOSED row and refuses it on an OPEN one", () => {
+    const merged = { verdict: "merged", reason: "merged — not evaluated: CON-32 readiness is a statement about an open pull request", source: "state" };
+    expect(parseObjects([{ ...PR_ROW, state: "MERGED", readiness: merged }], "o.json")[0]?.readiness).toEqual(merged);
+    const closed = { verdict: "closed", reason: "closed without merging — not evaluated: CON-32 readiness is a statement about an open pull request", source: "state" };
+    expect(parseObjects([{ ...PR_ROW, state: "CLOSED", readiness: closed }], "o.json")[0]?.readiness).toEqual(closed);
+    expect(bad({ state: "OPEN", readiness: merged })).toThrow(/row 0 has 'readiness.source' 'state' on a pull request whose state is 'OPEN'/);
+    expect(bad({ state: "open", readiness: merged })).toThrow(/'state' on a pull request whose state is 'open'/);
+  });
+
+  it("refuses a `state` source on an empty or unknown state, and one whose verdict is not the state's", () => {
+    const merged = { verdict: "merged", reason: "merged — not evaluated", source: "state" };
+    expect(bad({ state: "", readiness: merged })).toThrow(/row 0 has 'readiness.source' 'state' on a pull request whose state is ''/);
+    expect(bad({ state: "DRAFT", readiness: merged })).toThrow(/whose state is 'DRAFT'/);
+    expect(bad({ state: "MERGED", readiness: { ...merged, verdict: "ready" } })).toThrow(
+      /'state' with verdict 'ready' on a MERGED pull request, whose state verdict is 'merged'/,
+    );
+    expect(bad({ state: "CLOSED", readiness: merged })).toThrow(/with verdict 'merged' on a CLOSED pull request, whose state verdict is 'closed'/);
+  });
+
+  it("shows the state verdict, with a note, on a retained MERGED or CLOSED row carrying an older verdict", () => {
+    const stale = { verdict: "not-ready", reason: "not-ready: mergeable=UNKNOWN (expected MERGEABLE)", source: "computed" };
+    const [merged] = parseObjects([{ ...PR_ROW, state: "MERGED", readiness: stale }], "o.json") as ReportObject[];
+    expect(merged?.readiness).toEqual({
+      verdict: "merged",
+      reason: "merged — not evaluated: CON-32 readiness is a statement about an open pull request",
+      source: "state",
+    });
+    expect(merged?.notes).toEqual([
+      "readiness 'not-ready: mergeable=UNKNOWN (expected MERGEABLE)' was read before this pull request was merged; the merged state is shown instead",
+    ]);
+    const [closed] = parseObjects([{ ...PR_ROW, state: "CLOSED", readiness: { verdict: "ready", reason: "", source: "check" } }], "o.json") as ReportObject[];
+    expect(closed?.readiness).toEqual({
+      verdict: "closed",
+      reason: "closed without merging — not evaluated: CON-32 readiness is a statement about an open pull request",
+      source: "state",
+    });
+    expect(closed?.notes).toEqual(["readiness 'ready' was read before this pull request was closed; the closed state is shown instead"]);
+    // A retained row with NO readiness is settled too.
+    const [unreadMerged, unreadClosed] = parseObjects(
+      [{ ...PR_ROW, state: "MERGED", readiness: null }, { ...PR_ROW, number: 88, state: "CLOSED", readiness: null }],
+      "o.json",
+    ) as ReportObject[];
+    expect(unreadMerged?.readiness).toMatchObject({ verdict: "merged", source: "state" });
+    expect(unreadMerged?.notes).toEqual(["no readiness was retained for this merged pull request; the merged state is shown"]);
+    expect(unreadClosed?.readiness).toMatchObject({ verdict: "closed", source: "state" });
+    expect(unreadClosed?.notes).toEqual(["no readiness was retained for this closed pull request; the closed state is shown"]);
+    expect(parseObjects([{ ...PR_ROW, readiness: null }], "o.json")[0]?.readiness).toBeNull();
+    // An OPEN row's verdict is the file's, untouched.
+    expect(parseObjects([{ ...PR_ROW, readiness: stale }], "o.json")[0]?.readiness).toEqual(stale);
   });
 });
 
