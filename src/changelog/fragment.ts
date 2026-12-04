@@ -1,3 +1,5 @@
+import { parseMarkdown } from "../markdown/parse.js";
+import { stripComments } from "../pr/template.js";
 // src/changelog/fragment.ts -- "does this change owe a changelog fragment?",
 // ported from bankai-core's `scripts/changelog_unreleased_check.sh`.
 //
@@ -111,9 +113,28 @@ export function isFragmentPath(path: string, dir: string): boolean {
 // non-empty. A bare `no CHANGELOG entry:` is not an opt-out; it is the word
 // without the justification the rule asks for.
 const OPT_OUT = /no CHANGELOG entry:[ \t]*[^ \t\r\n]/i;
-
 export function bodyHasOptOut(body: string | null): boolean {
-  return body !== null && OPT_OUT.test(body);
+  if (body === null) return false;
+  for (const token of parseMarkdown(body)) {
+    if (token.type === "inline") {
+      const visible = token.children?.map(child => {
+        if (child.type === "html_inline" && child.content.startsWith("<!--")) return child.content.includes("\n") ? "\n" : "";
+        if (child.type === "softbreak" || child.type === "hardbreak") return "\n";
+        return child.content;
+      }).join("") ?? "";
+      if (OPT_OUT.test(visible)) return true;
+    }
+    if (token.type === "html_block") {
+      // A comment can close partway through a raw HTML line, leaving visible text.
+      let comment = false;
+      for (const line of token.content.split("\n")) {
+        const visible = stripComments(line, comment);
+        comment = visible.open;
+        if (OPT_OUT.test(visible.text)) return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** `### Unreleased` entries: top-level `- **...` before the next heading at level 3 or higher. */

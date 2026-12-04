@@ -21,6 +21,7 @@
 // it with the empty placeholder would silently delete release history
 // (bankai-core#403 finding 1). Fails closed, unchanged, rather than guessing.
 
+import { parseMarkdown } from "../markdown/parse.js";
 import { unreleasedEntryCount } from "./fragment.js";
 
 export interface Fragment {
@@ -63,12 +64,32 @@ export function sortFragments(fragments: readonly Fragment[]): Fragment[] {
  * which both match only the leading `### v<semver>`), but a port fidelity
  * deviation is a finding to report, never a silent "improvement".
  */
+/** Coalesce standard subsection headings in a fixed release-note order. */
+export function mergeFragmentSections(fragments: readonly Fragment[], level = 3): string {
+  const order = ["Added", "Changed", "Fixed", "Removed", "Deprecated", "Security", "Breaking / consumer notes"];
+  const groups = new Map<string, string[]>(); const prose: string[] = [];
+  for (const fragment of fragments) {
+    let group: string[] = prose;
+    const source = fragment.content.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    const headings = new Set<number>();
+    for (const token of parseMarkdown(source)) {
+      if (token.type === "heading_open" && token.tag === "h3" && token.level === 0 && token.map !== null) headings.add(token.map[0]);
+    }
+    for (const [index, line] of source.split("\n").entries()) {
+      const heading = headings.has(index) ? /^### ([^#].*?)\s*$/.exec(line) : null;
+      if (heading) { const key = heading[1]!; if (!groups.has(key)) groups.set(key, []); group = groups.get(key)!; }
+      else group.push(line);
+    }
+  }
+  const trimBlankLines = (text: string): string => text.replace(/^(?:[ \t]*\n)+/, "").replace(/(?:\n[ \t]*)+$/, "");
+  const result = trimBlankLines(prose.join("\n"));
+  return [result, ...[...order.filter(key => groups.has(key)), ...[...groups.keys()].filter(key => !order.includes(key)).sort()].map(key => `${"#".repeat(level)} ${key}\n${trimBlankLines(groups.get(key)!.join("\n"))}`)].filter(Boolean).join("\n\n") + "\n";
+}
+
 export function renderDatedSection(version: string, theme: string, fragments: readonly Fragment[]): string {
   const bareVersion = version.startsWith("v") ? version.slice(1) : version;
   let out = `### v${bareVersion} — ${theme}\n`;
-  for (const fragment of fragments) {
-    out += fragment.content.endsWith("\n") ? fragment.content : `${fragment.content}\n`;
-  }
+  out += mergeFragmentSections(fragments, 4);
   return out;
 }
 
@@ -212,9 +233,7 @@ function renderInForm(
   const heading = `${hashes} ${vee}${bareVersion}${separator}${dated ? (options.date as string) : theme}`;
   const body: string[] = [heading, ""];
   if (dated) body.push(theme, "");
-  for (const fragment of sortFragments(fragments)) {
-    body.push(...fragment.content.replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n"));
-  }
+  body.push(...mergeFragmentSections(sortFragments(fragments), hashes.length + 1).trimEnd().split("\n"));
   body.push("");
   return { heading, lines: body.map((line): string => `${line}${eol}`) };
 }

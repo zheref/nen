@@ -38,7 +38,8 @@
 // is the ONE flag in this family that decides whether anything is written.
 
 import { assertRepoRoot, resolveRepoRoot } from "../repo/root.js";
-import { emit, requireRepoFlag, requireSubcommand, requireValue, VerbUsageError, type Command, type CommandContext } from "../cli/command.js";
+import { commandErrorExitCode, emit, requireRepoFlag, requireSubcommand, requireValue, VerbUsageError, type Command, type CommandContext } from "../cli/command.js";
+import { plainLine } from "../cli/plain.js";
 import type { FlagSpec } from "../cli/args.js";
 import { commaList } from "../cli/comma.js";
 import { INSTALLERS, VERSION_FROM, type ProjectBlock } from "../schema/contract.js";
@@ -55,7 +56,7 @@ import { ENABLED_INSTALLERS } from "./install.js";
 import { probeTool, runInstallSteps } from "./probe.js";
 import { declaredHostsFor, parseSelectionIds } from "./render.js";
 import { runTestReport } from "./test-report.js";
-import { insideRepo, runVerb } from "./run.js";
+import { insideRepo, runVerb, type ShuStepReport } from "./run.js";
 import { DEFAULT_TRUNK, runWarmup, WARMUP_CONTRACT, WARMUP_REMOTE } from "./warmup.js";
 import { assess, type Observation } from "./toolchain.js";
 import {
@@ -85,7 +86,7 @@ export const SHU_SUBCOMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
   // `--select` IS `test`'s ALONE (zheref/nen#207): the lane's one declared
   // focused form, expanded per identifier. Refused everywhere else by the
   // foreign-flag rule below rather than ignored.
-  test: { values: ["lane", "effort", "heartbeat", "select"], booleans: ["dry-run", "stream"] },
+  test: { values: ["lane", "lanes", "effort", "heartbeat", "select"], booleans: ["dry-run", "stream"] },
   "ui-test": { values: ["lane", "effort", "heartbeat"], booleans: ["dry-run", "stream"] },
   lint: { values: ["lane", "effort", "heartbeat"], booleans: ["dry-run", "stream"] },
   typecheck: { values: ["lane", "effort", "heartbeat"], booleans: ["dry-run", "stream"] },
@@ -165,7 +166,9 @@ export const EXECUTING_VERBS: readonly string[] = [
  */
 const ENABLED_INSTALLER_IDS = ENABLED_INSTALLERS.join(", ");
 
-const USAGE = `${PROGRAM} shu <verb> [--repo <path>] [--lane <name>] [--dry-run] [--json]
+const USAGE = `test --lanes <a,b,...> preflights an explicit ordered lane set and produces one aggregate report.
+
+${PROGRAM} shu <verb> [--repo <path>] [--lane <name>] [--dry-run] [--json]
                   [--stream] [--heartbeat <s>]   (the ten verbs that run a step)
 
 --repo is bracketed there because fifteen of the sixteen verbs default it to the
@@ -1438,6 +1441,49 @@ function runTools(context: CommandContext, repoRoot: string, options: ToolsOptio
   return exitCode;
 }
 
+/** One explicit ordered lane set, preflighted whole before any test executes. */
+async function runTestLanes(context: CommandContext): Promise<number> {
+  if (context.args.values["lane"] !== undefined) throw new VerbUsageError("--lane and --lanes conflict.");
+  const lanes = (context.args.values["lanes"] ?? "").split(",").map((name) => name.trim());
+  if (lanes.some((name) => name === "") || new Set(lanes).size !== lanes.length) throw new VerbUsageError("--lanes requires unique nonempty comma-separated lane names.");
+  const once = async (lane: string, dry: boolean): Promise<{ lane: string; executed: boolean; exitCode: number; report: unknown; stdout: string[]; stderr: string[] }> => {
+    const values: Record<string, string> = { ...context.args.values, lane };
+    delete values["lanes"];
+    const booleans = new Set(context.args.booleans);
+    if (dry) booleans.add("dry-run"); else booleans.delete("dry-run");
+    const stdout: string[] = []; const stderr: string[] = [];
+    const err = (line: string): void => {
+      stderr.push(line);
+      if (!dry) context.io.err(line);
+    };
+    let exitCode: number;
+    try {
+      exitCode = await shuCommand.run({ ...context, json: true, args: { ...context.args, values, booleans }, io: { out: (line) => void stdout.push(line), err } });
+    } catch (error) {
+      exitCode = commandErrorExitCode(error);
+      const message = error instanceof Error ? error.message : String(error);
+      err(`${PROGRAM} shu: ${message.split(/\r?\n/).map(plainLine).join("\n")}`);
+    }
+    let report: unknown = null;
+    try { report = JSON.parse(stdout.join("\n")) as unknown; } catch { /* retain non-JSON diagnostics below */ }
+    const steps = (report as { steps?: unknown } | null)?.steps;
+    const executed = !dry && Array.isArray(steps) &&
+      (steps as readonly ShuStepReport[]).some(step => typeof step.exitCode === "number");
+    return { lane, executed, exitCode, report, stdout, stderr };
+  };
+  const preview = [];
+  for (const lane of lanes) preview.push(await once(lane, true));
+  const dryRun = context.args.booleans.has("dry-run");
+  const preflightPassed = preview.every((row) => row.exitCode === 0);
+  const execute = !dryRun && preflightPassed;
+  const results = [];
+  if (execute) for (const lane of lanes) results.push(await once(lane, false));
+  else results.push(...preview);
+  const exitCode = results.find((row) => row.exitCode !== 0)?.exitCode ?? 0;
+  emit(context.io, context.json, { contract: "nen.shu.test-batch/v0.1", dryRun, preflightPassed, lanes: results, exitCode }, results.flatMap((row) => [`lane ${row.lane}: ${row.executed ? "executed" : "preview"}, exit ${row.exitCode}`, ...row.stdout, ...(execute ? [] : row.stderr)]));
+  return exitCode;
+}
+
 export const shuCommand: Command = {
   exits: [
     { verb: "shu *", code: 3, meaning: "unsupported host: the verb is real, this machine cannot run it" },
@@ -1467,6 +1513,7 @@ export const shuCommand: Command = {
     const subcommand = requireSubcommand("shu", context.args, SHU_SUBCOMMANDS);
     refuseForeignFlags(subcommand, context);
     const repoRoot = resolveRepoRoot({ repoFlag: context.repoFlag });
+    if (subcommand === "test" && context.args.values["lanes"] !== undefined) return runTestLanes(context);
 
     try {
       if (subcommand === "detect") return runDetect(context, repoRoot);

@@ -52,7 +52,7 @@
 // not work" want different reactions from a caller.
 
 import { parseArgs, UsageError } from "./cli/args.js";
-import { mergeFlags, VerbUsageError, type Command } from "./cli/command.js";
+import { commandErrorExitCode, mergeFlags, VerbUsageError, type Command } from "./cli/command.js";
 import { escapeInvisibleJson, plainLine } from "./cli/plain.js";
 import { refuse } from "./cli/refusal.js";
 import { COMMANDS, findCommand } from "./cli/registry.js";
@@ -115,7 +115,7 @@ global options:
 // way a registry family's `command.usage` does -- these two are it, read by
 // `run()` below rather than by ../cli/command.ts's mergeFlags path a
 // registered family goes through.
-export const BOOTSTRAP_USAGE = `${PROGRAM} bootstrap --ref <tag> [--source <owner/name>] [--cache-dir <dir>] [--script <path>] [--repo <path>]
+export const BOOTSTRAP_USAGE = `${PROGRAM} bootstrap --ref <tag> [--source <owner/name>] [--cache-dir <dir>] [--script <path>] [--script-sha256 <hex>] [--repo <path>]
 
 Fetch, checksum-verify and cache a pinned ${PROGRAM} binary. There is
 deliberately no default and no 'latest': a bootstrap that picked the newest
@@ -390,7 +390,7 @@ export async function run(argv: readonly string[], io: Io, seams: Seams = defaul
     // --ledger belongs only to schema check, never bootstrap or schema set.
     const flags = head.rest[0] === "schema" && schemaSubcommand(head.rest) === "check"
       ? { ...GLOBAL_FLAGS, booleans: [...GLOBAL_FLAGS.booleans, "ledger"] }
-      : GLOBAL_FLAGS;
+      : head.rest[0] === "bootstrap" ? { ...GLOBAL_FLAGS, values: [...GLOBAL_FLAGS.values, "script-sha256"] } : GLOBAL_FLAGS;
     parsed = parseArgs(head.rest, flags);
   } catch (error) {
     if (error instanceof UsageError) {
@@ -582,6 +582,11 @@ export async function runFamily(
       json,
       io: verbIo,
       seams,
+      dispatch: (nestedArgv, options) => {
+        const nested = findCommand(nestedArgv[0] ?? "");
+        if (nested === undefined) throw new VerbUsageError(`unknown registered command '${nestedArgv[0] ?? ""}'.`);
+        return runFamily(nested, nestedArgv, options.repoFlag, options.json, options.io, options.seams);
+      },
     });
   } catch (error) {
     // EVERY LINE THROUGH `plainLine` (Feitan F3): a thrown message routinely
@@ -589,16 +594,13 @@ export async function runFamily(
     // nen did not write -- and a terminal executes a control character in it.
     // Line breaks the message itself carries are kept; each line is cleaned.
     const message = error instanceof Error ? error.message : String(error);
-    const code = error instanceof VerbUsageError || error instanceof RepoRootError ? 2 : 1;
+    const code = commandErrorExitCode(error);
     if (envelopes(family, args.positionals[1], args.booleans.has("json") || headJson)) {
       return refuse(io, true, `${family.name} ${args.positionals[1] ?? ""}`, code, [plainLine(message.replace(/\r?\n/g, " "))]);
     }
     io.err(`${PROGRAM} ${family.name}: ${message.split(/\r?\n/).map((line): string => plainLine(line)).join("\n")}`);
-    if (error instanceof VerbUsageError) {
-      io.err(`Run '${PROGRAM} ${family.name} --help'.`);
-      return 2;
-    }
-    return error instanceof RepoRootError ? 2 : 1;
+    if (error instanceof VerbUsageError) io.err(`Run '${PROGRAM} ${family.name} --help'.`);
+    return code;
   }
 }
 
@@ -620,6 +622,7 @@ function bootstrap(
     source: values["source"],
     cacheDir: values["cache-dir"],
     script: values["script"],
+    scriptSha256: values["script-sha256"],
   });
   // stderr first, so a failure's explanation is on screen before the (empty)
   // stdout line is not.

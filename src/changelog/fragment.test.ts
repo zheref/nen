@@ -244,3 +244,31 @@ describe("fragmentRequired", () => {
     ).toBe(false);
   });
 });
+
+describe("opt-out is visible prose, never an example or hidden instruction", () => {
+  it.each(["<!-- no CHANGELOG entry: example -->", "<!--\nno CHANGELOG entry: hidden\n-->", "```md\nno CHANGELOG entry: sample\n```", "~~~~\nno CHANGELOG entry: sample\n~~~~", "```\nno CHANGELOG entry: unclosed"])("ignores %s", (body) => expect(bodyHasOptOut(body)).toBe(false));
+  it("recognizes prose after comments and a closed longer fence", () => {
+    expect(bodyHasOptOut("<!-- hidden --> no CHANGELOG entry: real")).toBe(true);
+    expect(bodyHasOptOut("````\n```\nno CHANGELOG entry: hidden\n````\nno CHANGELOG entry: real")).toBe(true);
+  });
+  it("recognizes prose after an inline backtick span or an ended quote", () => {
+    expect(bodyHasOptOut("```example```\nno CHANGELOG entry: real")).toBe(true);
+    expect(bodyHasOptOut("> > ```md\n> > sample\n> > ```\n> no CHANGELOG entry: real")).toBe(true);
+    expect(bodyHasOptOut("> ```md\n> sample\nno CHANGELOG entry: real")).toBe(true);
+  });
+  it("skips code fences in ordered and unordered lists and resumes after the block", () => {
+    const examples = [
+      "- ~~~text\n  no CHANGELOG entry: sample\n  ~~~",
+      "> 1. ```text\n>    no CHANGELOG entry: sample\n>    ```",
+    ];
+    for (const example of examples) {
+      expect(bodyHasOptOut(example)).toBe(false);
+      expect(bodyHasOptOut(`${example}\n\nno CHANGELOG entry: review-only change`)).toBe(true);
+    }
+  });
+  it("treats comment markers in code spans as literals and actual comments as comments", () => {
+    expect(bodyHasOptOut("The spelling `<!--` starts a comment.\n\nno CHANGELOG entry: documentation only")).toBe(true);
+    expect(bodyHasOptOut("Some prose <!-- no CHANGELOG entry: sample --> continues here.")).toBe(false);
+    expect(bodyHasOptOut("Some prose <!-- hidden --> no CHANGELOG entry: documentation only")).toBe(true);
+  });
+});

@@ -17,6 +17,7 @@
 // rest against its OWN spec plus the global flags.
 
 import type { Io } from "../index.js";
+import { RepoRootError } from "../repo/root.js";
 import type { Seams } from "../seam/exec.js";
 import type { FlagSpec, ParsedArgs } from "./args.js";
 import { escapeInvisibleJson } from "./plain.js";
@@ -29,6 +30,8 @@ export interface CommandContext {
   readonly json: boolean;
   readonly io: Io;
   readonly seams: Seams;
+  /** Dispatch a registered CLI command without importing its family from another verb. */
+  readonly dispatch?: (argv: readonly string[], options: Pick<CommandContext, "repoFlag" | "json" | "io" | "seams">) => Promise<number>;
 }
 
 export interface Command {
@@ -108,6 +111,7 @@ export const GLOBAL_FLAGS: FlagSpec = {
 
 export function mergeFlags(spec: FlagSpec): FlagSpec {
   return {
+    dashValues: spec.dashValues,
     values: [...(GLOBAL_FLAGS.values ?? []), ...(spec.values ?? [])],
     booleans: [...(GLOBAL_FLAGS.booleans ?? []), ...(spec.booleans ?? [])],
     lists: [...(GLOBAL_FLAGS.lists ?? []), ...(spec.lists ?? [])],
@@ -127,6 +131,10 @@ export class VerbUsageError extends Error {
     super(message);
     this.name = "VerbUsageError";
   }
+}
+
+export function commandErrorExitCode(error: unknown): 1 | 2 {
+  return error instanceof VerbUsageError || error instanceof RepoRootError ? 2 : 1;
 }
 
 /** The subcommand a family was asked for, or a refusal naming the ones it has. */
