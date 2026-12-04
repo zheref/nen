@@ -90,6 +90,23 @@ describe("report desk starter (#638)", () => {
     expect(bad.err).toMatch(/--row 'bad reference' is not an object reference/);
     expect(bad.err).not.toMatch(/Start with 'nen report desk'/);
   });
+  it.each(["NN-PR-#0", "NN-IS-#9007199254740993", "pr#9007199254740993", "owner/repo#9007199254740993"])(
+    "refuses row reference %s in the starter and in desk validation",
+    async (reference) => {
+      const result = await capture(["desk", "--row", reference]);
+      expect(result.code).toBe(2);
+      expect(result.out).toBe("");
+      expect(result.err).toContain(`--row '${reference}' is not an object reference`);
+      expect(() => parseDesk({ ...desk(), rows: { [reference]: {} } }, "desk.json"))
+        .toThrow(`rows['${reference}'] is not keyed by an object reference`);
+    },
+  );
+  it("keeps the largest safe row number intact", async () => {
+    const reference = `NN-PR-#${Number.MAX_SAFE_INTEGER}`;
+    const result = await capture(["desk", "--row", reference]);
+    expect(result.code, result.err).toBe(0);
+    expect(parseDesk(JSON.parse(result.out), "starter").rows.has(reference)).toBe(true);
+  });
   it("accepts and ignores the global --repo", async () => {
     const result = await capture(["desk"], "/nonexistent/nen-desk-repo");
     expect(result.code, result.err).toBe(0);

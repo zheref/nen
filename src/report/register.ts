@@ -267,7 +267,7 @@ export function parseDesk(document: unknown, display: string): Desk {
       const reference = typeof pr === "string" || typeof pr === "number" ? parseReference(pr) : null;
       if (reference !== null && reference.form !== "slug" && reference.kind === "issue") {
         refuseDesk(where, `has a 'pr' that names ${deskDiagnosticLabel(String(pr).trim())}, which is an issue; a readiness verdict is a statement about a pull request`);
-      } else if (reference === null || !Number.isSafeInteger(reference.number) || reference.number <= 0) {
+      } else if (reference === null) {
         refuseDesk(where, "has an invalid 'pr', not a pull-request reference (a number, notation 'HA-PR-#87', bare 'pr#<n>' or '#<n>', or '<owner>/<name>#<n>')");
       }
     }
@@ -492,9 +492,14 @@ type Reference =
 const SLUG_REFERENCE = /^([^/\s#]+\/[^/\s#]+)#([1-9][0-9]*)$/;
 const BARE_REFERENCE = /^(?:(pr|issue)#|#)?([1-9][0-9]*)$/;
 
-/** A desk reference parsed, or null when it is none of the forms. */
+/** A desk reference must name a positive integer that survives numeric conversion exactly. */
 export function parseReference(raw: string | number): Reference | null {
-  if (typeof raw === "number") return Number.isInteger(raw) && raw > 0 ? { form: "bare", kind: null, number: raw } : null;
+  const reference = parseReferenceForm(raw);
+  return reference !== null && Number.isSafeInteger(reference.number) && reference.number > 0 ? reference : null;
+}
+
+function parseReferenceForm(raw: string | number): Reference | null {
+  if (typeof raw === "number") return { form: "bare", kind: null, number: raw };
   const text = raw.trim();
   if (OBJECT_REF.test(text)) {
     const ref = parseRef(text);

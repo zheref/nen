@@ -18739,6 +18739,7 @@ when added under an actual object reference, accept the optional string fields
 `marks`, `gate`, `gateClass`, `needs`, `session`, `lane` and `thought`.
 Use `nen report desk --row NN-IS-#638` to include all seven fields as strings
 for that object; include the same object in the subsequent report data read.
+Desk references require a positive safe integer as the object number.
 
 Use the saved document with `report data --register desk.json`, then render that
 document with `report render`. The unmodified starter assembles even with no
