@@ -5,6 +5,7 @@
   "project": {
     "lanes": {
       "nen": { "stack": "bun-cli", "cwd": "." },
+      "cleanup-verification": {"stack": "bun-cli", "cwd": ".", "$comment": "Cleanup verification: the wc cleanup and classification suites, their public adapters, and the label/loop behaviour they share a ledger with. One Vitest worker, only the named suites. Separate LCOV/JUnit artifacts; the ordinary nen test/select declarations stay unchanged."},
       "device-records": { "stack": "bun-cli", "cwd": "." },
       "release-guard": {
         "stack": "bun-cli",
@@ -15,6 +16,7 @@
     "defaultLane": "nen",
 
     "preconditions": {
+      "cleanup-verification": [{"kind": "path", "value": "node_modules", "why": "Contained frozen-lockfile dependencies must be installed before verification (bun install --frozen-lockfile --ignore-scripts). No external dependency symlink or automatic install."}],
       "nen": [
         {
           "kind": "path",
@@ -25,6 +27,59 @@
     },
 
     "verbs": {
+      "cleanup-verification": {
+        "test": {
+          "exe": "bunx",
+          "argv": [
+            "vitest",
+            "run",
+            "--maxWorkers=1",
+            "--coverage",
+            "--coverage.provider=v8",
+            "--coverage.reporter=lcov",
+            "--coverage.reportsDirectory=.nen/cleanup-verification-coverage",
+            "--coverage.include=src/wc/classify.ts",
+            "--coverage.include=src/wc/command.ts",
+            "--coverage.include=src/wc/prune.ts",
+            "--reporter=default",
+            "--reporter=junit",
+            "--outputFile.junit=.nen/cleanup-verification.junit.xml",
+            "src/wc/classify.test.ts",
+            "src/wc/command.test.ts",
+            "src/wc/prune.integration.test.ts",
+            "src/wc/prune.windows.test.ts",
+            "src/wc/worktree.test.ts",
+            "src/wc/worktree.integration.test.ts",
+            "src/wc/swap.integration.test.ts",
+            "src/wc/overlap.test.ts",
+            "src/wc/ahead.integration.test.ts",
+            "src/labels/sync.test.ts",
+            "src/labels/command.test.ts",
+            "src/label/command.test.ts",
+            "src/label/ledger.test.ts",
+            "src/loop/ledger.test.ts",
+            "src/loop/command.test.ts",
+            "src/cli/usage-contracts.test.ts",
+            "src/schema/contract.test.ts"
+          ],
+          "artifacts": [
+            ".nen/cleanup-verification.junit.xml",
+            ".nen/cleanup-verification-coverage/lcov.info"
+          ],
+          "why": "Impacted proof for wc cleanup and classification: all public wc adapters, disposable cleanup safety, the label batch/ledger and loop-release behaviour, the usage catalogue and this contract schema. Named suites only, one worker, instrumenting the three cleanup production files; not a full regression run."
+        },
+        "coverage": {
+          "exe": "bun",
+          "argv": [
+            "--eval",
+            "const file = Bun.file('.nen/cleanup-verification-coverage/lcov.info'); if (!(await file.exists()) || file.size === 0) throw new Error('Missing or empty cleanup verification capture');"
+          ],
+          "artifacts": [
+            ".nen/cleanup-verification-coverage/lcov.info"
+          ],
+          "why": "Check that the lane's LCOV capture exists and is non-empty; this row neither parses it nor runs tests. Exact-tree capture provenance and the unchanged touched-file 80/85/90 ladder still apply."
+        }
+      },
       "nen": {
         "build": {
           "exe": "bun",

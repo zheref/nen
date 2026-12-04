@@ -1108,11 +1108,11 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`pr`](#family-pr) | [`nen pr merge`](#nen-pr-merge) | the bounded merge, two forms. `--release-unit`: `pr ready` (in-process) + head pin + `pr body-check` (live body, one fetch) + `release unit-check` (policy from the PR's base) + whose-pr. `--delivery`: a run's own PR into a non-main, unprotected base — a protected base is refused by ruling (exit 2), then base + `pr ready` + head pin + `pr body-check` + whose-pr (viewer and run-form head). Every gate must pass; `gh pr merge --merge --match-head-commit` only under `--run` | github (gh pr view, gh repo view, gh pr list, gh api contents/trees/user/branches/rules, gh pr merge unless plan-only), nen/gates.json, nen/workflow.json, nen/repos.json (a `CODE#n` ref) | yes |
 | [`gate`](#family-gate) | [`nen gate derive`](#nen-gate-derive) | derive G2 vs G4 from a changed-file set against two caller-supplied path sets | git diff (for --range), no schema file -- path sets are flags | yes |
 | [`split`](#family-split) | [`nen split verify`](#nen-split-verify) | prove the union of per-axis branch diffs equals one original diff | caller-supplied --original/--branches diff files, no git/gh | yes |
-| [`wc`](#family-wc) | [`nen wc classify`](#nen-wc-classify) | classify the working copy as must-move / on-branch-dirty / on-branch-clean | git (branch, status, ahead-count) | yes |
+| [`wc`](#family-wc) | [`nen wc classify`](#nen-wc-classify) | classify the working copy as must-move / on-branch-dirty / on-branch-clean / detached-clean / detached-dirty | git (branch, status, ahead-count) | yes |
 | [`wc`](#family-wc) | [`nen wc squash`](#nen-wc-squash) | fold every commit since `git merge-base <onto> HEAD` into one, validated message, refused if dirty / --onto not an ancestor / any commit already on the upstream | git (status, merge-base, log, fetch, reset --soft, commit -F, interpret-trailers --parse --no-divider, config trailer.separators and cat-file commit for the folded commit's trailer read-back -- exit 3 on an injected one, #273; rev-parse --git-dir for the commits.stripInjected sidecar -- exit 4 on a stripped one, #594), nen/workflow.json under --repo | yes |
 | [`wc`](#family-wc) | [`nen wc catch-up`](#nen-wc-catch-up) | fetch `origin/<base>` and rebase (nothing published) or merge (something is) the current branch onto it; stop on a conflict with both sides of every path, its class (manifest / changelog / mirror / other, by `nen/contract.json`'s `mechanical` block) and the abort line, never picking one -- exit 3 when every path is mechanical, with the commands to run printed and none run; re-run on the same tree to continue a staged resolution, `--abort` to back out | git (status, fetch, rev-list, rebase / merge, diff --diff-filter=U, show :2:/:3:, rebase --continue / commit --cleanup=strip --no-edit, --abort), nen/contract.json's `mechanical` block under --repo (only on a conflict) | yes |
 | [`wc`](#family-wc) | [`nen wc publish`](#nen-wc-publish) | push the current branch **under its own name** to the remote its upstream names (origin, or `--remote`, when it has none), refusing a detached HEAD, the trunk as local name **or as destination**, an upstream of **another name** unless `--set-upstream` (which publishes to `<remote>/<own name>` — `--remote`, else `origin`, else the upstream's remote — and retracks it there), any refspec/force shape, and reporting `needsForce` at exit 1 instead of forcing | git (symbolic-ref, fetch, merge-base, rev-list, push, reaches the upstream's remote) | yes |
-| [`wc`](#family-wc) | [`nen wc prune`](#nen-wc-prune) | validate an explicit cleanup plan and remove named remote branches; worktree/local-branch/tracking-ref removals refuse; host links are read-only | plan file, local Git refs/worktrees, exact configured remote branch reads | yes |
+| [`wc`](#family-wc) | [`nen wc prune`](#nen-wc-prune) | validate an explicit cleanup plan and remove named remote branches; worktree/local-branch/tracking-ref removals refuse; host links are read-only | plan file, local Git refs/worktrees, exact configured remote branch reads (ls-remote, push --delete), and a private `ls-remote --symref` and git fetch reaching each judged base's remote (HTTPS, SSH or filesystem only), on --dry-run too | yes |
 | [`wc`](#family-wc) | [`nen wc worktrees`](#nen-wc-worktrees) | list every checkout of the project, core first: core/in mark, branch or detached, uncommitted count, +ahead/-behind against `origin/<base>`, HEAD, last commit and age, path | git (rev-parse --git-common-dir, worktree list, status, rev-list, log) | yes |
 | [`wc`](#family-wc) | [`nen wc swap`](#nen-wc-swap) | bring a worktree's committed tree into the core checkout (view: HEAD detached; `--take`: the branch), `--return` it with core's parked work restored, `--status`; core's work parked in a pinned commit, never stashed; exit 3 on a dirty tree | git (worktree list, status, read-tree/add/write-tree/commit-tree through a temporary index, update-ref, reset --hard, clean -fd, checkout, diff) | yes |
 | [`wc`](#family-wc) | [`nen wc worktree`](#nen-wc-worktree) | keep ONE detached worktree at `<core>/.nen/worktrees/<name>` at `origin/<base>`'s fetched tip -- created, reused, moved, or (its registration outliving its directory) that one registration dropped and recreated; refused, never discarded, when dirty, and refused for a stray directory, a symlink or a sibling registration; `--copy-from-core` copies gitignored, untracked regular files from core after proving the source in core and the destination at the tip and in the worktree, through a temp file and a rename | git (rev-parse --git-common-dir/--git-dir, check-ref-format, fetch, ls-remote, rev-parse, ls-files, check-ignore, ls-tree, worktree list/add/remove, status -z, diff --name-only, checkout --detach), the files named by --copy-from-core in core, the copy record in the worktree's git dir | yes |
@@ -4924,12 +4924,13 @@ and diff stat beyond a named reviewed head (`ahead`, read-only).
 Reports one of `must-move` (on the trunk, dirty), `on-branch-dirty` (on a
 branch with uncommitted work — whether it is the same effort as the
 branch's existing commits is a judgement this verb hands you evidence for,
-never decides), or `on-branch-clean` (nothing to commit). A git command that
+never decides), `on-branch-clean` (nothing to commit), `detached-clean`, or
+`detached-dirty` (no branch selected). A git command that
 FAILS (a `--base` that does not resolve, an unreadable status) is never folded
-into one of the three cases as an empty/zero reading; it is reported as an
+into a classification as an empty/zero reading; it is reported as an
 error and exits non-zero.
 
-**A detached `HEAD` is classified like any other working copy**, not refused.
+**A detached `HEAD` has its own clean/dirty classification**, not a branch classification or refusal.
 The classification is decided by *trunk-or-not* and *dirty-or-not*, and a
 detached `HEAD` answers both: it is standing on no branch, so it is never the
 trunk (`must-move` cannot apply — a commit made there lands on no branch at
@@ -4960,7 +4961,7 @@ nen wc classify --repo <path> [--base main]
 `--json` top-level keys: `state` (`branch` — `null` on a detached `HEAD` —,
 `detachedAt`, `isTrunk`, `dirty`, `aheadOfBase`, `existingCommitSubjects[]`,
 `uncommittedPaths[]`), `result` (`case`, `evidence[]`). Exit 0 for any of the
-three cases (a report, not a guard), **including on a detached `HEAD`**; exit 1
+five cases (a report, not a guard), **including on a detached `HEAD`**; exit 1
 when the underlying git command fails (an unresolvable `--base`, an unreadable
 status, a `HEAD` that resolves to no commit at all); exit 2 on a missing
 `--repo`.
@@ -5563,9 +5564,11 @@ would run: git push -u origin -- refs/heads/feature/x:refs/heads/feature/x  (no 
 ### `nen wc prune`
 
 Acts only on caller-listed resources in a JSON plan. It never discovers a deletion list,
-fetches objects, globally prunes registrations or remote refs, or runs object GC. The
-caller supplies each item's explicit base; a branch or worktree whose commit is not
-already an ancestor of that local base is retained. Picker, marker and billed-resource
+updates caller refs, globally prunes registrations or remote refs, or runs object GC.
+Each explicit base must name `refs/remotes/<remote>/<branch>`. Its frozen configured
+fetch mapping must select one source branch, fetched into private scratch and pinned
+to an immutable commit. A target not proven ancestral to that freshly fetched commit
+is retained. A stale local trunk or tracking ref is never proof of current remote state. Picker, marker and billed-resource
 cleanup remain outside this verb. **Worktree and local-branch removal are currently
 unsupported**: both preview and execution report `refused` for existing targets,
 retaining the directory, registration, ref and branch configuration. An already-absent
@@ -5586,7 +5589,7 @@ nen wc prune --repo <path> --plan <file> [--dry-run | --run] [--json]
 |---|---|---|---|
 | `--repo <path>` | yes | The checkout whose resources the plan names. | Must name its root. |
 | `--plan <file>` | yes | A JSON array of closed-shape rows, processed in order. | Relative paths resolve against `--repo`; unknown fields/kinds, malformed refs and missing strings refuse the whole plan before any deletion. |
-| `--dry-run` | no | Validate and preview without caller-resource mutation. | The default; conflicts with `--run`. No fetch or removal of caller refs/directories; a private transport scratch context is created and removed. |
+| `--dry-run` | no | Validate and preview without caller-resource mutation. | The default; conflicts with `--run`. No update or removal of caller refs/directories; base objects are fetched only into a private transport scratch context, then removed. |
 | `--run` | no | Execute only supported listed remote removals. | Unsupported local rows and other operational refusals/failures are reported; later items still run. |
 | `--json` | no | Emit one outcome document. | No progress text on stdout. |
 
@@ -5602,10 +5605,35 @@ A plan may contain these rows (all named fields are required):
 ]
 ```
 
-`base` is a full local branch or remote-tracking ref already available locally. Missing
-objects must be fetched separately. A base itself listed for removal refuses. Worktrees
+`base` must be `refs/remotes/<remote>/<branch>`; any other base (a local branch, a tag)
+is a usage error at exit 2 before any Git work. The fetch source
+is resolved through frozen configured refspecs, including nonidentity mappings.
+**Only `remote-branch` rows contact a remote.** Worktree, local-branch and remote-ref rows
+cannot act, so they refuse offline (a remote-ref row validates its URL and fetch mapping
+without contacting its remote, live or stale), and an unreachable remote never turns their
+refusal into a failure. The base fetch must use a filesystem path, file
+URL, HTTPS or SSH (including scp-like `host:path`); `git://` and `http://` are refused
+(exit 2), because an unencrypted base could be forged to make an unmerged branch look
+merged, and the base read disables `http://` and `git://` redirects. Before fetching, the
+base source is read with `ls-remote --symref` over Git protocol v2, which is forced after any
+caller `protocol.version` setting (repository, global or system) because only v2 advertises
+every symbolic ref. A server that does not answer in v2 refuses (exit 2, fail closed), and so
+does a source it advertises as a symbolic ref, because it could resolve to the very branch the
+plan deletes. Independently, on any protocol, a fetched base whose tip **is** the commit being
+deleted refuses (exit 2): any alias or symbolic ref to the deleted branch has exactly that
+shape. The cost is in the safe direction: a branch fast-forward merged into a base that has not
+moved since is retained until the base moves on. That covers a local `--ff-only` merge and a
+host's fast-forward merge method (GitLab's and Bitbucket's fast-forward strategies); GitHub's
+merge, squash and rebase methods each write a new base commit, so they are unaffected. The v2
+proof is read from a private packet-trace file, never from stderr, and requires the first
+packet the client receives to be the v2 greeting. A host reachable only over SSH that speaks
+only protocol v0 therefore refuses every `remote-branch` row (exit 2). A base fetch that fails is a `failed` item (exit 1) whose message names the base
+and its remote; nothing is pushed. **A dry run is networked by design**: for `remote-branch`
+rows it reads the push remote and fetches each judged base, and either may authenticate.
+An outcome that reached ancestry judgment carries `baseProof` with `ref`, `remote`,
+`source` and immutable `commit`; caller trunk/tracking refs remain unchanged. A base itself listed for removal refuses. Worktrees
 must belong to this repository, be real directories, clean including ignored files,
-unlocked and merged into the base. Current/primary worktrees, checked-out local branches,
+unlocked and not current/primary. Current/primary worktrees, checked-out local branches,
 configured protected base branches and symbolic refs are retained. Even when static
 checks pass, worktree and local-branch rows refuse in both preview and execution.
 No local-branch ref or configuration deletion occurs, so a later same-name branch cannot
@@ -21965,10 +21993,10 @@ Five checks and a stop, before anything is staged.
 nen wc classify --repo .
 ```
 
-`must-move` (dirty on the trunk), `on-branch-dirty`, or `on-branch-clean`. A
-git command that *fails* — a detached HEAD, an unresolvable `--base` — is
-reported as an error at exit 1, never folded into one of the three cases as an
-empty reading.
+`must-move` (dirty on the trunk), `on-branch-dirty`, `on-branch-clean`,
+`detached-clean` or `detached-dirty`. A git command that *fails* — an
+unresolvable `--base`, an unreadable status — is reported as an error at exit 1,
+never folded into one of the five cases as an empty reading.
 
 ```bash
 # 2. What should never be staged blind?
@@ -22308,6 +22336,18 @@ A `severity` enumeration with `[+]` is highest-first; two severities such as
 `high+low` are corrected to `low+`. The refused input remains exit 2 and JSON carries
 `corrected`. Mixed alternatives, incomplete lines and boundary-changing rewrites keep
 the existing refusal without an invented correction; legacy scalar placeholders stay.
+
+### NN#409 acceptance status
+
+This change is partial and does not close NN#409. The existing direct registry JSON already preserves every alias's declared `line` (including null), pinned by its fixture. Explicit plans, ref validation, current/dirty/protected/unmerged refusals, remote-branch leased deletion, per-item outcomes and read-only host links remain supported. Fresh private base proofs and detached clean/dirty classes address the owner's additional observations.
+
+Full local worktree, local branch and tracking-ref removals remain unsupported and refused in both preview and execution; the race-preservation controls are retained. No writer-quiescence or native checkout/fetch-authority serialization is inferred from a plan or from process-group observations. Consequently no local removed outcome or reclaimed-byte figure is fabricated. The remaining concurrency-contract decision is explicit and must be settled before claiming full cleanup capability.
+
+### NN#391 bulk-label and local cap-release verification
+
+The existing workflow supports a paginated remote label read followed by create/update only for differing declarations, with progress counts on stderr; a no-op never emits label writes. `label apply --batch <file>` takes a nonempty JSON array of `ref`/`label` pairs, validates it before mutation and reports every result. Its default ledger is `.nen/label-ledger.jsonl` under the explicit checkout, as the verb help states. Default dry runs record local evidence without touching GitHub.
+
+`loop iterate --release` ends a local acting-cap ledger; it is not a software release and grants no merge/publication authority. A real default-pack Claude Auto-mode smoke test is recorded in [the harness fixture](../fixtures/loop-release-harness/README.md), including actual tool events and on-disk state. The unchanged shipped pack was loaded explicitly through `--settings`, without permission bypass or additional allow rules. No Hatsu policy or global host trust setting was changed. This is observed compatibility for the recorded harness, not a universal classifier promise. If a different host denies the command, preserve that refusal and its exact argv; do not route around the harness. The parent process cannot print a Nen diagnostic when it has not allowed Nen to start.
 
 ### Criteria source and table scope
 
