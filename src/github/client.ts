@@ -285,6 +285,19 @@ export class GitHubClient {
     return response.data;
   }
 
+  // A workflow that stopped before starting jobs may have no rollup context.
+  async headWorkflowRuns(repo: RepoRef, sha: string): Promise<unknown[]> {
+    const runs = await this.octokit.paginate("GET /repos/{owner}/{repo}/actions/runs", {
+      owner: repo.owner,
+      repo: repo.repo,
+      head_sha: sha,
+      per_page: 100,
+    });
+    // GitHub caps a filtered search at 1,000 results.
+    if (runs.length >= 1000) throw new Error("head workflow run search reached GitHub's result limit");
+    return runs;
+  }
+
   // The GitHub Actions workflow run(s) behind ONE check suite, REST
   // `actions/runs?check_suite_id=`, as the RAW payload `{ total_count,
   // workflow_runs }` (zheref/nen#546). Read only for a round check whose

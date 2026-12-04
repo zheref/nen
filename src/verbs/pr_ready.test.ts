@@ -962,7 +962,8 @@ describe("prReady -- the checks-rollup distinction (zheref/nen#14, empty vs. unr
           headRefOid: "cafebabe",
           headRefName: "feature/x",
           baseRefName: "main",
-      baseRefOid: "basebase",
+          baseRef: { branchProtectionRule: null, rules: { nodes: [], pageInfo: { hasNextPage: false } } },
+          baseRefOid: "basebase",
           author: { login: "someone" },
           labels: { nodes: [] },
           reviewRequests: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
@@ -2943,7 +2944,8 @@ describe("prReady -- the rounds-owed row's own-request reading (zheref/nen#240)"
     expect(report.gateLine).toBe(
       "caller-supplied judgement (not an authoritative verdict): not-ready: a configured reviewer's round is still owed at the current head (CON-32b): sasuke (review requested, not yet posted)" +
         " — pending request only: no owed reviewer lacks a round at any head; each is owed because a review request for it is still pending (zheref/nen#240)" +
-        "; own-request: every pending request was made by zheref, the identity running this gate",
+        "; own-request: every pending request was made by zheref, the identity running this gate" +
+        " — reviewer evidence: sasuke: request registered, round pending and still owed. Next action: stop for the maintainer to restore a reviewer that can post the required round.",
     );
   });
 
@@ -2962,7 +2964,7 @@ describe("prReady -- the rounds-owed row's own-request reading (zheref/nen#240)"
       ),
     );
     const report = JSON.parse(out.join("\n")) as ReadyReport;
-    expect(report.gateLine).toMatch(/pending request only: .*\(zheref\/nen#240\)$/);
+    expect(report.gateLine).toMatch(/pending request only: .*\(zheref\/nen#240\) — reviewer evidence: sasuke: request registered/);
     expect(report.gateLine).not.toContain("own-request");
   });
 
@@ -3039,7 +3041,8 @@ describe("prReady -- the pending-request reading reads earlier-head round checks
     expect(row?.status).toBe("failed");
     expect(row?.reason).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): bisky (review requested, not yet posted)" +
-        " — pending request only: no owed reviewer lacks a round at any head; each is owed because a review request for it is still pending (zheref/nen#240)",
+        " — pending request only: no owed reviewer lacks a round at any head; each is owed because a review request for it is still pending (zheref/nen#240)" +
+        " — reviewer evidence: bisky: request registered, round pending and still owed. Next action: stop for the maintainer to restore a reviewer that can post the required round.",
     );
   });
 

@@ -49,6 +49,34 @@ const IDENTITIES = loadGateIdentities(BANKAI_REPO);
 // review request wraps its reviewer in `requestedReviewer`. Written by hand
 // against the query text rather than captured, so that a change to the query
 // which is not mirrored in the normalizer shows up here as a failure.
+it("reads check requirements from classic protection and rulesets and pins the review clock to the PR head", () => {
+  const baseRef = {
+    branchProtectionRule: {
+      requiresStatusChecks: true,
+      requiredStatusCheckContexts: ["ci"],
+      requiredStatusChecks: [{ context: "ci", app: { databaseId: 42 } }],
+    },
+    rules: {
+      nodes: [{ type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks: [{ context: "package", integrationId: null }] } }],
+      pageInfo: { hasNextPage: false },
+    },
+  };
+  const pullRequest = {
+    baseRef,
+    createdAt: "2025-06-01T10:00:00Z",
+    headRefOid: "a",
+    statusCheckRollup: { nodes: [{ commit: { oid: "a", committedDate: "2025-06-01T11:00:00Z", statusCheckRollup: null } }] },
+  };
+  const read = (): ReturnType<typeof normalizePullRequestResponse> => normalizePullRequestResponse({ repository: { pullRequest } });
+  expect(read().headObservedAt).toBe("2025-06-01T11:00:00Z");
+  expect(read().requiredCheckContexts).toEqual([{ name: "ci", appId: 42 }, { name: "package", appId: null }]);
+  expect(normalizePullRequestResponse({ repository: { pullRequest: { state: "OPEN" } } }).requiredCheckContexts).toBeNull();
+  baseRef.rules.pageInfo.hasNextPage = true;
+  expect(read().requiredCheckContexts).toBeNull();
+  pullRequest.headRefOid = "b";
+  expect(read().headObservedAt).toBe("2025-06-01T10:00:00Z");
+});
+
 function queryResponse(): unknown {
   return {
     repository: {

@@ -444,7 +444,7 @@ describe("checksAllGreen (CON-32a)", () => {
     ).toBe(false);
   });
 
-  it("is true when a check name has any non-CANCELLED attempt at the head, whichever started last (regression)", () => {
+  it("blocks when cancellation is the latest attempt at head (#659)", () => {
     expect(
       checksAllGreen([
         checkRun({
@@ -458,7 +458,7 @@ describe("checksAllGreen (CON-32a)", () => {
           startedAt: "2026-08-22T23:03:19Z",
         }),
       ]),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("is false when every attempt for a name was CANCELLED -- a cancellation carries no verdict (bankai-core#698)", () => {
@@ -2240,7 +2240,7 @@ describe("names are data -- the same predicates against a different vocabulary",
       checkRun({ name: "anything", conclusion: "CANCELLED", startedAt: "2026-01-01T00:00:01Z" }),
     ];
     expect(latestChecks(entries).length).toBe(1);
-    expect(checksAllGreen(entries)).toBe(true);
+    expect(checksAllGreen(entries)).toBe(false);
     expect(cancelledLatestReport(latestChecks(entries))).toEqual({
       cancelled: [],
       failing: [],
