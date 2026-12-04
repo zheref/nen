@@ -29,7 +29,7 @@ function captureWorld(): { repo: string; inventory: string } {
   writeFileSync(join(repo, "specs", "001-list", "tasks.md"), "- [ ] T001 FR-001 list\n- [ ] T002 FR-009 ghost\n- [x] T003 no id\n");
   const inventory = join(repo, "inventory.json");
   writeFileSync(inventory, JSON.stringify({
-    contract: "nen.spec.inventory/v0.1",
+    contract: "nen.spec.inventory/v1",
     verdict: "read",
     origin: MEMBER_SLUG,
     sha: SHA,
@@ -46,7 +46,7 @@ describe("nen spec coverage (capture form)", () => {
     expect(run.code).toBe(0);
     const report = run.json();
     expect(Object.keys(report)).toEqual(["contract", "form", "verdict", "repo", "layout", "folders", "members", "markers", "reason"]);
-    expect(report).toMatchObject({ contract: "nen.spec.coverage/v0.1", form: "capture", verdict: "measured", folders: ["specs/001-list"] });
+    expect(report).toMatchObject({ contract: "nen.spec.coverage/v1", form: "capture", verdict: "measured", folders: ["specs/001-list"] });
     const [member] = report["members"] as Record<string, unknown>[];
     expect(member).toMatchObject({ code: "FX", origin: MEMBER_SLUG, sha: SHA, reason: null });
     expect(member?.["kinds"]).toEqual([
@@ -67,7 +67,7 @@ describe("nen spec coverage (capture form)", () => {
   it("is partial, exit 1, when an inventory cannot be read or its member has no code", async () => {
     const w = captureWorld();
     const stray = join(w.repo, "stray.json");
-    writeFileSync(stray, JSON.stringify({ contract: "nen.spec.inventory/v0.1", origin: "fixture-owner/unregistered", sha: SHA, rows: [], totals: [] }));
+    writeFileSync(stray, JSON.stringify({ contract: "nen.spec.inventory/v1", origin: "fixture-owner/unregistered", sha: SHA, rows: [], totals: [] }));
     const run = await spec(["coverage", "--inventory", `${w.inventory},${stray},${join(w.repo, "absent.json")}`], w.repo, defaultSeams(), true);
     expect(run.code).toBe(1);
     expect(run.json()["verdict"]).toBe("partial");

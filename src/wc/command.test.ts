@@ -320,7 +320,7 @@ describe("nen wc squash -- CLI wiring", () => {
     expect(result.out.join("\n")).toContain("squashed into newsha00");
   });
 
-  it("--json prints the nen.wc.squash/v0.1 contract, folded oldest-first, newSha set", async () => {
+  it("--json prints the nen.wc.squash/v1 contract, folded oldest-first, newSha set", async () => {
     const path = messageFile("feat: add a thing\n");
     const out: string[] = [];
     const err: string[] = [];
@@ -341,7 +341,7 @@ describe("nen wc squash -- CLI wiring", () => {
     const code = await runFamily(wcCommand, ["wc", "squash", "--onto", "main", "--message-file", path], BANKAI_REPO, true, io, seams);
     expect(code).toBe(0);
     const parsed = JSON.parse(out.join("\n")) as Record<string, unknown>;
-    expect(parsed["contract"]).toBe("nen.wc.squash/v0.1");
+    expect(parsed["contract"]).toBe("nen.wc.squash/v1");
     expect(parsed["onto"]).toBe("main");
     expect(parsed["mergeBase"]).toBe("base0000");
     expect(parsed["folded"]).toEqual(["sha1", "sha2"]);
@@ -710,7 +710,7 @@ describe("nen wc catch-up -- rebase or merge onto origin/<base>, never picking a
     expect(Object.keys(result.doc)).toEqual(["contract", "base", "strategy", "before", "after", "behindBefore", "aheadBefore", "noOp", "conflicted", "resumed", "aborted", "dryRun", "declaration", "declarationError", "classes", "mechanical", "resolve", "cwd"]);
     // Nothing conflicted, so the declaration was never opened -- and says so.
     expect(result.doc).toMatchObject({ declaration: "not-read", declarationError: null, classes: { manifest: 0, changelog: 0, mirror: 0, other: 0 }, mechanical: false, resolve: [] });
-    expect(result.doc).toMatchObject({ contract: "nen.wc.catch-up/v0.2", base: "main", strategy: "rebase", before: "before00", after: "after000", behindBefore: 3, aheadBefore: 2, noOp: false, conflicted: [], resumed: false, aborted: false, dryRun: false });
+    expect(result.doc).toMatchObject({ contract: "nen.wc.catch-up/v1", base: "main", strategy: "rebase", before: "before00", after: "after000", behindBefore: 3, aheadBefore: 2, noOp: false, conflicted: [], resumed: false, aborted: false, dryRun: false });
     expect(gitCalls(result.seams)).toContain("git rebase origin/main");
   });
 
@@ -1087,13 +1087,13 @@ describe("nen wc publish -- push the current branch to origin, never a force, ne
     expect(gitCalls(result.seams).some((call) => call.startsWith("git push"))).toBe(false);
   });
 
-  it("pushes with -u on --set-upstream when there is no upstream yet, reporting the nen.wc.publish/v0.1 document", async () => {
+  it("pushes with -u on --set-upstream when there is no upstream yet, reporting the nen.wc.publish/v1 document", async () => {
     const result = await captureJson(["wc", "publish", "--set-upstream"], [
       ON_WORK, WORK_OK, ...NO_TRACKING, { match: PUSH_WORK_U, result: { code: 0 } },
     ]);
     expect(result.code).toBe(0);
     expect(Object.keys(result.doc)).toEqual(["contract", "branch", "remote", "destination", "upstreamBefore", "ahead", "needsForce", "pushed", "dryRun", "retargetedUpstream"]);
-    expect(result.doc).toEqual({ contract: "nen.wc.publish/v0.1", branch: "feature/work", remote: "origin", destination: "feature/work", upstreamBefore: null, ahead: null, needsForce: false, pushed: true, dryRun: false, retargetedUpstream: false });
+    expect(result.doc).toEqual({ contract: "nen.wc.publish/v1", branch: "feature/work", remote: "origin", destination: "feature/work", upstreamBefore: null, ahead: null, needsForce: false, pushed: true, dryRun: false, retargetedUpstream: false });
   });
 
   it("fetches the upstream, checks the fast-forward, counts ahead, and pushes without -u", async () => {
@@ -1407,7 +1407,7 @@ describe("nen wc publish -- a stacked branch tracking ANOTHER effort's branch is
     const result = await captureJson(["wc", "publish", "--set-upstream"], script);
     expect(result.code).toBe(0);
     expect(result.doc).toEqual({
-      contract: "nen.wc.publish/v0.1",
+      contract: "nen.wc.publish/v1",
       branch: "fable/kurapika/bump-and-link-guards",
       remote: "origin",
       destination: "fable/kurapika/bump-and-link-guards",

@@ -192,7 +192,7 @@ resolves against --repo's root.
                        or name the record to answer (answer).
   --answer <a>         The picker's answer: continue or stop. Required by answer.
   --json               Every verb prints one document with a
-                       "contract": "nen.direct.<verb>/v0.1" key.`;
+                       "contract": "nen.direct.<verb>/v1" key.`;
 
 // WHICH FLAGS EACH VERB TAKES. The parser knows the family's flags as one set, so
 // `registry --record x` parses -- and would be silently ignored, which is how a

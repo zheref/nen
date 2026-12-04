@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.scaffold.template/v0.1",
+  "$schema": "nen.scaffold.template/v1",
   "$comment": "templates/minimal/template.json -- the template the pack names `minimal`. Two of the three stacks it serves have NO fresh-tree form, and say so here rather than in code: a stack whose marker is a wrapper script plus a downloaded jar, or an IDE-authored project document, is one nen cannot write honestly. Those stacks still get this template's CI file from `nen scaffold init`, which is the half that is text.",
   "name": "minimal",
   "why": "the pack's `scaffoldTemplate: \"minimal\"` -- nen writes the nen-owned slice (declaration, hook, CI, .gitignore) and the manifest that identifies the stack, and never the native project itself.",

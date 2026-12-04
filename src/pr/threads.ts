@@ -51,7 +51,7 @@ import type { Target } from "../github/target.js";
 import { GH, outputLines, type Seams } from "../seam/exec.js";
 import { renderArgv } from "../shu/render.js";
 
-export const THREADS_CONTRACT = "nen.pr.threads/v0.1";
+export const THREADS_CONTRACT = "nen.pr.threads/v1";
 
 /** How much of a thread's opening comment the list carries. */
 export const FIRST_COMMENT_CHARS = 200;

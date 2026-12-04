@@ -210,26 +210,28 @@ export interface SectionHeading {
 }
 
 /** A versioned section heading on one line -- its version, whether it is dated, its `#` level -- or null. */
-export function versionHeading(line: string): (SectionHeading & { readonly level: number }) | null {
+export function versionHeading(line: string): (SectionHeading & { readonly level: number; readonly hasReleaseLabel: boolean }) | null {
   const text = line.replace(/\r$/, "");
   const match = VERSION_HEADING.exec(text);
   if (match?.[1] === undefined) return null;
-  return { version: match[1], dated: !isUndatedTrailer(match[2] ?? ""), level: (/^#+/.exec(text) as RegExpExecArray)[0].length };
+  const trailer = (match[2] ?? "").replace(/[ \t]+#+[ \t]*$/, "").trim();
+  const hasReleaseLabel = trailer.replace(/^[—–:-]+/, "").trim() !== "";
+  return { version: match[1], dated: !isUndatedTrailer(trailer), level: (/^#+/.exec(text) as RegExpExecArray)[0].length, hasReleaseLabel };
 }
 
 /** Every versioned section heading, top to bottom, dated or not. */
-export function sectionHeadings(changelog: string): SectionHeading[] {
+export function sectionHeadings(changelog: string, requireReleaseLabel = false): SectionHeading[] {
   const headings: SectionHeading[] = [];
   for (const line of changelog.split("\n")) {
     const heading = versionHeading(line);
-    if (heading !== null) headings.push({ version: heading.version, dated: heading.dated });
+    if (heading !== null) headings.push({ version: heading.version, dated: heading.dated && (!requireReleaseLabel || heading.hasReleaseLabel) });
   }
   return headings;
 }
 
 /** Every DATED section heading's version, top to bottom -- what "the section is present" means. */
-export function datedSections(changelog: string): string[] {
-  return sectionHeadings(changelog)
+export function datedSections(changelog: string, requireReleaseLabel = false): string[] {
+  return sectionHeadings(changelog, requireReleaseLabel)
     .filter((heading): boolean => heading.dated)
     .map((heading): string => heading.version);
 }
@@ -240,8 +242,8 @@ export function datedSections(changelog: string): string[] {
  * none). An opening `## vX.Y.Z — unreleased` is not skipped in favour of the
  * dated section below it: that older section is not the one being cut.
  */
-export function openingDatedSection(changelog: string): string | null {
-  const opening = sectionHeadings(changelog)[0];
+export function openingDatedSection(changelog: string, requireReleaseLabel = false): string | null {
+  const opening = sectionHeadings(changelog, requireReleaseLabel)[0];
   return opening !== undefined && opening.dated ? opening.version : null;
 }
 
@@ -255,10 +257,10 @@ export function extractMergedPrNumbers(subjects: readonly string[]): number[] {
   return [...numbers].sort((a, b): number => a - b);
 }
 
-/** Parse `github.com/<owner>/<repo>/(pull|issues)/<N>` links scoped to one repository slug. */
-export function extractChangelogRefs(text: string, ownerRepo: string): number[] {
-  const escaped = ownerRepo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`github\\.com/${escaped}/(?:pull|issues)/(\\d+)`, "g");
+/** Parse PR and issue links scoped to one GitHub host and repository. */
+export function extractChangelogRefs(text: string, ownerRepo: string, host = "github.com"): number[] {
+  const escaped = `${host}/${ownerRepo}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`\\bhttps?://${escaped}/(?:pull|issues)/(\\d+)\\b`, "gi");
   const numbers = new Set<number>();
   for (const match of text.matchAll(pattern)) {
     if (match[1] !== undefined) numbers.add(Number.parseInt(match[1], 10));

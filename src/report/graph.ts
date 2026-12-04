@@ -39,7 +39,7 @@
 
 import { VerbUsageError } from "../cli/command.js";
 
-export const GRAPH_CONTRACT = "nen.report.graph/v0.1";
+export const GRAPH_CONTRACT = "nen.report.graph/v1";
 
 /** The four words a node or an edge may say about itself. */
 export const CHANGE_VALUES = ["added", "changed", "removed", "unchanged"] as const;

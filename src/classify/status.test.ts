@@ -87,7 +87,7 @@ describe("nen classify status --issue", () => {
     expect(result.code).toBe(0);
     const json = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
     expect(json).toEqual({
-      contract: "nen.classify.status/v0.1",
+      contract: "nen.classify.status/v1",
       target: SLUG,
       truncated: false,
       issues: [

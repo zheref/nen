@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { makeTempDir } from "../testing/tempdir.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -77,6 +78,19 @@ describe("appendUsageEntry under contention (zheref/nen#231)", () => {
     expect(() => appendUsageEntry(path, "held", entry(1, "late"), { waitMs: 100 }))
       .toThrow(/'.*held\.json\.lock' is held by another nen run and was not released within 100ms/);
     expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  it("reads a 0.x ledger without rewriting it, then upgrades it on append", () => {
+    const path = usageLedgerPath(makeTempDir("nen-usage-v1-"), "legacy");
+    appendUsageEntry(path, "legacy", entry(1, "first"));
+    const old = readFileSync(path, "utf8").replace(USAGE_CONTRACT, "nen.usage.ledger/v0.1");
+    writeFileSync(path, old);
+    expect(readUsageLedger(path, "legacy").entries).toEqual([entry(1, "first")]);
+    expect(readFileSync(path, "utf8")).toBe(old);
+    appendUsageEntry(path, "legacy", entry(2, "next"));
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
+      contract: USAGE_CONTRACT, entries: [entry(1, "first"), entry(2, "next")],
+    });
   });
 
   it("a stale lock is broken, said so on warn, and the append lands", () => {

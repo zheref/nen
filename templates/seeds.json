@@ -28,6 +28,7 @@
       "file": "nen/gates.json",
       "what": "the readiness gate, owing a Copilot round on every pull request",
       "document": {
+        "$schema": "nen.gates/v1",
         "version": 1,
         "$comment": "Seeded by 'nen scaffold migrate' (zheref/nen#592). A seed, not a ruling, and it FAILS CLOSED: Copilot owes a review round at head on every pull request, requested or not, and no other reviewer or approval stands in for it, so nothing reads ready until Copilot has reviewed. Name the reviewers this repository actually uses (and mark one bounded_policy_exempt only if a pending request is the round you want), and the author and branch prefix its delivery pull requests use, then re-run 'nen schema check --repo .'.",
         "reviewers": [

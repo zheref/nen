@@ -37,6 +37,7 @@ import {
 } from "../cli/command.js";
 import { readJsonFile, readTextFile, readVerbatimTextFile, resolveAgainstRepo } from "../cli/inputs.js";
 import { mergeUnit, MergeUnitUsageError, EXIT_GH_REFUSED, EXIT_GH_NOT_RUNNABLE } from "./mergeunit.js";
+import { mergeChild } from "./mergechild.js";
 import { deliveryExit, mergeDelivery } from "./mergedelivery.js";
 import { ADDED_LINES_CONTRACT, NEXT_ID_CONTRACT, addedLines, nextId, validateReadPath, type AddedLinesReport, type NextIdReport } from "./added-lines.js";
 import { compileEre } from "./ere.js";
@@ -215,6 +216,7 @@ PRIVATE-NAME FLAGS (zheref/nen#363): [--skip-private-name-check]
   stdin ('--body-file -'), never the path.
 nen pr merge <n|owner/name#n|CODE#n> --release-unit --requirements-from <path> --repo <path> [--run] [--json]
 nen pr merge <n|owner/name#n|CODE#n> --delivery --requirements-from <path> --repo <path> [--require-head <sha>] [--run] [--json]
+nen pr merge <n|owner/name#n|CODE#n> --child --requirements-from <path> --repo <path> --require-head <sha> [--run] [--json]
 nen pr ledger post --target <owner/name> --pr <n> --effort <id> [--findings <path> --findings-schema <path>] [--proof <path>]... [--login <name>] [--dry-run] [--repo <path>] [--json] [PRIVATE-NAME FLAGS]
 nen pr ledger read --target <owner/name> --pr <n> --effort <id> [--restore] [--login <name>] [--repo <path>] [--json]
 
@@ -409,7 +411,7 @@ version-collision:
   piece of evidence -- a failed, capped or over-budget read, or anything that
   moved between the two passes. Read-only. Exit 0 clear or not-applicable; 1
   collision or unknown; 2 usage; 8 head-mismatch. --json: { contract:
-  'nen.pr.version-collision/v0.1', status, line, judgedHead, base, default,
+  'nen.pr.version-collision/v1', status, line, judgedHead, base, default,
   policySource, policy, proposedVersion, collisions[] (kind base | unbumped
   | peer), missing[], inventory, warnings, notes, ref, repo, pr,
   evaluatedAt, generator }.
@@ -428,7 +430,7 @@ staleness:
 sections:
   resolve reads caller-owned sections[], footer[], families{}, precedence[],
   variants{"<kind>.<family>": [ids]} and max. The JSON contract is
-  'nen.pr.sections/v0.1'. --with admits sections whose 'when' names a run fact;
+  'nen.pr.sections/v1'. --with admits sections whose 'when' names a run fact;
   --overrides reads workflow.json's pr.sections cell map. Only reader sections
   count against the catalogue max; footer blocks remain outside it.
   family counts distinct taxonomy job keys; ties use catalogue precedence.
@@ -536,7 +538,7 @@ converge:
   'pr merge --delivery' gates on the same criteria and links conjuncts. --json: '{ contract, composite: true, target,
   pr, url, headSha, requiredHead, base, closingSource, ready, conjuncts: [{
   name, ok, lines }], blocking }'. Otherwise --json: '{
-  contract: "nen.pr.converge/v0.1", target, pr, url, headSha, base,
+  contract: "nen.pr.converge/v1", target, pr, url, headSha, base,
   closingSource, verifiable, closingIssues: [{ issue, criteria, verifiable,
   unrecognised }], criteria: [{ issue, id, text, coverage, word, evidence,
   rows, raw }], unrequested: [{ line, word, evidence, problem }], unmatched: [{
@@ -668,7 +670,7 @@ edit-body:
   next. --dry-run still performs that certifying read (this verb is not
   network-free) and the private-name guard (PRIVATE-NAME FLAGS above), then
   prints the target, the number, the byte count and the first and last line
-  of the body instead of writing. --json: '{ contract: "nen.pr.edit-body/v0.1",
+  of the body instead of writing. --json: '{ contract: "nen.pr.edit-body/v1",
   target, number, bytes, written, dryRun, privateNameCheck }'. Exit 4: the
   guard refused, nothing written.
 
@@ -730,7 +732,7 @@ mark-ready:
   --dry-run             The read and every refusal above still run; prints
                         the exact 'gh api graphql' mutation argv and sends
                         nothing.
-  --json: '{ contract: "nen.pr.mark-ready/v0.1", status, ok, target, number,
+  --json: '{ contract: "nen.pr.mark-ready/v1", status, ok, target, number,
   url, stateBefore, wasDraft, isDraft, requiredHead, headBefore, headAfter,
   headMoved, sent, dryRun, mutationArgv, message }'.
 
@@ -755,7 +757,7 @@ threads:
   Exit codes, as a published contract: 0 done; 1 the API refused; 2 usage;
   3 the thread is ALREADY RESOLVED, named, with nothing sent; 4 no such
   thread on this pull request, named; 5 the credential could not
-  authenticate. --json: '{ contract: "nen.pr.threads/v0.1", target, pr,
+  authenticate. --json: '{ contract: "nen.pr.threads/v1", target, pr,
   head, thread, replied, resolved, dryRun, threads[] }'.
   'settle --from <file.json>' settles a BATCH (zheref/nen#230): the thread
   list is walked ONCE, then one reply and one resolve mutation per entry, in
@@ -789,7 +791,7 @@ threads:
   planned); 3 every other entry settled and at least one was already
   resolved; 1 / 5 the batch stopped on an API refusal / an authentication
   failure; 4 the pull request itself is not visible; 2 as above. --json:
-  '{ contract: "nen.pr.threads-settle/v0.1", target, pr, head, from, dryRun,
+  '{ contract: "nen.pr.threads-settle/v1", target, pr, head, from, dryRun,
   ok, stoppedAt, entries[]: { thread, disposition, replied, resolved,
   bodyBytes, bodyFrom, replyArgv, resolveArgv, error } }', disposition one of
   resolved, replied, already-resolved, failed, not-attempted, planned.
@@ -933,10 +935,22 @@ merge:
   its stderr and the exact command are printed for a human; 6 gh could
   not be RUN at all (not on PATH, no permission) -- distinct from 5,
   which means gh ran and said no.
-  --json: '{ contract: "nen.pr.merge-unit/v0.1", target, pr, ready,
+  --json: '{ contract: "nen.pr.merge-unit/v1", target, pr, ready,
   bodyOk, unitOk, pinOk, wholeOk, ok, ran, spawnFailed, judgedHead, state,
   mergeArgv, gates: [{ name, ok, lines }] }'.
   --require-head is refused (exit 2) with --release-unit.
+
+merge --child (zheref/nen#570):
+  Explicit childAutonomy opt-in is required in checkout, live base and default
+  workflow policies. Every authority must allow the live actor, PR author and
+  exact base. Default, human-gated and protected bases refuse, as do drafts
+  and outstanding GitHub review decisions. --require-head is mandatory.
+  The pinned head and base must pass Ready, body, criteria, closing-link and
+  policy-file gates. --run rechecks live authority, then records intent and
+  the outcome in <git-common-dir>/.nen/child-merges.json, shared by worktrees.
+  Omit --run for a plan. Set childAutonomy.enabled to false in the default
+  branch workflow to disable this route. --child is mutually exclusive with
+  --delivery and --release-unit.
 
 merge --delivery (zheref/nen#286):
   A RUN'S OWN PULL REQUEST INTO A NON-MAIN, UNPROTECTED BASE, and nothing
@@ -994,7 +1008,7 @@ merge --delivery (zheref/nen#286):
   apart by 'refused by ruling' on stdout and refused: true in --json, where
   a usage error writes only stderr; 5 gh refused the merge; 6 gh could not
   be run; 7 MERGED WITHOUT AUTHORITY -- tell the maintainer.
-  --json: '{ contract: "nen.pr.merge-delivery/v0.1", target, pr, base,
+  --json: '{ contract: "nen.pr.merge-delivery/v1", target, pr, base,
   baseOk, refused, defaultBranch, configuredBase, baseCommitBase,
   defaultBranchBase, baseProtected, baseRulesets (distinct ruleset_id),
   ready, pinOk, bodyOk, criteriaOk, linksOk, wholeOk, ok, ran, spawnFailed, judgedHead,
@@ -1386,7 +1400,7 @@ export const PR_SUBCOMMAND_FLAGS: Readonly<Record<string, FlagSpec>> = {
   },
   // --require-head is read by --delivery only; doMerge refuses it with
   // --release-unit, naming the form that reads it.
-  merge: { values: ["requirements-from", "require-head", "catalogue"], booleans: ["release-unit", "delivery", "run"] },
+  merge: { values: ["requirements-from", "require-head", "catalogue"], booleans: ["release-unit", "delivery", "child", "run"] },
   // zheref/nen#510; the post/read split of these flags is ./ledger-verb.ts's LEDGER_ACTION_FLAGS.
   ledger: {
     values: ["target", "pr", "effort", ...LEDGER_ACTION_FLAGS.post.values],
@@ -2556,7 +2570,7 @@ function editBody(context: CommandContext): number {
     if (context.json) {
       context.io.out(
         JSON.stringify(
-          { contract: "nen.pr.edit-body/v0.1", target: target.slug, number: pr, bytes, written: false, dryRun, privateNameCheck },
+          { contract: "nen.pr.edit-body/v1", target: target.slug, number: pr, bytes, written: false, dryRun, privateNameCheck },
           null,
           2,
         ),
@@ -2569,7 +2583,7 @@ function editBody(context: CommandContext): number {
     if (context.json) {
       context.io.out(
         JSON.stringify(
-          { contract: "nen.pr.edit-body/v0.1", target: target.slug, number: pr, bytes, written: false, dryRun: true, privateNameCheck },
+          { contract: "nen.pr.edit-body/v1", target: target.slug, number: pr, bytes, written: false, dryRun: true, privateNameCheck },
           null,
           2,
         ),
@@ -2590,7 +2604,7 @@ function editBody(context: CommandContext): number {
   if (context.json) {
     context.io.out(
       JSON.stringify(
-        { contract: "nen.pr.edit-body/v0.1", target: target.slug, number: pr, bytes, written: true, dryRun: false, privateNameCheck },
+        { contract: "nen.pr.edit-body/v1", target: target.slug, number: pr, bytes, written: true, dryRun: false, privateNameCheck },
         null,
         2,
       ),
@@ -3054,22 +3068,24 @@ async function doMerge(context: CommandContext): Promise<number> {
   // (round 2, N7; zheref/nen#351) before this ran.
   const releaseUnit = context.args.booleans.has("release-unit");
   const delivery = context.args.booleans.has("delivery");
+  const child = context.args.booleans.has("child");
+  if (child && (delivery || releaseUnit)) throw new VerbUsageError("--child, --delivery and --release-unit are mutually exclusive");
   if (releaseUnit && delivery) {
     throw new VerbUsageError("--release-unit and --delivery are mutually exclusive -- a pull request is merged as one or the other, never both.");
   }
-  if (!releaseUnit && !delivery) {
+  if (!releaseUnit && !delivery && !child) {
     throw new VerbUsageError(
-      "nen pr merge only merges a release unit (--release-unit) or a run's own delivery pull request into a non-main base (--delivery) -- pass one to say so explicitly. There is no general-purpose merge here.",
+      "nen pr merge takes --release-unit, a run's own delivery pull request into a non-main base (--delivery), or an explicitly authorized child pull request (--child). Pass one form.",
     );
   }
   const typedRef = context.args.positionals[2];
-  const form = releaseUnit ? "--release-unit" : "--delivery";
+  const form = releaseUnit ? "--release-unit" : child ? "--child" : "--delivery";
   if (typedRef === undefined) {
     throw new VerbUsageError(
       `'pr merge' requires a pull-request reference. Try 'pr merge <n> ${form} ...', 'pr merge owner/name#<n> ${form} ...' or 'pr merge <CODE>#<n> ${form} ...'.`,
     );
   }
-  if (delivery) return doMergeDelivery(context, typedRef);
+  if (delivery || child) return doMergeDelivery(context, typedRef, child);
   if (context.args.values["require-head"] !== undefined) {
     throw new VerbUsageError("--require-head is read by 'pr merge --delivery', not by --release-unit, which pins the head 'pr ready' judges.");
   }
@@ -3120,7 +3136,7 @@ export function mergeExit(report: { readonly ok: boolean; readonly ran: boolean;
  * maintainer's ruling of 2026-10-03 to non-main bases). See
  * ./mergedelivery.ts's header; this adapter only reads flags and renders.
  */
-async function doMergeDelivery(context: CommandContext, typedRef: string): Promise<number> {
+async function doMergeDelivery(context: CommandContext, typedRef: string, child = false): Promise<number> {
   const requirementsPath = requireRequirementsPath(context);
   const root = assertRepoRoot({
     repoFlag: requireRepoFlag(context, "It is the checkout whose origin names the repository and whose nen/workflow.json declares branch.base."),
@@ -3129,7 +3145,7 @@ async function doMergeDelivery(context: CommandContext, typedRef: string): Promi
   const { catalogue, policy } = readCriteriaCatalogue(context, "catalogue", root);
   let outcome;
   try {
-    outcome = await mergeDelivery({
+    outcome = await (child ? mergeChild : mergeDelivery)({
       typedRef,
       repoFlag: context.repoFlag,
       requirements,
@@ -3145,6 +3161,7 @@ async function doMergeDelivery(context: CommandContext, typedRef: string): Promi
     throw error;
   }
   emit(context.io, context.json, outcome.report, outcome.lines.map(plainLine));
+  if ("ledgerError" in outcome && outcome.ledgerError !== undefined) return 7;
   return deliveryExit(outcome.report, mergeExit);
 }
 

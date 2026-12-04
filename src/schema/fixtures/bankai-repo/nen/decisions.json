@@ -1,6 +1,6 @@
 {
   "$comment": "Fixture decision matrix (zheref/nen#216): one row per class, ids are this fixture's own vocabulary.",
-  "contract": "nen.decisions/v0.1",
+  "contract": "nen.decisions/v1",
   "rows": [
     {
       "id": "dirty-tree",

@@ -34,7 +34,7 @@ import { COLORS_FILE, GATES_FILE, resolveSchemaFile } from "../schema/source.js"
 import { PROGRAM } from "../version.js";
 import { probePath, SEEDS, shellWord, type Seed } from "./seeds.js";
 
-export const SCAFFOLD_MIGRATE_CONTRACT = "nen.scaffold.migrate/v0.1";
+export const SCAFFOLD_MIGRATE_CONTRACT = "nen.scaffold.migrate/v1";
 
 /**
  * What happened to one seeded path.

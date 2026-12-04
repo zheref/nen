@@ -286,7 +286,7 @@ describe("the --json document", () => {
     // The string is restated in ./coverage/report.js rather than imported,
     // because importing ./run.js would put the subprocess seam on the import
     // path of every parser. This is the pin that keeps the two spellings equal.
-    expect(COVERAGE_CONTRACT).toBe("nen.shu.coverage/v0.1");
+    expect(COVERAGE_CONTRACT).toBe("nen.shu.coverage/v1");
     expect(contractName("coverage")).toBe(COVERAGE_CONTRACT);
   });
 
@@ -1969,7 +1969,7 @@ function withProject(project: unknown): string {
   mkdirSync(join(dir, "nen"));
   writeFileSync(
     join(dir, "nen", "contract.json"),
-    JSON.stringify({ $schema: "nen.contract/v0.1", project }),
+    JSON.stringify({ $schema: "nen.contract/v1", project }),
   );
   return dir;
 }
@@ -2042,7 +2042,7 @@ describe("--touched --from-capture: the flags and the refusals", () => {
 
 describe("--from-capture: containment and operational failures", () => {
   const SIDECAR = JSON.stringify({
-    contract: "nen.shu.coverage-capture/v0.1",
+    contract: "nen.shu.coverage-capture/v1",
     lane: "only",
     verb: "coverage",
     head: "a".repeat(40),

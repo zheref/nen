@@ -19,16 +19,18 @@
 // times a verb happened to ask, and a schema file does not become valid by being
 // re-read.
 
+import { SchemaIdError, zeroMajorPin } from "./schema-id.js";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { MARKER_FILE, parseMarker } from "../stop/marker.js";
+import { V1_REPIN } from "../version.js";
 import { assertRepoRoot, type RepoRootOptions } from "../repo/root.js";
 import { loadColorVocabulary, type ColorVocabulary } from "./colors.js";
 import { describeContract, loadContract, precedenceRestatementFindings, withinOneEdit, type DeployTarget } from "./contract.js";
 import { GatesDuplicateKeyError, GatesUnknownKeyError, loadGateIdentities, pointerSegment, producerOptInWarnings, visibleKey, type DeliveryIdentity, type GateIdentities } from "./gates.js";
 import { loadLabelTaxonomy, type LabelTaxonomy } from "./labels.js";
 import { loadRepoRegistry, type RepoRegistry } from "./repos.js";
-import { SchemaError } from "./errors.js";
+import { SchemaError, SchemaFileAbsentError } from "./errors.js";
 import {
   describeReviewScopes,
   describeRelease,
@@ -58,6 +60,7 @@ import {
   LABELS_FILE,
   REPOS_FILE,
   resolveSchemaFile,
+  readSchemaJson,
 } from "./source.js";
 
 export interface Taxonomy {
@@ -222,15 +225,16 @@ function run(
     // dangling symlink reads as ENOENT here but is `kept` there, and naming a
     // command that would not create the file sends the caller round a loop.
     const message = error instanceof SchemaError ? error.message : String(error);
+    const repin = error instanceof SchemaIdError && relative !== CONTRACT_FILE ? repinHint(root) : "";
     const hint =
-      isAbsentFileError(error) && !legacy && isSeeded(relative) && probePath(path).kind === "absent"
+      error instanceof SchemaFileAbsentError && !legacy && isSeeded(relative) && probePath(path).kind === "absent"
         ? ` ${createHint(root)}`
         : "";
     return {
       file,
       path,
       ok: false,
-      detail: `${message}${hint}`,
+      detail: `${message}${hint}${repin}`,
       // ABSENT AND CORRUPT ARE NOT THE SAME FINDING, and conflating them was a
       // real hole. `required` is what decides whether the overall report fails,
       // and gates.json is declared optional because only the readiness verbs
@@ -241,15 +245,14 @@ function run(
       // repository's own taxonomy; only its ABSENCE is the tolerable state the
       // optional flag was written for. A repository carrying ONLY a legacy
       // `schemas/<file>` copy is ABSENT in this same sense -- readSchemaFile
-      // refuses it exactly as it refuses no file at all, so `isAbsentFileError`
-      // is still true and `required` does not tighten on its account.
+      // refuses it with the same absence type, so `required` does not tighten
+      // on its account.
       //
-      // ENOENT is the one the loaders phrase as "no such file"; anything else
-      // reaching here got past the read and failed validation.
+      // The absence type keeps invalid input out of this optional-file case.
       //
       // The field order matches the success branch above, so that `--json`
       // publishes one key order for every row rather than one per outcome.
-      required: required || !isAbsentFileError(error),
+      required: required || !(error instanceof SchemaFileAbsentError),
       legacy,
       // No note on the failure branch, ever: a required-and-absent file's
       // migration sentence already lives in `detail` above (../schema/source.ts's
@@ -263,19 +266,17 @@ function run(
 // The sentence a seeded file's absent row ends with: what the verb promises,
 // then the command LAST and unwrapped, so a root that needs its own quotes is
 // never nested inside a second pair and the line can be copied from the colon.
-function createHint(root: string): string {
-  return `To create it (only absent seeded files are written; existing config is left untouched), run: ${migrateCommand(root)}`;
+function repinHint(root: string): string {
+  try {
+    return zeroMajorPin(readSchemaJson(root, CONTRACT_FILE).value) === null ? "" : ` ${V1_REPIN}`;
+  } catch {
+    // The contract has its own check row for unreadable or malformed JSON.
+    return "";
+  }
 }
 
-// Whether a failure is "the file is not there" as opposed to "the file is
-// there and does not say what it must". `source.ts` turns ENOENT into a
-// SchemaError with a distinctive opening, which is the contract this reads --
-// and `source.test.ts` pins that wording so this cannot drift into treating a
-// corrupt file as an absent one.
-export const ABSENT_FILE_MARKER = "no such file.";
-
-function isAbsentFileError(error: unknown): boolean {
-  return error instanceof SchemaError && error.message.includes(ABSENT_FILE_MARKER);
+function createHint(root: string): string {
+  return `To create it (only absent seeded files are written; existing config is left untouched), run: ${migrateCommand(root)}`;
 }
 
 // The contract row, which is the one row whose ABSENCE is `ok`. `run` reports
@@ -286,7 +287,7 @@ function contractCheck(root: string): SchemaCheck {
   const check = run(CONTRACT_FILE, root, false, (): string =>
     describeContract(loadContract(root)),
   );
-  if (check.ok || !check.detail.includes(ABSENT_FILE_MARKER)) return check;
+  if (check.ok || check.required) return check;
   return { ...check, ok: true, detail: "absent (optional)" };
 }
 
@@ -315,7 +316,7 @@ function colorsCheck(root: string): SchemaCheck {
     const total = colors.categories.reduce((sum, category): number => sum + category.values.length, 0);
     return `${colors.categories.length} categories, ${total} values`;
   });
-  if (check.ok || !check.detail.includes(ABSENT_FILE_MARKER)) return check;
+  if (check.ok || check.required) return check;
   // Still `absent (optional)` first, so a caller matching that spelling keeps
   // matching; the command follows (zheref/nen#592 AC-1), unless a legacy copy
   // is what is there -- `run` kept that sentence out for its own reason.
@@ -565,7 +566,7 @@ function precedenceRestatementCheck(root: string): SchemaCheck | null {
 /**
  * The `canon.lint` row (zheref/nen#481): the rules contract and the baseline
  * the block names, validated with the very readers `nen canon lint` runs --
- * the contract as `nen.prose-lint/v0.1` (every rule's class, severity, the
+ * the contract as `nen.prose-lint/v1` (every rule's class, severity, the
  * keys its class needs, every pattern compiling) and the baseline's shape
  * (rows of path, rule, text and count; no unknown key; one row per key; no
  * row for a rule the contract never baselines). A FAIL-capable pointer row:
@@ -666,7 +667,7 @@ function defaultTargetCheck(root: string): SchemaCheck {
     // ABSENT IS A FACT THIS ROW CAN JUDGE; MALFORMED IS NOT. An absent contract
     // declares no destination at all, so a stated name dangles -- that is
     // this row's finding. A contract present and broken fails its own row.
-    if (error instanceof SchemaError && error.message.includes(ABSENT_FILE_MARKER)) {
+    if (error instanceof SchemaFileAbsentError) {
       targets = {};
     } else {
       return row(

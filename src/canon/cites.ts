@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ClauseWiringError, scanClauses } from "./clause.js";
 
-export const CLAUSE_CITES_CONTRACT = "nen.canon.clause-cites/v0.1";
+export const CLAUSE_CITES_CONTRACT = "nen.canon.clause-cites/v1";
 export interface StatusVocabulary {
   readonly whole: readonly string[];
   readonly none: readonly string[];

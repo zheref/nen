@@ -107,7 +107,7 @@ async function withDeclaration(
     mkdirSync(join(dir, "nen"));
     writeFileSync(
       join(dir, "nen", "contract.json"),
-      JSON.stringify({ $schema: "nen.contract/v0.1", project }),
+      JSON.stringify({ $schema: "nen.contract/v1", project }),
     );
     // `seed` RUNS AFTER THE DECLARATION AND BEFORE THE VERB, which is the only
     // order the containment tests can use: the links they lay down are what the
@@ -441,7 +441,7 @@ describe("--json -- the pinned key order", () => {
     for (const verb of ["build", "test", "lint"]) {
       const result = await capture([verb, "--dry-run", "--json"]);
       expect((JSON.parse(result.out.join("\n")) as { contract: string }).contract).toBe(
-        `nen.shu.${verb}/v0.1`,
+        `nen.shu.${verb}/v1`,
       );
     }
   });
@@ -828,7 +828,7 @@ describe("nothing steps outside the tree --repo names", () => {
       mkdirSync(join(dir, "nen"));
       writeFileSync(
         join(dir, "nen", "contract.json"),
-        JSON.stringify({ $schema: "nen.contract/v0.1", project: oneLane() }),
+        JSON.stringify({ $schema: "nen.contract/v1", project: oneLane() }),
       );
       if (!existsSync(flipped)) return;
       const result = await capture(["build", "--dry-run", "--json"], { repo: flipped });
@@ -3366,7 +3366,7 @@ describe("stdoutTo writes a step's stdout to the declared file", () => {
       mkdirSync(join(dir, "nen"));
       writeFileSync(
         join(dir, "nen", "contract.json"),
-        JSON.stringify({ $schema: "nen.contract/v0.1", project }),
+        JSON.stringify({ $schema: "nen.contract/v1", project }),
       );
       check(dir, await capture(argv, { ...options, repo: dir }));
     } finally {
@@ -3499,7 +3499,7 @@ describe("stdoutTo writes a step's stdout to the declared file", () => {
       mkdirSync(join(dir, "nen", "out", "report.json"), { recursive: true });
       writeFileSync(
         join(dir, "nen", "contract.json"),
-        JSON.stringify({ $schema: "nen.contract/v0.1", project: oneLane({}, REDIRECTED) }),
+        JSON.stringify({ $schema: "nen.contract/v1", project: oneLane({}, REDIRECTED) }),
       );
       const result = await capture(["build"], { repo: dir });
       expect(result.code).toBe(2);
@@ -3520,7 +3520,7 @@ describe("stdoutTo writes a step's stdout to the declared file", () => {
       symlinkSync(elsewhere, join(dir, "nen", "out"), "dir");
       writeFileSync(
         join(dir, "nen", "contract.json"),
-        JSON.stringify({ $schema: "nen.contract/v0.1", project: oneLane({}, REDIRECTED) }),
+        JSON.stringify({ $schema: "nen.contract/v1", project: oneLane({}, REDIRECTED) }),
       );
       const result = await capture(["build"], { repo: dir });
       expect(result.code).toBe(2);
@@ -3566,7 +3566,7 @@ describe("stdoutTo writes a step's stdout to the declared file", () => {
       writeFileSync(
         join(dir, "nen", "contract.json"),
         JSON.stringify({
-          $schema: "nen.contract/v0.1",
+          $schema: "nen.contract/v1",
           project: oneLane({}, {
             steps: [
               { exe: "placeholder-tool", argv: ["first"] },
@@ -3597,7 +3597,7 @@ describe("stdoutTo writes a step's stdout to the declared file", () => {
       writeFileSync(join(dir, "nen", "out"), "not a directory");
       writeFileSync(
         join(dir, "nen", "contract.json"),
-        JSON.stringify({ $schema: "nen.contract/v0.1", project: oneLane({}, REDIRECTED) }),
+        JSON.stringify({ $schema: "nen.contract/v1", project: oneLane({}, REDIRECTED) }),
       );
       const result = await capture(["build"], { repo: dir });
       expect(result.code).toBe(2);
@@ -3622,7 +3622,7 @@ describe("stdoutTo writes a step's stdout to the declared file", () => {
       writeFileSync(
         join(dir, "nen", "contract.json"),
         JSON.stringify({
-          $schema: "nen.contract/v0.1",
+          $schema: "nen.contract/v1",
           project: oneLane({}, {
             exe: "placeholder-tool",
             argv: ["go"],
@@ -4167,7 +4167,7 @@ describe("a run's steps land on the open phase entry", () => {
   function ledgerWith(root: string, phases: readonly Record<string, unknown>[]): string {
     mkdirSync(join(root, ".nen", "phases"), { recursive: true });
     const path = join(root, ".nen", "phases", "HA%2F85.json");
-    writeFileSync(path, JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "HA/85", phases }));
+    writeFileSync(path, JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "HA/85", phases }));
     return path;
   }
   const OPEN = { phase: "rasengan", startedAt: "2026-01-01T00:00:00.000Z", endedAt: null, durationMs: null, exitCode: null, surface: null, model: null, note: null, steps: [] };
@@ -4194,7 +4194,7 @@ describe("a run's steps land on the open phase entry", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-shu-steps-"));
     try {
       mkdirSync(join(dir, "nen"));
-      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project: oneLane({}, { steps: [{ exe: "placeholder-tool", argv: ["one"] }, { exe: "placeholder-tool", argv: ["two", "a b"] }] }) }));
+      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project: oneLane({}, { steps: [{ exe: "placeholder-tool", argv: ["one"] }, { exe: "placeholder-tool", argv: ["two", "a b"] }] }) }));
       const path = ledgerWith(dir, [CLOSED, OPEN]);
       const result = await capture(["build", "--effort", "HA/85"], {
         repo: dir,
@@ -4220,7 +4220,7 @@ describe("a run's steps land on the open phase entry", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-shu-steps-"));
     try {
       mkdirSync(join(dir, "nen"));
-      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project: oneLane() }));
+      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project: oneLane() }));
       const path = ledgerWith(dir, [OPEN]);
       const result = await capture(["build"], {
         repo: dir,
@@ -4240,7 +4240,7 @@ describe("a run's steps land on the open phase entry", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-shu-steps-"));
     try {
       mkdirSync(join(dir, "nen"));
-      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project: oneLane() }));
+      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project: oneLane() }));
       // No ledger: none is created.
       await capture(["build", "--effort", "HA/85"], { repo: dir, script: [ok("placeholder-tool go")] });
       expect(existsSync(join(dir, ".nen", "phases"))).toBe(false);
@@ -4250,7 +4250,7 @@ describe("a run's steps land on the open phase entry", () => {
       await capture(["build", "--effort", "HA/85"], { repo: dir, script: [ok("placeholder-tool go")] });
       expect(readFileSync(path, "utf8")).toBe(before);
       // An OPEN entry, but a dry run: untouched.
-      writeFileSync(path, JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "HA/85", phases: [OPEN] }));
+      writeFileSync(path, JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "HA/85", phases: [OPEN] }));
       const open = readFileSync(path, "utf8");
       await capture(["build", "--effort", "HA/85", "--dry-run"], { repo: dir });
       expect(readFileSync(path, "utf8")).toBe(open);
@@ -4273,7 +4273,7 @@ describe("a run's steps land on the open phase entry", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-shu-steps-"));
     try {
       mkdirSync(join(dir, "nen"));
-      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project: guarded({ maxStrikes: 1 }) }));
+      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project: guarded({ maxStrikes: 1 }) }));
       const path = ledgerWith(dir, [OPEN]);
       const result = await capture(["build", "--effort", "HA/85"], {
         repo: dir,
@@ -4433,7 +4433,7 @@ describe("liveness: --stream and the default heartbeat (zheref/nen#244)", () => 
       writeFileSync(
         join(dir, "nen", "contract.json"),
         JSON.stringify({
-          $schema: "nen.contract/v0.1",
+          $schema: "nen.contract/v1",
           project: oneLane({}, { exe: "placeholder-tool", argv: ["go"], stdoutTo: "out/report.txt" }),
         }),
       );
@@ -4480,7 +4480,7 @@ describe("liveness: Copilot round 1 on zheref/nen#381", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-shu-hold-"));
     try {
       mkdirSync(join(dir, "nen"));
-      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project: oneLane() }));
+      writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project: oneLane() }));
       const script = [
         timeline([
           { atMs: 1, stream: "stdout", text: "aaaa\nbb" },

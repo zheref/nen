@@ -52,8 +52,8 @@ import {
   templateForStack,
 } from "./templates.js";
 
-/** `nen.scaffold.new/v0.1` -- this verb's own versioned contract string. */
-export const SCAFFOLD_NEW_CONTRACT = "nen.scaffold.new/v0.1";
+/** `nen.scaffold.new/v1` -- this verb's own versioned contract string. */
+export const SCAFFOLD_NEW_CONTRACT = "nen.scaffold.new/v1";
 
 /**
  * The shape a `--name` must have.

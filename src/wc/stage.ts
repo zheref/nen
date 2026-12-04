@@ -6,7 +6,7 @@ import { assertRepoRoot } from "../repo/root.js";
 import { GIT } from "../seam/exec.js";
 
 /** The `--json` contract of `nen wc stage` (Nobunaga r1 on #617). */
-export const STAGE_CONTRACT = "nen.wc.stage/v0.1";
+export const STAGE_CONTRACT = "nen.wc.stage/v1";
 
 /**
  * Exit for "nothing to stage": every named path was absent and untracked. The

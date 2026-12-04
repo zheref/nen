@@ -103,10 +103,16 @@ export interface ReconcileInput {
   readonly range: string;
   /** `--changelog` as given: absolute, or relative to the repository root. */
   readonly changelogPath: string;
+  /** A caller that already validated and read a repository-relative path from a Git tree. */
+  readonly changelogPathKind?: "target-tree";
   /** Its text, already read through the shared reader. */
   readonly changelogText: string;
   /** Scopes changelog link matching to THIS repository. */
   readonly ownerRepo: string;
+  /** GitHub host for release citations. Defaults to github.com. */
+  readonly host?: string;
+  /** Tag cuts require a release date or theme, including in historical section proofs. */
+  readonly requireReleaseLabel?: boolean;
   /** Fragment file names found in the fragment directory, collated or not. */
   readonly fragmentNames: readonly string[];
 }
@@ -123,7 +129,7 @@ export function reconcileChangelog(seams: Seams, root: string, input: ReconcileI
   refuseOptionShapedRange(input.range);
   const mergeLog = must(seams, GIT, ["log", "--merges", "--format=%s", "--end-of-options", input.range], { cwd: root });
   const mergedPrNumbers = extractMergedPrNumbers(outputLines(mergeLog.stdout));
-  const changelogRefs = extractChangelogRefs(input.changelogText, input.ownerRepo);
+  const changelogRefs = extractChangelogRefs(input.changelogText, input.ownerRepo, input.host);
   const fragmentRefs = extractFragmentRefs(input.fragmentNames);
 
   const cited = checkCompleteness({ mergedPrNumbers, changelogRefs, fragmentRefs });
@@ -346,7 +352,7 @@ export function decideReleasePrAllowance(
   }
 
   // 3. The DATED section being cut, and the same dated section at the terminal merge.
-  const section = openingDatedSection(input.changelogText);
+  const section = openingDatedSection(input.changelogText, input.requireReleaseLabel);
   if (section === null) {
     const opening = sectionHeadings(input.changelogText)[0];
     return verdict(
@@ -358,7 +364,7 @@ export function decideReleasePrAllowance(
     );
   }
   const withSection: Known = { ...known, section };
-  const path = pathInRepo(root, input.changelogPath);
+  const path = input.changelogPathKind === "target-tree" ? input.changelogPath : pathInRepo(root, input.changelogPath);
   if (path === null) {
     return verdict(
       "changelog-outside-repo",
@@ -368,7 +374,7 @@ export function decideReleasePrAllowance(
   }
   const atTerminal = changelogAt(seams, root, terminal.sha, path);
   if (!atTerminal.ok) return verdict("history-unreadable", `${atTerminal.detail}; the allowance fails closed`, withSection);
-  const openedWith = atTerminal.value === null ? null : openingDatedSection(atTerminal.value);
+  const openedWith = atTerminal.value === null ? null : openingDatedSection(atTerminal.value, input.requireReleaseLabel);
   if (openedWith !== section) {
     return verdict(
       "section-not-at-terminal",
@@ -381,7 +387,7 @@ export function decideReleasePrAllowance(
   //    `## vX.Y.Z — unreleased` there is not the dated section.
   const atFirstParent = changelogAt(seams, root, firstParentSha, path);
   if (!atFirstParent.ok) return verdict("history-unreadable", `${atFirstParent.detail}; the allowance fails closed`, withSection);
-  if (atFirstParent.value !== null && datedSections(atFirstParent.value).includes(section)) {
+  if (atFirstParent.value !== null && datedSections(atFirstParent.value, input.requireReleaseLabel).includes(section)) {
     return verdict(
       "section-on-first-parent",
       `${section} was already on the trunk, dated, at the merge's first parent ${short(firstParentSha)}, so #${pr}'s merge did not introduce it`,
@@ -400,10 +406,10 @@ export function decideReleasePrAllowance(
     if (mergeFirstParent === undefined) continue;
     const atMerge = changelogAt(seams, root, merge.sha, path);
     if (!atMerge.ok) return verdict("history-unreadable", `${atMerge.detail}; the allowance fails closed`, withSection);
-    if (atMerge.value === null || !datedSections(atMerge.value).includes(section)) continue;
+    if (atMerge.value === null || !datedSections(atMerge.value, input.requireReleaseLabel).includes(section)) continue;
     const beforeMerge = changelogAt(seams, root, mergeFirstParent, path);
     if (!beforeMerge.ok) return verdict("history-unreadable", `${beforeMerge.detail}; the allowance fails closed`, withSection);
-    if (beforeMerge.value === null || !datedSections(beforeMerge.value).includes(section)) {
+    if (beforeMerge.value === null || !datedSections(beforeMerge.value, input.requireReleaseLabel).includes(section)) {
       const carrier = prOf(merge);
       const by = carrier === null ? `the local merge ${merge.sha}` : `#${carrier}'s merge ${short(merge.sha)}`;
       return verdict(

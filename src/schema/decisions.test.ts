@@ -6,6 +6,11 @@ import { ALT_REPO, BANKAI_REPO } from "./fixtures/paths.js";
 import { DECISIONS_CONTRACT, describeDecisions, loadDecisions, mergeDecisions, parseDecisions } from "./decisions.js";
 import { checkTaxonomy } from "./taxonomy.js";
 
+it("refuses a legacy decisions schema even without a contract field", () => {
+  expect(() => parseDecisions("nen/decisions.json", { $schema: "nen.decisions/v0.1", rows: [] }))
+    .toThrow(/\$schema.*nen\.decisions\/v1/);
+});
+
 function repoWith(document: unknown): string {
   const root = mkdtempSync(join(tmpdir(), "nen-decisions-"));
   mkdirSync(join(root, "nen"), { recursive: true });

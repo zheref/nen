@@ -345,7 +345,7 @@ ${masthead}{{/if}}{{#if sections.desk}}<!-- hatsu:block desk -->
         "templates/page.html": html,
         "templates/report-examples/turn.data.json": DATA,
         "templates/report-examples/turn.graph.json": `${JSON.stringify({
-          contract: "nen.report.graph/v0.1",
+          contract: "nen.report.graph/v1",
           nodes: [{ id: "page", label: "page", kind: "template", change: "added" }],
           edges: [],
         })}\n`,
@@ -380,7 +380,7 @@ ${masthead}{{/if}}{{#if sections.desk}}<!-- hatsu:block desk -->
     const captured = await capture(["report", "check", "--repo", root, "--json"], root);
     expect(captured.code, textOf(captured)).toBe(0);
     const document = JSON.parse(captured.out.join("\n")) as { contract: string; ok: boolean; variants: string[]; findings: unknown[] };
-    expect(document.contract).toBe("nen.report.check/v0.1");
+    expect(document.contract).toBe("nen.report.check/v1");
     expect(document.ok).toBe(true);
     expect(document.variants).toEqual(["turn"]);
     expect(document.findings).toEqual([]);

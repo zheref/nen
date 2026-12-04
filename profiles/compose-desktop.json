@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.profile/v0.1",
+  "$schema": "nen.profile/v1",
   "$comment": "A CATALOGUE ENTRY, NOT AN AUTHORITY. This is the thinnest profile in the pack, and deliberately so: one observed lane, one observed command. Everything else is `unsupported` with the reason, because inventing the obvious Gradle task names here would be nen deciding a release path this repository has never taken. Anonymized source aliases preserve the original snapshot observations and line references; they do not name live public repositories or assert new live verification.",
   "id": "compose-desktop",
   "displayName": "Compose Desktop",

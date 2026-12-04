@@ -28,7 +28,7 @@ interface FamilyDecl {
 }
 
 const capture = (code: keyof typeof PRODUCT_CODES, recorded: string, origin: string | null = PRODUCT_CODES[code]): Record<string, string> => ({
-  [`capture/${code}/inventory.json`]: `${JSON.stringify({ contract: "nen.spec.inventory/v0.1", verdict: "read", repo: "/checkout", origin, scenario: "react-uzf-v1", sha: recorded, rows: [] }, null, 2)}\n`,
+  [`capture/${code}/inventory.json`]: `${JSON.stringify({ contract: "nen.spec.inventory/v1", verdict: "read", repo: "/checkout", origin, scenario: "react-uzf-v1", sha: recorded, rows: [] }, null, 2)}\n`,
 });
 
 /** A committed spec checkout declaring `families` and holding `files`. */
@@ -92,7 +92,7 @@ describe("nen spec due", REAL_PROCESS_SUITE_OPTIONS, () => {
     expect(run.code).toBe(1);
     const report = run.json();
     expect(Object.keys(report)).toEqual(["contract", "verdict", "repo", "families", "counts", "reason"]);
-    expect(report).toMatchObject({ contract: "nen.spec.due/v0.1", verdict: "due", counts: { due: 1, current: 0, "no-capture": 0, "not-decided": 0 } });
+    expect(report).toMatchObject({ contract: "nen.spec.due/v1", verdict: "due", counts: { due: 1, current: 0, "no-capture": 0, "not-decided": 0 } });
     const [family] = familiesOf(report);
     expect(Object.keys(family as object)).toEqual(["name", "answer", "members", "reason"]);
     expect(family?.answer).toBe("due");
@@ -259,7 +259,7 @@ describe("nen spec due", REAL_PROCESS_SUITE_OPTIONS, () => {
 
   it("AC-4: every other unread path is not read and the family not decided, exit 1 (the decision table's rows)", async () => {
     const cases: readonly { readonly why: string; readonly files: Record<string, string>; readonly calls: ScriptedCall[]; readonly reason: RegExp }[] = [
-      { why: "capture with no sha", files: { "capture/PW/inventory.json": JSON.stringify({ contract: "nen.spec.inventory/v0.1", verdict: "read", origin: "acme/port-web", rows: [] }) }, calls: [], reason: /records no sha/ },
+      { why: "capture with no sha", files: { "capture/PW/inventory.json": JSON.stringify({ contract: "nen.spec.inventory/v1", verdict: "read", origin: "acme/port-web", rows: [] }) }, calls: [], reason: /records no sha/ },
       { why: "capture sha that is not hex", files: capture("PW", "not-a-commit"), calls: [], reason: /not a 7-40 character hex commit/ },
       { why: "capture with no origin", files: capture("PW", RECORDED, null), calls: [], reason: /origin \(none\)/ },
       { why: "tags that are not JSON", files: capture("PW", RECORDED), calls: [{ match: "gh api --paginate --slurp repos/acme/port-web/tags?per_page=100", result: ok("<html>") }], reason: /not JSON/ },
@@ -330,7 +330,7 @@ describe("nen spec due", REAL_PROCESS_SUITE_OPTIONS, () => {
     put(repo, { "nen/repos.json": "{ not json" });
     const run = await spec(["due"], repo, new ScriptedSeams([]), true);
     expect(run.code).toBe(1);
-    expect(run.json()).toMatchObject({ contract: "nen.spec.due/v0.1", verdict: "could-not-read", families: [], counts: { due: 0, current: 0, "no-capture": 0, "not-decided": 0 } });
+    expect(run.json()).toMatchObject({ contract: "nen.spec.due/v1", verdict: "could-not-read", families: [], counts: { due: 0, current: 0, "no-capture": 0, "not-decided": 0 } });
     expect(String(run.json()["reason"])).toContain("nen/repos.json could not be read");
   });
 

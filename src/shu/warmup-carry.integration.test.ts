@@ -161,7 +161,7 @@ describe.skipIf(!HAVE_GIT)("nen shu warmup --carry, against the real git", () =>
     writeFileSync(
       join(declaredUpstream, "nen", "contract.json"),
       JSON.stringify({
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         project: {
           lanes: { app: { stack: "generic", cwd: "." } },
           defaultLane: "app",

@@ -52,7 +52,7 @@ describe("nen run record", () => {
     const report = written.json();
     expect(Object.keys(report)).toEqual(["contract", "verdict", "schema", "id", "path", "problems", "record", "reason"]);
     const path = join(state, "hatsu", "specs", `${ID}.json`);
-    expect(report).toMatchObject({ contract: "nen.run.record/v0.1", verdict: "written", path });
+    expect(report).toMatchObject({ contract: "nen.run.record/v1", verdict: "written", path });
     // POSIX modes only: Windows reports 0o666/0o777 whatever was asked (src/canon/pin-write.test.ts's rule).
     if (process.platform !== "win32") {
       expect(statSync(path).mode & 0o777).toBe(0o600);

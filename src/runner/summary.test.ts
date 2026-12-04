@@ -163,7 +163,7 @@ it.skipIf(process.platform === "win32")("refuses a symlinked project directory",
   expect(result.code).toBe(1); expect(JSON.parse(result.out).verdict).toBe("unreadable");
 });
 it("renders filenames as inert terminal text", () => {
-  const lines = renderSummary({ contract: "nen.runner.summary/v0.1", verdict: "read", after: LAUNCH, directory: "/tmp", path: "/tmp/register-\u001b[2K\n\u202e.summary", writtenAt: LAUNCH, registered: 1, skipped: 0, failed: 0, reason: null });
+  const lines = renderSummary({ contract: "nen.runner.summary/v1", verdict: "read", after: LAUNCH, directory: "/tmp", path: "/tmp/register-\u001b[2K\n\u202e.summary", writtenAt: LAUNCH, registered: 1, skipped: 0, failed: 0, reason: null });
   expect(lines.join("")).not.toMatch(/[\u001b\n\u202e]/);
 });
 it.each(["yesterday", "2026-02-30T12:00:00Z", "2026-11-24", "2026-11-24T12:00:00+01:00"])("rejects invalid UTC launch time %s", (value) => {

@@ -1,19 +1,27 @@
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { describe, expect, it } from "vitest";
-import { parseMarker, STOP_MARK_CONTRACT, STOP_MARK_CONTRACT_V2 } from "./marker.js";
+import { parseMarker, STOP_MARK_CONTRACT } from "./marker.js";
 
-const v1 = { contract: STOP_MARK_CONTRACT, who: "k", gate: "G5", notified: false, at: "2026-01-01T00:00:00Z" };
+const v1 = { contract: LEGACY_STATE_IDS.stopMarker, who: "k", gate: "G5", notified: false, at: "2026-01-01T00:00:00Z" };
 const v2 = {
-  ...v1, contract: STOP_MARK_CONTRACT_V2, title: null, body: null, reportUrl: null,
+  ...v1, contract: LEGACY_STATE_IDS.stopRichMarker, title: null, body: null, reportUrl: null,
   options: [{ key: "A", label: "continue", command: "nen version", recommended: true }],
   proposedIssue: { title: "process gap", body: "evidence", labels: ["enhancement"] },
 };
 
+const oldGate = { ...v2, contract: LEGACY_STATE_IDS.stopGateMarker, effort: "w14" };
+const current = { ...oldGate, contract: STOP_MARK_CONTRACT };
+
 describe("the shared stop marker validator", () => {
-  it.each([v1, v2, { ...v2, options: null, proposedIssue: null }])("accepts the existing contract without changing its document", (document) => {
-    expect(parseMarker(document)).toEqual({ ok: true, marker: document });
+  it.each([v1, v2, oldGate, current])("reads persisted markers without mutating the input ($contract)", (document) => {
+    const before = JSON.stringify(document);
+    expect(parseMarker(document)).toMatchObject({
+      ok: true, marker: { contract: STOP_MARK_CONTRACT, gate: "G5", effort: "effort" in document ? document.effort : null },
+    });
+    expect(JSON.stringify(document)).toBe(before);
   });
 
-  it.each([v1, v2])("requires precisely the version's top-level keys", (document) => {
+  it.each([v1, v2, oldGate, current])("requires precisely the version's top-level keys", (document) => {
     for (const key of Object.keys(document)) {
       const incomplete: Record<string, unknown> = { ...document };
       delete incomplete[key];

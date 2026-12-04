@@ -202,13 +202,13 @@ describe("nen idea file -- CLI wiring", () => {
         },
       ],
     );
-    // Since Hatsu SDD plan N5 the failure is the nen.refusal/v0.1 envelope on
+    // Since Hatsu SDD plan N5 the failure is the nen.refusal/v1 envelope on
     // stdout under --json -- still no verdict object: no readBack, no
     // mismatches, nothing a caller could read as a match.
     expect(result.code).toBe(1);
     expect(result.err).toEqual([]);
     const envelope = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
-    expect(envelope).toMatchObject({ contract: "nen.refusal/v0.1", ok: false, verb: "idea file", code: 1 });
+    expect(envelope).toMatchObject({ contract: "nen.refusal/v1", ok: false, verb: "idea file", code: 1 });
     expect(envelope).not.toHaveProperty("readBack");
     expect(envelope).not.toHaveProperty("mismatches");
     expect(String((envelope["refused"] as string[])[0])).toMatch(/PULL REQUEST, not an issue/);

@@ -128,7 +128,7 @@ describe("evaluateReady -- the ready path", () => {
 
 describe("evaluateReady -- explicit review-round-only approval policy", () => {
   const roundsOnly = parseGateIdentities("/fake/nen/gates.json", {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     reviewers: [{ name: "copilot", login_pattern: { pattern: "^copilot$", ignoreCase: true } }],
     approval_policy: "review-round-only",
     default_approvers: [],
@@ -183,7 +183,7 @@ describe("evaluateReady -- explicit review-round-only approval policy", () => {
 
   it("does not silently ignore a conditional approver that joins the effective set", () => {
     const withConditionalApprover = parseGateIdentities("/fake/nen/gates.json", {
-      version: 1,
+      $schema: "nen.gates/v1", version: 1,
       reviewers: [
         { name: "copilot", login_pattern: { pattern: "^copilot$", ignoreCase: true } },
         {
@@ -1971,7 +1971,7 @@ describe("structured owedRounds (#403)", () => {
     return found;
   };
   const identities = (quorum = true): ReturnType<typeof parseGateIdentities> => parseGateIdentities("fixture", {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     reviewers: [
       { name: "a", kind: "bot", login_pattern: { pattern: "^a$", ignoreCase: false } },
       { name: "b", kind: "bot", login_pattern: { pattern: "^b$", ignoreCase: false }, round_check_pattern: { pattern: "^b-check$", ignoreCase: false } },
@@ -2024,7 +2024,7 @@ describe("aiReviewers waivers preserve raw evidence and other obligations (#408)
   function identities(kinds: readonly ("bot" | "human" | undefined)[] = ["bot"], quorum = true, base = true): ReturnType<typeof parseGateIdentities> {
     const names = kinds.map((_kind, i) => `rev${i}`);
     const parsed = parseGateIdentities("fixture", {
-      version: 1, reviewers: names.map((name, i) => ({ name, ...(kinds[i] === undefined ? {} : { kind: kinds[i] }), login_pattern: { pattern: `^${name}$`, ignoreCase: false }, bounded_policy_exempt: false })),
+      $schema: "nen.gates/v1", version: 1, reviewers: names.map((name, i) => ({ name, ...(kinds[i] === undefined ? {} : { kind: kinds[i] }), login_pattern: { pattern: `^${name}$`, ignoreCase: false }, bounded_policy_exempt: false })),
       base_reviewers: names, default_approvers: [], approval_policy: "review-round-only",
       delivery: { author_pattern: { pattern: "^delivery$", ignoreCase: false }, head_ref_prefixes: ["delivery/"] },
       round_policy: { minRounds: 1, maxRounds: 3 },

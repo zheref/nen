@@ -61,7 +61,7 @@ import {
   type PrOnce,
 } from "./mergeunit.js";
 import type { BodyRequirement } from "./bodycheck.js";
-import { loadWorkflow, parseBranchPolicy } from "../schema/workflow.js";
+import { loadWorkflow, parseBranchPolicy, parseChildAutonomyPolicy, type ChildAutonomyPolicy } from "../schema/workflow.js";
 import { fetchChangedFiles, fetchJsonAtRef, UnitCheckTruncatedError, type JValue } from "../release/unitcheck.js";
 import { SchemaError } from "../schema/errors.js";
 import { GH, mustJson, redactRemoteCredentials, ToolError, type Seams } from "../seam/exec.js";
@@ -72,7 +72,7 @@ import { DEFAULT_COVERAGE_POLICY, type CoveragePolicy } from "../issue/criteria.
 import type { IssueSectionsCatalogue } from "../issue/shape.js";
 import { plainLine } from "../cli/plain.js";
 
-export const MERGE_DELIVERY_CONTRACT = "nen.pr.merge-delivery/v0.1";
+export const MERGE_DELIVERY_CONTRACT = "nen.pr.merge-delivery/v1";
 
 /** Refused by ruling: the base is a protected name. Shares 2 with usage, told apart by the transcript's own line and `refused: true`. */
 export const EXIT_REFUSED_BY_RULING = 2;
@@ -142,6 +142,8 @@ export interface MergeDeliveryOutcome {
 }
 
 export interface MergeDeliveryOptions {
+  readonly child?: boolean;
+  readonly beforeMerge?: (fact: { target: string; pr: number; base: string; judgedSha: string }) => void;
   readonly typedRef: string;
   readonly repoFlag: string | null;
   readonly requirements: readonly BodyRequirement[];
@@ -165,6 +167,25 @@ interface DeliveryPrOnce extends PrOnce {
 }
 
 const DELIVERY_PR_ONCE_FIELDS = "headRefOid,baseRefOid,baseRefName,headRefName,body,isCrossRepository,author,state,closingIssuesReferences,url";
+const CHILD_HOLD_FIELDS = "isDraft,reviewDecision";
+
+interface ChildHoldState {
+  readonly isDraft?: unknown;
+  readonly reviewDecision?: unknown;
+}
+
+function childHold(pr: ChildHoldState): string | null {
+  if (pr.isDraft === true) return "the child PR is a draft";
+  if (pr.isDraft !== false) return "draft status could not be read";
+  switch (pr.reviewDecision) {
+    case "CHANGES_REQUESTED": return "GitHub reports changes requested";
+    case "REVIEW_REQUIRED": return "GitHub reports a required review is outstanding";
+    case "APPROVED":
+    case "":
+    case null: return null;
+    default: return "GitHub review decision could not be read";
+  }
+}
 
 /**
  * The criteria and closing-link conjuncts (zheref/nen#479 AC-3, #483 AC-1):
@@ -232,6 +253,7 @@ function fetchDefaultBranch(seams: Seams, target: Target): string | null {
 
 /** What `nen/workflow.json` at one ref says; each field `null` when UNKNOWN, never a pass. */
 interface PolicyAtRef {
+  readonly child?: ChildAutonomyPolicy;
   readonly branchBase: string | null;
   readonly template: string | null;
 }
@@ -254,7 +276,7 @@ function readPolicyAt(seams: Seams, target: Target, ref: string): PolicyAtRef {
   // a near-miss key -- any refusal there is UNREADABLE here, never a pass.
   try {
     const policy = parseBranchPolicy(`${target.slug}@${ref}:nen/workflow.json`, toPlain(root.entries.get("branch")));
-    return { branchBase: branchName(policy.base), template: policy.template };
+    return { branchBase: branchName(policy.base), template: policy.template, child: parseChildAutonomyPolicy(`${target.slug}@${ref}:nen/workflow.json`, toPlain(root.entries.get("childAutonomy"))) };
   } catch (error) {
     if (error instanceof SchemaError) return { branchBase: null, template: null };
     throw error;
@@ -367,6 +389,39 @@ function readChain(seams: Seams, target: Target, base: string): { readonly ok: t
   return { ok: true, entries: entries as readonly ChainEntry[] };
 }
 
+
+// Check one hop: the base may itself be an open PR targeting a human gate.
+function checkAutoMergeChain(seams: Seams, target: Target, base: string, names: ReadonlyMap<string, readonly string[]>): { unknowns: string[]; carried: string[] } {
+  const chain = readChain(seams, target, base);
+  const unknowns: string[] = [];
+  const carried: string[] = [];
+  if (!chain.ok) {
+    unknowns.push(`could not list the open pull requests whose head is '${base}' (${chain.message})`);
+    return { unknowns, carried };
+  }
+  for (const entry of chain.entries) {
+    if (entry.autoMergeRequest === null || entry.autoMergeRequest === undefined) continue;
+    const into = branchName(entry.baseRefName);
+    if (into === null) {
+      unknowns.push(`auto-merge pull request #${String(entry.number)} answered no base branch name, so where it would carry this merge is unknown`);
+      continue;
+    }
+    const label = `#${String(entry.number)} into '${into}'`;
+    if (names.has(into)) {
+      carried.push(label);
+      continue;
+    }
+    const protection = readProtection(seams, target, into);
+    if (!protection.ok) {
+      unknowns.push(`could not read GitHub's protection for auto-merge target '${into}' of #${String(entry.number)} (${protection.message})`);
+      continue;
+    }
+    const why = protectedReasons(into, names, protection);
+    if (why.length > 0) carried.push(`${label} (${why.join(" and ")})`);
+  }
+  return { unknowns, carried };
+}
+
 function protectedReasons(name: string, names: ReadonlyMap<string, readonly string[]>, protection: Protection | null): string[] {
   const reasons = [...(names.get(name) ?? [])];
   if (protection !== null && protection.ok) {
@@ -476,25 +531,30 @@ function runPolicyFilesGate(seams: Seams, target: Target, prNumber: number): Gat
  * evaluated, because "could not tell" is not the ruling's refusal.
  */
 export async function mergeDelivery(options: MergeDeliveryOptions): Promise<MergeDeliveryOutcome> {
+  if (options.child === true && options.requireHead === null) {
+    throw new MergeUnitUsageError("--child requires --require-head <sha>");
+  }
   if (options.requireHead !== null && !SHA_PREFIX.test(options.requireHead)) {
     throw new MergeUnitUsageError(`--require-head takes a commit SHA of 7 to 40 hex digits (got '${options.requireHead}').`);
   }
   const ref = resolveMergeRef(options.typedRef);
   const target = resolveTargetForMerge(options.seams, options.root, ref);
 
-  let configuredBase: string;
+  let checkout: ReturnType<typeof loadWorkflow>["workflow"];
   try {
-    configuredBase = stripHeads(loadWorkflow(options.root).workflow.branch.base);
+    checkout = loadWorkflow(options.root).workflow;
   } catch (error) {
     if (error instanceof SchemaError) throw new MergeUnitUsageError(error.message);
     throw error;
   }
+  const configuredBase = stripHeads(checkout.branch.base);
 
   const unknowns: string[] = [];
-  let prOnce: DeliveryPrOnce | null = null;
+  let prOnce: (DeliveryPrOnce & ChildHoldState) | null = null;
   let fetchFailure: string | null = null;
   try {
-    prOnce = mustJson<DeliveryPrOnce>(options.seams, GH, ["pr", "view", String(ref.number), "--repo", target.slug, "--json", DELIVERY_PR_ONCE_FIELDS]);
+    const fields = options.child === true ? `${DELIVERY_PR_ONCE_FIELDS},${CHILD_HOLD_FIELDS}` : DELIVERY_PR_ONCE_FIELDS;
+    prOnce = mustJson<DeliveryPrOnce & ChildHoldState>(options.seams, GH, ["pr", "view", String(ref.number), "--repo", target.slug, "--json", fields]);
   } catch (error) {
     if (error instanceof ToolError) fetchFailure = `could not fetch the pull request (${redactRemoteCredentials(error.message)})`;
     else throw error;
@@ -519,7 +579,8 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
   if (baseOid !== null && baseCommitPolicy.branchBase === null) {
     unknowns.push(`could not read branch.base from nen/workflow.json at the pull request's base commit (${baseOid}) -- the configured base is unknown`);
   }
-  const defaultBranchBase = defaultBranch === null ? null : readPolicyAt(options.seams, target, defaultBranch).branchBase;
+  const defaultPolicy = defaultBranch === null ? { branchBase: null, template: null } : readPolicyAt(options.seams, target, defaultBranch);
+  const defaultBranchBase = defaultPolicy.branchBase;
   if (defaultBranch !== null && defaultBranchBase === null) {
     unknowns.push(`could not read branch.base from nen/workflow.json at the default branch ('${defaultBranch}')`);
   }
@@ -535,10 +596,13 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
   add(configuredBase, `this checkout's nen/workflow.json branch.base ('${configuredBase}')`);
   add(baseCommitPolicy.branchBase, `the base commit's nen/workflow.json branch.base ('${baseCommitPolicy.branchBase}')`);
   add(defaultBranchBase, `the default branch's nen/workflow.json branch.base ('${defaultBranchBase}')`);
+  const childPolicies = options.child === true ? [checkout.childAutonomy, baseCommitPolicy.child, defaultPolicy.child] : [];
+  for (const policy of childPolicies) for (const name of policy?.humanGatedBases ?? []) add(stripHeads(name), "declared human-gated base (childAutonomy)");
+
 
   const readHead = prOnce !== null && typeof prOnce.headRefOid === "string" ? prOnce.headRefOid : "<head>";
   const facts = {
-    contract: MERGE_DELIVERY_CONTRACT,
+    contract: options.child === true ? "nen.pr.merge-child/v0.1" : MERGE_DELIVERY_CONTRACT,
     target: target.slug,
     pr: ref.number,
     base,
@@ -595,39 +659,10 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
     if (reasons.length > 0) {
       return refuse(`base: '${base}' is ${reasons.join(" and ")} -- --delivery merges a run's own pull request into a non-main, unprotected base only.`, []);
     }
-    const chain = readChain(options.seams, target, base);
-    if (!chain.ok) {
-      unknowns.push(`could not list the open pull requests whose head is '${base}' (${chain.message})`);
-    } else {
-      // ONE HOP (round 2, N6): each auto-merge target is judged as a base
-      // would be -- a protected name, GitHub protection, a ruleset -- but a
-      // chain from THAT target onward is not walked.
-      const carried: string[] = [];
-      for (const entry of chain.entries) {
-        if (entry.autoMergeRequest === null || entry.autoMergeRequest === undefined) continue;
-        const into = branchName(entry.baseRefName);
-        if (into === null) {
-          // UNREAD, not proven protected (Copilot round 1): an ordinary failed
-          // gate, never the ruling's refusal.
-          unknowns.push(`auto-merge pull request #${String(entry.number)} answered no base branch name, so where it would carry this merge is unknown`);
-          continue;
-        }
-        const label = `#${String(entry.number)} into '${into}'`;
-        if (names.has(into)) {
-          carried.push(label);
-          continue;
-        }
-        const intoProtection = readProtection(options.seams, target, into);
-        if (!intoProtection.ok) {
-          unknowns.push(`could not read GitHub's protection for auto-merge target '${into}' of #${String(entry.number)} (${intoProtection.message})`);
-          continue;
-        }
-        const why = protectedReasons(into, names, intoProtection);
-        if (why.length > 0) carried.push(`${label} (${why.join(" and ")})`);
-      }
-      if (carried.length > 0) {
-        return refuse(`base: '${base}' is the head of ${carried.join(", ")} with auto-merge enabled -- merging here would carry this pull request into a protected base.`, []);
-      }
+    const chain = checkAutoMergeChain(options.seams, target, base, names);
+    unknowns.push(...chain.unknowns);
+    if (chain.carried.length > 0) {
+      return refuse(`base: '${base}' is the head of ${chain.carried.join(", ")} with auto-merge enabled -- merging here would carry this pull request into a protected base.`, []);
     }
   }
 
@@ -642,8 +677,9 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
           ],
         };
 
-  const readyGate = await runReadyGate({
+  const readReady = (): ReturnType<typeof runReadyGate> => runReadyGate({
     forAgentMerge: true,
+    ...(options.child === true && baseOid !== null ? { requireBase: baseOid } : {}),
     target,
     prNumber: ref.number,
     repoFlag: options.repoFlag,
@@ -652,13 +688,22 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
     deps: options.deps,
     ...(options.requireHead === null ? {} : { requireHead: options.requireHead }),
   });
+  const readyGate = await readReady();
   const pinGate = pinWithRequiredHead(computePinGate(readyGate.judgedHead, prOnce, fetchFailure), options.requireHead, readyGate.judgedHead);
   const bodyGate = runBodyCheckGate(prOnce, fetchFailure, { requirements: options.requirements });
   const [criteriaGate, linksGate] = runConvergenceGates(options, target, ref.number, prOnce, fetchFailure, defaultBranch);
-  const ownGate = runOwnGate(options.seams, prOnce, fetchFailure, baseCommitPolicy.template);
+  const ownGate = options.child === true ? authorizeChild(options.seams, prOnce, base, childPolicies) : runOwnGate(options.seams, prOnce, fetchFailure, baseCommitPolicy.template);
   const policyGate = runPolicyFilesGate(options.seams, target, ref.number);
 
   const gates: GateOutcome[] = [baseGate, readyGate, pinGate, bodyGate, criteriaGate, linksGate, ownGate, policyGate];
+  if (options.child === true) {
+    const hold = prOnce === null ? "the child PR could not be read" : childHold(prOnce);
+    gates.push({
+      name: "child hold",
+      ok: hold === null,
+      lines: [`child hold: ${hold === null ? "the pull request is out of draft and has no outstanding GitHub review decision" : `${hold} -- refused`}`],
+    });
+  }
   const ok = gates.every((gate): boolean => gate.ok);
   const judgedHead = readyGate.judgedHead;
   const mergeArgv =
@@ -703,11 +748,11 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
     };
   };
   let baseNow: string | null;
+  type MergeSnapshot = ChildHoldState & { baseRefName?: unknown; baseRefOid?: unknown; headRefOid?: unknown; state?: unknown };
+  let currentChild: MergeSnapshot | null = null;
   try {
-    baseNow = branchName(
-      mustJson<{ readonly baseRefName?: unknown } | null>(options.seams, GH, ["pr", "view", String(ref.number), "--repo", target.slug, "--json", "baseRefName"])
-        ?.baseRefName,
-    );
+    currentChild = mustJson<MergeSnapshot | null>(options.seams, GH, ["pr", "view", String(ref.number), "--repo", target.slug, "--json", options.child === true ? `baseRefName,baseRefOid,headRefOid,state,${CHILD_HOLD_FIELDS}` : "baseRefName"]);
+    baseNow = branchName(currentChild?.baseRefName);
   } catch (error) {
     if (error instanceof ToolError) return failReread(`could not re-read the base before merging (${redactRemoteCredentials(error.message)})`, null);
     throw error;
@@ -724,10 +769,46 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
   if (baseNow !== base) {
     return failReread(`the pull request was retargeted from '${base}' to '${baseNow}' after the gates above read it; run again so every gate judges the same base`, baseNow);
   }
+  if (options.child === true) {
+    if (currentChild === null || currentChild.headRefOid !== judgedHead || currentChild.state !== "OPEN" || baseOid === null || currentChild.baseRefOid !== baseOid) return failReread("child head/state/base identity changed after Ready judgment", baseNow);
+    const hold = childHold(currentChild);
+    if (hold !== null) return failReread(hold, baseNow);
+    const defaultNow = fetchDefaultBranch(options.seams, target);
+    if (defaultNow === null || defaultNow !== defaultBranch || defaultNow === baseNow) return failReread("repository default branch changed or now names the child base", baseNow);
+    const currentBasePolicy = readPolicyAt(options.seams, target, baseOid);
+    const currentDefaultPolicy = readPolicyAt(options.seams, target, defaultNow);
+    const currentProtection = readProtection(options.seams, target, baseNow);
+    if (!currentProtection.ok || currentProtection.protected || currentProtection.rulesets > 0 || currentBasePolicy.branchBase === null || currentDefaultPolicy.branchBase === null || currentBasePolicy.branchBase === baseNow || currentDefaultPolicy.branchBase === baseNow) return failReread("current child base protection or trusted branch policy is human-gated/unreadable", baseNow);
+    let currentCheckout: typeof checkout;
+    try {
+      currentCheckout = loadWorkflow(options.root).workflow;
+    } catch (error) {
+      if (error instanceof SchemaError) return failReread("current checkout workflow could not be read", baseNow);
+      throw error;
+    }
+    for (const branch of [currentCheckout.branch.base, currentBasePolicy.branchBase, currentDefaultPolicy.branchBase]) add(stripHeads(branch), "current workflow branch.base");
+    const currentPolicies = [currentCheckout.childAutonomy, currentBasePolicy.child, currentDefaultPolicy.child];
+    for (const policy of currentPolicies) for (const name of policy?.humanGatedBases ?? []) add(stripHeads(name), "current childAutonomy human-gated base");
+    if (names.has(baseNow)) return failReread("current child base is declared human-gated", baseNow);
+    const current = authorizeChild(options.seams, prOnce, baseNow, currentPolicies);
+    if (!current.ok) return failReread("child authorization changed before merging", baseNow);
+    const chain = checkAutoMergeChain(options.seams, target, baseNow, names);
+    if (chain.unknowns.length > 0) return failReread(chain.unknowns.join("; "), baseNow);
+    if (chain.carried.length > 0) return failReread(`auto-merge would carry the child through ${chain.carried.join(", ")}`, baseNow);
+    const currentReady = { ...await readReady(), name: "pr ready (re-read)" };
+    gates.push(currentReady);
+    lines.push(...currentReady.lines);
+    if (!currentReady.ok || currentReady.judgedHead !== judgedHead) return failReread("current-head Ready or required approval no longer holds", baseNow);
+  }
   const rereadOk: GateOutcome = { name: "base (re-read)", ok: true, lines: [`base (re-read): still '${baseNow}'`] };
   lines.push(...rereadOk.lines);
   const rereadFacts = { ...gateFacts, rereadBase: baseNow };
 
+  if (options.beforeMerge !== undefined) {
+    if (judgedHead === null) return failReread("no judged head for the child ledger", baseNow);
+    try { options.beforeMerge({ target: target.slug, pr: ref.number, base: baseNow, judgedSha: judgedHead }); }
+    catch (error) { return failReread(`child ledger could not be prepared: ${error instanceof Error ? error.message : String(error)}`, baseNow); }
+  }
   const executed = executeMerge(options.seams, target, ref.number, mergeArgv, "state,mergedAt,baseRefName");
   lines.push(...executed.lines);
   // N1 (round 2): EVERY post-merge re-read that answers is checked, whatever
@@ -776,4 +857,20 @@ export function deliveryExit(report: MergeDeliveryReport, shared: (report: Merge
   if (report.refused) return EXIT_REFUSED_BY_RULING;
   if (report.outsideAuthority) return EXIT_MERGED_OUTSIDE_AUTHORITY;
   return shared(report);
+}
+
+
+function authorizeChild(seams: Seams, pr: DeliveryPrOnce | null, base: string | null, policies: readonly (ChildAutonomyPolicy | undefined)[]): GateOutcome {
+  const fail = (reason: string): GateOutcome => ({ name: "child authorization", ok: false, lines: [plainLine(`child authorization: ${reason} -- refused`)] });
+  if (pr === null || base === null || policies.length < 3 || policies.some((policy) => policy?.enabled !== true)) return fail("explicit childAutonomy opt-in is required in checkout, PR base commit and default-branch policy");
+  const author = pr.author !== null && typeof pr.author === "object" ? (pr.author as { login?: unknown }).login : null;
+  if (typeof author !== "string") return fail("PR author identity is unreadable");
+  const actor = seams.run(GH, ["api", "user", "--jq", ".login"]);
+  const login = actor.stdout.trim();
+  if (actor.code !== 0 || login === "") return fail("acting maintainer identity could not be read");
+  for (const policy of policies) {
+    if (policy === undefined || !policy.allowedBases.map(stripHeads).includes(base) || !policy.allowedActors.some((item) => item.toLowerCase() === login.toLowerCase()) || !policy.allowedAuthors.some((item) => item.toLowerCase() === author.toLowerCase()) || policy.humanGatedBases.map(stripHeads).includes(base)) return fail(`actor '${login}', author '${author}' and base '${base}' are not jointly authorized by every trusted policy`);
+  }
+  if (pr.isCrossRepository !== false) return fail("cross-repository child PRs are not authorized");
+  return { name: "child authorization", ok: true, lines: [`child authorization: '${login}' may merge '${author}' child into exact base '${base}' under explicit trusted opt-in`] };
 }

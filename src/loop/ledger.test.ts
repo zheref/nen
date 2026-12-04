@@ -157,6 +157,11 @@ describe("parseLedger -- an unrecognised file is not a fresh start", () => {
     expect(parseLedger(JSON.parse(JSON.stringify(ledger())))).toEqual(ledger());
   });
 
+  it("retains the cap and claims when reading a legacy loop", () => {
+    const old = ledger({ contract: "nen.loop.iterate/v0.1", iterations: 2 });
+    expect(parseLedger(old)).toEqual(ledger({ iterations: 2 }));
+  });
+
   it("answers null for anything else, so the caller can refuse rather than overwrite", () => {
     for (const bad of [null, 3, "x", [], {}, { contract: "something.else/v1" }, { ...ledger(), cap: "3" }]) {
       expect(parseLedger(bad)).toBeNull();

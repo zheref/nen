@@ -798,7 +798,7 @@ describe("nen canon checkout + mirror's checkout form -- the refusals that come 
     writeRegistry(fx.root, { "owner/handbooks": "v1.2.0" });
     const result = await capture(["canon", "checkout", "--json"], fx.root);
     expect(result.code).toBe(1);
-    expect(json(result)).toMatchObject({ contract: "nen.canon.checkout/v0.1", ok: false, source: "owner/handbooks", ref: "v1.2.0", path: null, resolvedFrom: null, verified: null, failure: { code: "unresolvable" } });
+    expect(json(result)).toMatchObject({ contract: "nen.canon.checkout/v1", ok: false, source: "owner/handbooks", ref: "v1.2.0", path: null, resolvedFrom: null, verified: null, failure: { code: "unresolvable" } });
     expect(result.err.join("\n")).toMatch(/^nen: unresolvable: /);
     const text = await capture(["canon", "checkout"], fx.root);
     expect(text.out).toEqual(expect.arrayContaining(["source: owner/handbooks@v1.2.0", "checkout: (unresolved)", "  passed over: flag --canon-checkout (not given)"]));

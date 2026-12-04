@@ -33,6 +33,12 @@ export class SchemaError extends Error {
   }
 }
 
+export class SchemaFileAbsentError extends SchemaError {
+  constructor(path: string, detail: string) {
+    super(path, null, `no such file. ${detail}`);
+  }
+}
+
 export function describeValue(value: unknown): string {
   if (value === undefined) return "nothing (the field is absent)";
   if (value === null) return "null";

@@ -63,7 +63,7 @@ async function run(
   try {
     mkdirSync(join(dir, "nen"));
     for (const cwd of ["apps/web", "apps/admin", "apps/docs"]) mkdirSync(join(dir, cwd), { recursive: true });
-    writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project }));
+    writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project }));
     const out: string[] = [];
     const err: string[] = [];
     const io: Io = { out: (line): void => void out.push(line), err: (line): void => void err.push(line) };
@@ -144,7 +144,7 @@ describe("nen shu typecheck -- AC-1: a declared row runs and its status is the e
   it("--json carries the verb's own contract name", async () => {
     const result = await run(["typecheck", "--dry-run", "--json"]);
     const report = JSON.parse(result.out.join("\n")) as { contract: string; lane: string };
-    expect(report.contract).toBe("nen.shu.typecheck/v0.1");
+    expect(report.contract).toBe("nen.shu.typecheck/v1");
     expect(report.lane).toBe("web");
   });
 });

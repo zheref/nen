@@ -292,7 +292,7 @@ nen pr ready 42 --gh-repo owner/name --repo . --explain
 The ref is either `<CODE>#<N>` against the target repository's own product
 codes (`KP#42`, or `KP42` — the `#` is optional) or, as here, a bare number
 with `--gh-repo owner/name`. `--json` carries the same verdict behind a stable
-contract line, `"contract": "nen.pr.ready/v0.1",`. A non-zero exit never means
+contract line, `"contract": "nen.pr.ready/v1",`. A non-zero exit never means
 cleared: with no readable token the verdict is `unevaluated` at exit 1.
 The gate reads `aiReviewers` at the pinned PR base and default-branch tip;
 optional/off waive only consistently declared bots, with provenance and waivers
@@ -391,7 +391,7 @@ Every verb that reports something rather than just doing it supports
 two renderings, never two separate code paths that can drift apart. A
 machine caller — a CI job, an editor plugin, a script — gets a stable,
 versioned shape to parse (`nen pr ready`'s JSON carries a `contract` field,
-`"nen.pr.ready/v0.1"`, precisely so a consumer can tell a future breaking
+`"nen.pr.ready/v1"`, precisely so a consumer can tell a future breaking
 change from a compatible one). A human at a terminal gets a plain-text
 verdict and, on request (`--explain`), the full table of conditions in the
 order they're evaluated, including which ones the gate does *not* decide.
@@ -479,10 +479,10 @@ it stays pending and holds every pull request's checks with it.
 
 ## The verb surface
 
-`nen --help` lists every command family (51); each
+`nen --help` lists every command family (52); each
 family's own `--help` (`nen pr --help`, `nen board --help`, ...) documents
 its verbs and flags in full. [`docs/USAGE.md`](docs/USAGE.md) documents all
-193 verbs outside the binary — each one's purpose, arguments, exit codes and
+195 verbs outside the binary — each one's purpose, arguments, exit codes and
 `--json` shape — plus the conventions they share and the developer workflows
 they compose into. The families group roughly as:
 
@@ -596,8 +596,13 @@ bun run typecheck && bun run lint && bun run test   # or: bun src/index.ts dev t
 ```
 
 Tests live beside their sources (`src/**/*.test.ts`). `bun run test` runs them
-under vitest, the declared harness and the only runner CI runs. Bun's own
-`bun test` runs the same files, and the two report the same count, file for
+under Vitest, the declared harness and the only runner CI runs. On a desktop,
+Vitest defaults to two workers per run, including Nen's focused tests and full
+coverage. Check the `nen test workers: maxWorkers=2` startup line. On a bigger
+machine, run `bun run test -- --maxWorkers=4` or see the
+[test-worker guide](docs/test-workers.md) for Nen command overrides.
+
+Bun's own `bun test` runs the same files, and the two report the same count, file for
 file. Nothing runs `bun test` automatically, so it stays green only if you run
 it before opening a PR ([#280](https://github.com/zheref/nen/issues/280)).
 Three bun differences have broken it:

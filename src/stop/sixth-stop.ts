@@ -1,3 +1,4 @@
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { VerbUsageError } from "../cli/command.js";
@@ -12,7 +13,7 @@ import type { ReadyReport } from "../verbs/pr_ready.js";
 import { DEFAULT_WATCH_INTERVAL_MS, PR_MIN_INTERVAL_MS, readWatchMonitor } from "../watch/policy.js";
 import { readPrompt, type PromptIdentity } from "./prompt.js";
 
-const CONTRACT = "nen.stop.sixth-stop/v0.1";
+const CONTRACT = "nen.stop.sixth-stop/v1";
 const MAX_RECORD_BYTES = 256 * 1024;
 const TERMINAL_CHECKS = new Set(["NEUTRAL", "CANCELLED", "SKIPPED", "FAILURE"]);
 
@@ -194,7 +195,8 @@ function readRecord(path: string, identity: PromptIdentity, repo: string, kind: 
   }
   if (!info.isFile() || info.size > MAX_RECORD_BYTES) throw new Error(`sixth-stop record is not a small regular file: ${path}`);
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!isRecord(value) || value["contract"] !== CONTRACT || value["kind"] !== kind || value["repo"] !== repo.toLowerCase() || value["effort"] !== identity.effort
+  // Accept the earlier id only for records already stored on disk.
+  if (!isRecord(value) || (value["contract"] !== CONTRACT && value["contract"] !== LEGACY_STATE_IDS.stopSixth) || value["kind"] !== kind || value["repo"] !== repo.toLowerCase() || value["effort"] !== identity.effort
     || value["pr"] !== identity.pr || value["head"] !== identity.head || value["gate"] !== identity.gate
     || typeof value["at"] !== "string" || !Number.isFinite(Date.parse(value["at"]))) {
     throw new Error(`sixth-stop record malformed or mismatched: ${path}`);

@@ -1129,6 +1129,12 @@ export const NEN_VERB_TABLE: Readonly<Record<string, NenFamilyEntry>> = {
   // zheref/nen#603: --paths-from reads one caller-named declaration file (a
   // bounded regular-file read); nothing is written in any flag combination.
   gate: { subcommands: { derive: RO("derives a gate from a changed-file set -- computation plus reads only: git for --range, and the caller-named --files-from / --paths-from files") } },
+  goal: {
+    subcommands: {
+      check: GATED(["--hook"], "hook adapters write session state and evidence; ordinary checks only read"),
+      freeze: MUT("creates an immutable session scope snapshot"),
+    },
+  },
   idea: { subcommands: { file: DRY("creates a GitHub issue unless --dry-run is given") } },
   issue: {
     subcommands: {

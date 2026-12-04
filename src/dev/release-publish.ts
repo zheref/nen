@@ -461,7 +461,7 @@ export function publish(options: Options, run: Run = defaultRun, io: Io = defaul
   // defect whichever mode found it.
   const ignore = readIgnoreOption(options);
   if (options.dryRun) {
-    io.out(options.json ? JSON.stringify({ schema: "nen.dev.release-publish/v0.1", sent: false, ...p, privateNameCheck: null }) : renderPlan(p, source, options));
+    io.out(options.json ? JSON.stringify({ schema: "nen.dev.release-publish/v1", sent: false, ...p, privateNameCheck: null }) : renderPlan(p, source, options));
     return 0;
   }
   const auth = run("gh", ["auth", "status", "--hostname", GITHUB_HOST], options.repo);
@@ -520,7 +520,7 @@ export function publish(options: Options, run: Run = defaultRun, io: Io = defaul
   );
   for (const line of privateNameLines(privateNameCheck, target, "release-publish")) io.err(line);
   if (blocksWrite(privateNameCheck)) {
-    if (options.json) io.out(JSON.stringify({ schema: "nen.dev.release-publish/v0.1", sent: false, slug: p.slug, tag: p.tag, privateNameCheck }));
+    if (options.json) io.out(JSON.stringify({ schema: "nen.dev.release-publish/v1", sent: false, slug: p.slug, tag: p.tag, privateNameCheck }));
     return blockingExit(privateNameCheck);
   }
   const dir = mkdtempSync(join(tmpdir(), "nen-release-notes-"));
@@ -535,7 +535,7 @@ export function publish(options: Options, run: Run = defaultRun, io: Io = defaul
     if (created.status !== 0) throw new Refusal(`'gh release create ${p.tag}' failed: ${created.stderr.trim() || `exit ${created.status}`}`, 2);
     const url = created.stdout.trim().split("\n").pop() ?? "";
     io.out(options.json
-      ? JSON.stringify({ schema: "nen.dev.release-publish/v0.1", sent: true, slug: p.slug, tag: p.tag, derived: p.derived, latest: p.latest, url, privateNameCheck })
+      ? JSON.stringify({ schema: "nen.dev.release-publish/v1", sent: true, slug: p.slug, tag: p.tag, derived: p.derived, latest: p.latest, url, privateNameCheck })
       : `published ${p.tag}${p.derived ? " (derived)" : ""}: ${url}`);
     return 0;
   } finally {

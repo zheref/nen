@@ -379,10 +379,10 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- what the port adds", REAL_PROCESS_SUI
 describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", REAL_PROCESS_SUITE_OPTIONS, () => {
   it("a record with a malformed optional field is refused (1), never coerced to null", async () => {
     const record = join(C, ".git", STATE_FILE);
-    writeFileSync(record, JSON.stringify({ contract: "nen.wc.swap.state/v0.1", target: W, branch: "feat", mode: "view", home: "main", homeSha: headOf(C), parked: 123 }));
+    writeFileSync(record, JSON.stringify({ contract: "nen.wc.swap.state/v1", target: W, branch: "feat", mode: "view", home: "main", homeSha: headOf(C), parked: 123 }));
     const run = await wc(["swap", "--return"], C);
     expect(run.code).toBe(1);
-    expect(run.err).toMatch(/is not a nen\.wc\.swap\.state\/v0\.1 document/);
+    expect(run.err).toMatch(/is not a nen\.wc\.swap\.state\/v1 document/);
     expect(existsSync(record)).toBe(true);
     rmSync(record);
   });
@@ -406,7 +406,14 @@ describe.skipIf(!HAVE_GIT)("nen wc swap -- the review findings on #242", REAL_PR
     expect(run.code).toBe(0);
     expect(run.out).toContain("Package.resolved");
     const leftovers = mustGit(C, ["rev-parse", "--git-common-dir"]);
-    expect(readFileSync(join(C, leftovers, STATE_FILE), "utf8")).toMatch(/"mode": "view"/);
+    const state = join(C, leftovers, STATE_FILE);
+    const current = readFileSync(state, "utf8");
+    expect(current).toMatch(/"mode": "view"/);
+    expect(current).toContain("nen.wc.swap.state/v1");
+    const legacy = current.replace("nen.wc.swap.state/v1", "nen.wc.swap.state/v0.1");
+    writeFileSync(state, legacy);
+    expect((await wc(["swap", "--status"], C)).code).toBe(0);
+    expect(readFileSync(state, "utf8")).toBe(legacy);
     expect(existsSync(join(C, ".git", `${STATE_FILE}.lock`))).toBe(false);
     expect((await wc(["swap", "--return"], C)).code).toBe(0);
     expect(readFileSync(join(C, "Package.resolved"), "utf8")).toBe("{ \"local\": true }\n");
