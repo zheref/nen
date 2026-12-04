@@ -69,7 +69,7 @@ import { plainLine } from "../cli/plain.js";
 import { prReady, defaultDeps } from "../verbs/pr_ready.js";
 import { targetFromRemote, TargetError, type Target } from "../github/target.js";
 
-export const MERGE_UNIT_CONTRACT = "nen.pr.merge-unit/v0.1";
+export const MERGE_UNIT_CONTRACT = "nen.pr.merge-unit/v1";
 
 /** `gh pr merge` refused (branch protection, a required review, ...). Distinct from every other code this family uses. */
 export const EXIT_GH_REFUSED = 5;

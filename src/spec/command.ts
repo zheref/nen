@@ -172,19 +172,19 @@ due         Per family of nen/repos.json families[] (or --family's one), each
             is current.
 
 --json shapes (key order as listed):
-  number:     { contract: "nen.spec.number/v0.1", repo, target, layout, base, baseSource, baseSha, openPrs, taken, collisions, next, reason }
-  check:      { contract: "nen.spec.check/v0.1", repo, mode, path, files, vocabulary, requirements, markers, open, ranked, tasks, findings, counts }
-  cite-check: { contract: "nen.spec.cite-check/v0.1", repo, folder, checkouts, at, verifyExcerpt, members, citations, counts }
-  index:      { contract: "nen.spec.index/v0.1", repo, layout, path, rows, ignored, state, action, reason }
-  inventory:  { contract: "nen.spec.inventory/v0.1", verdict, repo, origin, lane, cwd, scenario, handbook, sha, membership, excluded, rows, totals, unread, reason }
-  diff:       { contract: "nen.spec.diff/v0.1", verdict, from, to, origin, added, removed, changed, counts, reason }
-  converge:   { contract: "nen.spec.converge/v0.1", verdict, repo, folder, inventory, member, citations, gaps, unrequested, unrequestedReason, claims, writes, action, counts, reason }
-  coverage:   { contract: "nen.spec.coverage/v0.1", form: "capture", verdict, repo, layout, folders, members, markers, reason }
-              { contract: "nen.spec.coverage/v0.1", form: "delivery", verdict, issueBody, prBody, testReport, section, criteria, outside, counts, reason }
-  parity:     { contract: "nen.spec.parity/v0.1", verdict, repo, scope, members, folders, rows, counts, live, reason }
-  tasks:      { contract: "nen.spec.tasks/v0.1", verdict, repo, folder, spec, groups, order, reason }
-  trace:      { contract: "nen.spec.trace/v0.1", verdict, repo, family, members, path, rows, action, reason }
-  due:        { contract: "nen.spec.due/v0.1", verdict, repo, families, counts, reason }`;
+  number:     { contract: "nen.spec.number/v1", repo, target, layout, base, baseSource, baseSha, openPrs, taken, collisions, next, reason }
+  check:      { contract: "nen.spec.check/v1", repo, mode, path, files, vocabulary, requirements, markers, open, ranked, tasks, findings, counts }
+  cite-check: { contract: "nen.spec.cite-check/v1", repo, folder, checkouts, at, verifyExcerpt, members, citations, counts }
+  index:      { contract: "nen.spec.index/v1", repo, layout, path, rows, ignored, state, action, reason }
+  inventory:  { contract: "nen.spec.inventory/v1", verdict, repo, origin, lane, cwd, scenario, handbook, sha, membership, excluded, rows, totals, unread, reason }
+  diff:       { contract: "nen.spec.diff/v1", verdict, from, to, origin, added, removed, changed, counts, reason }
+  converge:   { contract: "nen.spec.converge/v1", verdict, repo, folder, inventory, member, citations, gaps, unrequested, unrequestedReason, claims, writes, action, counts, reason }
+  coverage:   { contract: "nen.spec.coverage/v1", form: "capture", verdict, repo, layout, folders, members, markers, reason }
+              { contract: "nen.spec.coverage/v1", form: "delivery", verdict, issueBody, prBody, testReport, section, criteria, outside, counts, reason }
+  parity:     { contract: "nen.spec.parity/v1", verdict, repo, scope, members, folders, rows, counts, live, reason }
+  tasks:      { contract: "nen.spec.tasks/v1", verdict, repo, folder, spec, groups, order, reason }
+  trace:      { contract: "nen.spec.trace/v1", verdict, repo, family, members, path, rows, action, reason }
+  due:        { contract: "nen.spec.due/v1", verdict, repo, families, counts, reason }`;
 
 const OWNED: Readonly<Record<string, readonly Subcommand[]>> = {
   layout: ["number", "index", "coverage", "parity", "trace", "tasks"],

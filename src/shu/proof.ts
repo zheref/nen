@@ -33,8 +33,8 @@ import { NEN_DIR, workingTreeHash } from "../repo/tree.js";
 import { normalizeEol, type Seams } from "../seam/exec.js";
 import { VerbUsageError } from "../cli/command.js";
 
-/** `nen.shu.proof/v0.1` -- one versioned contract string, as everywhere here. */
-export const PROOF_CONTRACT = "nen.shu.proof/v0.1";
+/** `nen.shu.proof/v1` -- one versioned contract string, as everywhere here. */
+export const PROOF_CONTRACT = "nen.shu.proof/v1";
 
 /** The one verb that writes a proof. A test is not a build; only this is. */
 export const PROOF_VERB = "build";

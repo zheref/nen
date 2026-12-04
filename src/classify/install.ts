@@ -216,7 +216,7 @@ export function runInstall(context: CommandContext): number {
 
   let landedState: LandedState | null = null;
   const body = (written: WriteResult | null, synced: SyncReport | null): unknown => ({
-    contract: "nen.classify.install/v0.1",
+    contract: "nen.classify.install/v1",
     mode,
     labelsFile: declared.path,
     dryRun,

@@ -91,6 +91,7 @@ describe("the sidecar", () => {
   });
   it("reads back what was written, and refuses anything else by reason", () => {
     expect(parseSidecar(JSON.stringify(SIDECAR))).toEqual(SIDECAR);
+    expect(parseSidecar(JSON.stringify({ ...SIDECAR, contract: "nen.shu.coverage-capture/v0.1" }))).toEqual(SIDECAR);
     expect(parseSidecar("{")).toBe("it is not JSON");
     expect(parseSidecar("[]")).toBe("it is not an object");
     expect(parseSidecar(JSON.stringify({ ...SIDECAR, contract: "x" }))).toMatch(/contract/);

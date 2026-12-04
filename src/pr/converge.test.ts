@@ -143,7 +143,7 @@ describe("nen pr converge", () => {
     const result = await run(prCommand, ["pr", "converge", "--target", "o/n", "--pr", "5"], [view(body, [ref(12)]), issueRead(12, ISSUE_BODY)], { json: true });
     expect(result.code).toBe(1);
     const report = JSON.parse(result.out) as { contract: string; pr: number; headSha: string; closingIssues: unknown[]; blocking: string[]; verifiable: boolean };
-    expect(report.contract).toBe("nen.pr.converge/v0.1");
+    expect(report.contract).toBe("nen.pr.converge/v1");
     expect(report.pr).toBe(5);
     expect(report.headSha).toBe("abc1234");
     expect(report.closingIssues).toEqual([{ issue: "o/n#12", criteria: 2, verifiable: true, unrecognised: [] }]);
@@ -247,7 +247,7 @@ describe("nen issue criteria", () => {
     expect(result.out.split("\n")).toEqual(["2 AC row(s), 0 duplicate id(s) -- o/n#12", "AC-1 line 3: lists rows", "AC-2 line 4: exits 2 unread"]);
     const json = await run(issueCommand, ["issue", "criteria", "--ref", "NN#12", "--target", "o/n"], [issueRead(12, ISSUE_BODY)], { json: true });
     const report = JSON.parse(json.out) as { contract: string; verifiable: boolean; source: { kind: string; number: number } };
-    expect(report.contract).toBe("nen.issue.criteria/v0.1");
+    expect(report.contract).toBe("nen.issue.criteria/v1");
     expect(report.verifiable).toBe(true);
     expect(report.source).toEqual({ kind: "issue", ref: "NN#12", target: "o/n", number: 12 });
   });

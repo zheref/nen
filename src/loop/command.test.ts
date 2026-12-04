@@ -227,7 +227,7 @@ describe("nen loop iterate -- izanagi's cap, enforced across a loop", () => {
     });
     expect(result.code).toBe(0);
     const document = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
-    expect(document["contract"]).toBe("nen.loop.iterate/v0.1");
+    expect(document["contract"]).toBe("nen.loop.iterate/v1");
     expect(document["claimed"]).toBe(true);
     expect(document["capReached"]).toBe(false);
     expect(document["iterations"]).toBe(1);
@@ -288,7 +288,7 @@ describe("nen loop iterate -- izanagi's cap, enforced across a loop", () => {
       repoFlag: root,
     });
     expect(result.code).toBe(2);
-    expect(result.err.join("\n")).toContain("is not a 'nen.loop.iterate/v0.1' ledger");
+    expect(result.err.join("\n")).toContain("is not a 'nen.loop.iterate/v1' ledger");
   });
 });
 

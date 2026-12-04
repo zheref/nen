@@ -28,13 +28,13 @@ import { failuresFirst, type TestCase, type TestCounts } from "./shape.js";
 /**
  * The contract string, restated rather than imported from ../run.ts.
  *
- * ../run.ts's `contractName` produces `nen.shu.<verb>/v0.1` for a verb, and
+ * ../run.ts's `contractName` produces `nen.shu.<verb>/v1` for a verb, and
  * that module imports the subprocess seam -- so importing it here would put the
  * seam on the import path of every module under this directory. The two
  * spellings are pinned against each other by a test instead, exactly as
  * ../coverage/report.ts's is.
  */
-export const TEST_REPORT_CONTRACT = "nen.shu.test-report/v0.1";
+export const TEST_REPORT_CONTRACT = "nen.shu.test-report/v1";
 
 /** Which artifact was parsed, and what nen read it as. */
 export interface TestReportSource {

@@ -5,7 +5,7 @@
 // replaced the last, and a Stop hook could ring for the final gate only.
 //
 // THE SHAPE. Every mark ALSO writes `<git-common-dir>/.nen/marks/<effort>/<gate>.json`
-// (../ledger/roots.json's `marks`), contract `nen.stop.mark/v0.3`: the v0.2 keys,
+// (../ledger/roots.json's `marks`), contract `nen.stop.mark/v1`: the v0.2 keys,
 // every one present, plus `effort`. `<effort>` is the effort id percent-encoded by
 // the one encoder (../ledger/effort.ts), or `_` for a stop named with no effort --
 // `_` is outside the effort-id grammar, so it never collides with one. `<gate>` is
@@ -16,10 +16,8 @@
 // THE COMMON DIR, so a marker written in a worktree survives that worktree's
 // removal (AC-4); outside git, `<--repo>/.nen/marks/`, the documented exception.
 //
-// BACKWARD COMPATIBLE. `.nen/last-stop.json` under --repo keeps being written
-// byte-for-byte as before (v0.1, or v0.2 when the stop says more), and `stop show`
-// keeps reading it, so a hook that reads only the single file sees nothing change
-// (it still rings for the latest stop). `stop list` reads both, and lists the
+// `.nen/last-stop.json` under --repo keeps pointing to the latest stop and
+// uses the same full v1 shape as the per-gate files. `stop list` reads both and lists the
 // single file as `legacy` only when no per-gate marker is the same stop (same
 // `at`, `gate` and `who`) -- a marker an older build wrote still reads.
 
@@ -46,8 +44,8 @@ import { MARKER_FILE, parseMarker } from "./marker.js";
  */
 export const LATEST_DIR = ".latest";
 
-/** `nen.stop.list/v0.1` -- `nen stop list --json`'s document. */
-export const STOP_LIST_CONTRACT = "nen.stop.list/v0.1";
+/** `nen.stop.list/v1` -- `nen stop list --json`'s document. */
+export const STOP_LIST_CONTRACT = "nen.stop.list/v1";
 /** The effort directory of a stop marked with no `--effort`. Outside the effort-id grammar. */
 export const NO_EFFORT_DIR = "_";
 /** The file of a stop marked with no `--gate`. */

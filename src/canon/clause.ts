@@ -33,7 +33,7 @@ import { isAbsolute, resolve } from "node:path";
 import { GIT, type Seams } from "../seam/exec.js";
 import { globToRegex } from "./markdown.js";
 
-export const CLAUSE_CHECK_CONTRACT = "nen.canon.clause-check/v0.1";
+export const CLAUSE_CHECK_CONTRACT = "nen.canon.clause-check/v1";
 
 /** A tooling failure: the check could not look. Exit 2. */
 export class ClauseWiringError extends Error {

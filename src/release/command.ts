@@ -218,7 +218,7 @@ unit-check:
   the message names the exact key to add, because "everything is outside
   the unit" and "everything is inside it" are both a guess this verb
   refuses to make about a boundary the repository never drew.
-  --json: '{ contract: "nen.release.unit-check/v0.1", target, pr,
+  --json: '{ contract: "nen.release.unit-check/v1", target, pr,
   unitPaths, keyedPaths, changedFiles, outsideUnit, keyScopedViolations, ok,
   linedPaths, lineScopedViolations, deletionOnlyPaths }'.`;
 

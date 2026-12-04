@@ -25,7 +25,7 @@ describe("durable explicit prompt receipts", () => {
       expect(await runFamily(stopCommand, ["stop", "--prompt-shown", "--effort", "effort", "--pr", "7", "--head", identity.head, "--gate", "G4"], root, false, io, seams)).toBe(0);
       const path = recordPrompt(seams, root, identity);
       const receipt = JSON.parse(readFileSync(path, "utf8"));
-      expect(receipt.contract).toBe("nen.stop.prompt/v0.1");
+      expect(receipt.contract).toBe("nen.stop.prompt/v1");
       expect(await runFamily(stopCommand, ["stop", "clear", "--gate", "G4", "--effort", "effort"], root, false, io, seams)).toBe(0);
       const built = await effortsFromRun({ contract: RUN_CONTRACT, id: "run", repo: "owner/repo", startedAt: new Date().toISOString(), idleAnswers: null, parked: [], prs: [{ issue: "NN#1", pr: 7, base: "main", branch: "branch", kind: "delivery", head: identity.head, effort: identity.effort, recordedAt: new Date().toISOString() }] }, {
         promptGate: "G4", readPr: () => ({ ok: true, pr: { state: "open", base: "main", headRef: "branch", head: identity.head, createdAt: null } }), readiness: async () => ({ ok: true, ready: true }), marker: (branch, proof) => markerForBranch(seams, root, branch, proof),
@@ -33,6 +33,11 @@ describe("durable explicit prompt receipts", () => {
       expect(built.efforts[0]?.prompted).toBe(true);
       expect(computeSlots(built.efforts, { local: 2, ci: 2 }).local.occupied).toBe(0);
       expect(markerForBranch(seams, root, "branch", identity)).toMatchObject({ ok: true, present: true });
+      const legacy = JSON.stringify({ ...receipt, contract: "nen.stop.prompt/v0.1" });
+      writeFileSync(path, legacy);
+      expect(readPrompt(seams, root, identity)).toMatchObject({ ok: true, present: true });
+      expect(recordPrompt(seams, root, identity)).toBe(path);
+      expect(readFileSync(path, "utf8")).toBe(legacy);
       for (const changed of [{ effort: "foreign" }, { pr: 8 }, { head: "b".repeat(40) }, { gate: "G2" }]) expect(readPrompt(seams, root, { ...identity, ...changed }).ok).toBe(false);
       for (const contract of [undefined, "nen.stop.prompt/v0.9"]) {
         writeFileSync(path, JSON.stringify({ ...receipt, contract }));

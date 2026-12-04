@@ -1187,7 +1187,7 @@ describe("earlierRoundCheckWanted -- the narrowing that keeps the walk at zero c
 
   it("wants nothing when no declared reviewer has a round_check_pattern", () => {
     const plain = parseGateIdentities("/f/nen/gates.json", {
-      version: 1,
+      $schema: "nen.gates/v1", version: 1,
       reviewers: [{ name: "a", login_pattern: { pattern: "^a$", ignoreCase: true } }],
       default_approvers: ["a"],
       base_reviewers: ["a"],

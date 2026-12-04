@@ -184,6 +184,7 @@ describe("nen stop --mark -- the marker a host hook rings off", () => {
       // not a "roughly now": a freshness window a host hook checks has to be
       // provable rather than raced.
       at: "2026-01-01T00:00:00.000Z",
+      title: null, body: null, reportUrl: null, options: null, proposedIssue: null, effort: null,
     });
   });
 
@@ -202,7 +203,7 @@ describe("nen stop --mark -- the marker a host hook rings off", () => {
     // Coupled to the file rather than restated, so neither can move alone.
     const root = mkdtempSync(join(tmpdir(), "nen-stop-mark-"));
     await capture(["stop", "--mark"], root);
-    const documented = /\{ ([a-z, ]+) \}/.exec(stopCommand.usage)?.[1]?.split(", ") ?? [];
+    const documented = /\{ ([A-Za-z,\s]+) \}/.exec(stopCommand.usage)?.[1]?.replace(/\s+/g, " ").split(", ") ?? [];
     expect(documented).toEqual(Object.keys(marker(root)));
     expect(stopCommand.usage).toContain(STOP_MARK_CONTRACT);
   });

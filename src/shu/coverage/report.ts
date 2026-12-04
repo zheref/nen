@@ -36,7 +36,7 @@ import type { CoverageCounts, CoverageMeasure, CoverageTarget } from "./shape.js
  * instead, the same way ../render.ts's placeholder list is pinned against the
  * pack's.
  */
-export const COVERAGE_CONTRACT = "nen.shu.coverage/v0.1";
+export const COVERAGE_CONTRACT = "nen.shu.coverage/v1";
 
 export interface CoverageThreshold {
   readonly value: number;

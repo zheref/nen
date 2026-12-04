@@ -18,7 +18,7 @@ import { emit, refuseExtraPositionals, requireSubcommand, type Command, type Com
 import { assertRepoRoot } from "../repo/root.js";
 import { GATES, loadDecisions, type DecisionMatrix } from "../schema/decisions.js";
 
-export const DECISIONS_SUMMARY_CONTRACT = "nen.decisions.summary/v0.1";
+export const DECISIONS_SUMMARY_CONTRACT = "nen.decisions.summary/v1";
 
 const CLASSES = ["autonomous", "ask-once-per-run", "human-gate"] as const;
 

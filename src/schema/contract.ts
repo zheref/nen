@@ -62,9 +62,10 @@
 // rather than the repository's. Every block therefore also carries its `raw`
 // record, exactly as the file states it.
 //
-// A `$`-PREFIXED KEY IS METADATA (`$schema`, `$comment`), read by nobody and
+// A `$`-PREFIXED KEY IS GENERALLY METADATA (`$comment`, for example) and
 // preserved by `raw` -- the same convention every loader in this family follows.
 
+import { checkNenSchema, zeroMajorPin } from "./schema-id.js";
 import {
   describeValue,
   optionalString,
@@ -2988,6 +2989,7 @@ export function parseContract(
   value: unknown,
 ): RepositoryContract {
   const raw = requireRecord(path, "(root)", value);
+  checkNenSchema(path, raw["$schema"], "nen.contract/v1", zeroMajorPin(raw));
   const hasDependency = raw["dependency"] !== undefined && raw["dependency"] !== null;
   const hasProject = raw["project"] !== undefined && raw["project"] !== null;
   const hasMechanical = raw["mechanical"] !== undefined && raw["mechanical"] !== null;
@@ -3009,13 +3011,7 @@ export function parseContract(
   return {
     path,
     location,
-    // `$schema` IS A `$`-KEY LIKE EVERY OTHER, and this loader's header says
-    // those are "read by nobody". Requiring it to be a STRING made it the one
-    // `$`-key that could FAIL a document -- a repository whose `$schema` is an
-    // object (a JSON Schema written inline, a `{"id": …, "version": …}` pair)
-    // would be refused over a field nen does not use. It is surfaced when it
-    // happens to be a string, ignored otherwise, and preserved either way by
-    // `raw`, which is what every other `$`-key already gets.
+    // A Nen id was checked above. Other schema metadata is preserved in raw.
     schema: typeof raw["$schema"] === "string" && raw["$schema"] !== "" ? raw["$schema"] : null,
     dependency: hasDependency ? parseDependencyBlock(path, raw["dependency"]) : null,
     project: hasProject ? parseProjectBlock(path, raw["project"]) : null,

@@ -24,7 +24,7 @@ import { excerptOf } from "./citecheck.js";
 import { readMembership, type Membership, type MembershipSource, type Unread } from "./membership.js";
 import { globMatcher, lineCount, type GlobMatcher, type MemberTree } from "./tree.js";
 
-export const SPEC_INVENTORY_CONTRACT = "nen.spec.inventory/v0.1";
+export const SPEC_INVENTORY_CONTRACT = "nen.spec.inventory/v1";
 
 export type InventoryVerdict = "read" | "partial" | "could-not-read";
 export type CaseDetector = "swift-test" | "junit" | "js-test";

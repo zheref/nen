@@ -223,7 +223,7 @@ describe("nen schema check's nen/workflow.json#idle row", () => {
   }
   const row = (root: string): SchemaCheck | undefined => checkTaxonomy({ repoFlag: root }).checks.find((check) => check.file === "nen/workflow.json#idle");
   const matrix = {
-    contract: "nen.decisions/v0.1",
+    contract: "nen.decisions/v1",
     rows: [
       { id: "pick-surface", class: "ask-once-per-run", preferred: [{ key: "a", label: "Take a", command: "nen a" }] },
       { id: "merge-main", class: "human-gate", gate: "G4" },

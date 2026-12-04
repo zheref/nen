@@ -438,7 +438,7 @@ export const defaultDeps: PrReadyDeps = {
 // privileged among thirty-odd verbs, and a provenance line on every invocation
 // of one of them is a line the other thirty would each have to justify not
 // printing. The report carries it; a caller that wants it reads the report.
-export const CONTRACT = "nen.pr.ready/v0.1";
+export const CONTRACT = "nen.pr.ready/v1";
 
 export type Verdict = "ready" | "not-ready" | "unevaluated" | "merged" | "closed";
 
@@ -1475,7 +1475,7 @@ export function renderExplain(report: ReadyReport): string[] {
 export const EXIT_HEAD_MISMATCH = 8;
 
 /** The contract of the one document a head mismatch prints under `--json`. */
-export const HEAD_MISMATCH_CONTRACT = "nen.pr.ready.head-mismatch/v0.1";
+export const HEAD_MISMATCH_CONTRACT = "nen.pr.ready.head-mismatch/v1";
 
 // `--require-head` takes a full or abbreviated commit SHA. Seven hex digits is
 // git's own default abbreviation and the shortest a caller would paste; forty is
@@ -2279,7 +2279,7 @@ export interface HeadMismatchReport {
 /**
  * Print a head mismatch and return EXIT_HEAD_MISMATCH. Under `--json` it is its
  * OWN document with its OWN contract string -- deliberately NOT a
- * `nen.pr.ready/v0.1` report with an invented verdict, because that contract's
+ * `nen.pr.ready/v1` report with an invented verdict, because that contract's
  * `verdict` is a closed set of three and a consumer that meets anything else
  * must stop. A consumer that does not know this contract stops too, which is
  * the right reaction to "no verdict". In the other modes it is one line on

@@ -402,7 +402,7 @@ version-collision:
   piece of evidence -- a failed, capped or over-budget read, or anything that
   moved between the two passes. Read-only. Exit 0 clear or not-applicable; 1
   collision or unknown; 2 usage; 8 head-mismatch. --json: { contract:
-  'nen.pr.version-collision/v0.1', status, line, judgedHead, base, default,
+  'nen.pr.version-collision/v1', status, line, judgedHead, base, default,
   policySource, policy, proposedVersion, collisions[] (kind base | unbumped
   | peer), missing[], inventory, warnings, notes, ref, repo, pr,
   evaluatedAt, generator }.
@@ -421,7 +421,7 @@ staleness:
 sections:
   resolve reads caller-owned sections[], footer[], families{}, precedence[],
   variants{"<kind>.<family>": [ids]} and max. The JSON contract is
-  'nen.pr.sections/v0.1'. --with admits sections whose 'when' names a run fact;
+  'nen.pr.sections/v1'. --with admits sections whose 'when' names a run fact;
   --overrides reads workflow.json's pr.sections cell map. Only reader sections
   count against the catalogue max; footer blocks remain outside it.
   family counts distinct taxonomy job keys; ties use catalogue precedence.
@@ -529,7 +529,7 @@ converge:
   'pr merge --delivery' gates on the same criteria and links conjuncts. --json: '{ contract, composite: true, target,
   pr, url, headSha, requiredHead, base, closingSource, ready, conjuncts: [{
   name, ok, lines }], blocking }'. Otherwise --json: '{
-  contract: "nen.pr.converge/v0.1", target, pr, url, headSha, base,
+  contract: "nen.pr.converge/v1", target, pr, url, headSha, base,
   closingSource, verifiable, closingIssues: [{ issue, criteria, verifiable,
   unrecognised }], criteria: [{ issue, id, text, coverage, word, evidence,
   rows, raw }], unrequested: [{ line, word, evidence, problem }], unmatched: [{
@@ -661,7 +661,7 @@ edit-body:
   next. --dry-run still performs that certifying read (this verb is not
   network-free) and the private-name guard (PRIVATE-NAME FLAGS above), then
   prints the target, the number, the byte count and the first and last line
-  of the body instead of writing. --json: '{ contract: "nen.pr.edit-body/v0.1",
+  of the body instead of writing. --json: '{ contract: "nen.pr.edit-body/v1",
   target, number, bytes, written, dryRun, privateNameCheck }'. Exit 4: the
   guard refused, nothing written.
 
@@ -723,7 +723,7 @@ mark-ready:
   --dry-run             The read and every refusal above still run; prints
                         the exact 'gh api graphql' mutation argv and sends
                         nothing.
-  --json: '{ contract: "nen.pr.mark-ready/v0.1", status, ok, target, number,
+  --json: '{ contract: "nen.pr.mark-ready/v1", status, ok, target, number,
   url, stateBefore, wasDraft, isDraft, requiredHead, headBefore, headAfter,
   headMoved, sent, dryRun, mutationArgv, message }'.
 
@@ -748,7 +748,7 @@ threads:
   Exit codes, as a published contract: 0 done; 1 the API refused; 2 usage;
   3 the thread is ALREADY RESOLVED, named, with nothing sent; 4 no such
   thread on this pull request, named; 5 the credential could not
-  authenticate. --json: '{ contract: "nen.pr.threads/v0.1", target, pr,
+  authenticate. --json: '{ contract: "nen.pr.threads/v1", target, pr,
   head, thread, replied, resolved, dryRun, threads[] }'.
   'settle --from <file.json>' settles a BATCH (zheref/nen#230): the thread
   list is walked ONCE, then one reply and one resolve mutation per entry, in
@@ -782,7 +782,7 @@ threads:
   planned); 3 every other entry settled and at least one was already
   resolved; 1 / 5 the batch stopped on an API refusal / an authentication
   failure; 4 the pull request itself is not visible; 2 as above. --json:
-  '{ contract: "nen.pr.threads-settle/v0.1", target, pr, head, from, dryRun,
+  '{ contract: "nen.pr.threads-settle/v1", target, pr, head, from, dryRun,
   ok, stoppedAt, entries[]: { thread, disposition, replied, resolved,
   bodyBytes, bodyFrom, replyArgv, resolveArgv, error } }', disposition one of
   resolved, replied, already-resolved, failed, not-attempted, planned.
@@ -926,7 +926,7 @@ merge:
   its stderr and the exact command are printed for a human; 6 gh could
   not be RUN at all (not on PATH, no permission) -- distinct from 5,
   which means gh ran and said no.
-  --json: '{ contract: "nen.pr.merge-unit/v0.1", target, pr, ready,
+  --json: '{ contract: "nen.pr.merge-unit/v1", target, pr, ready,
   bodyOk, unitOk, pinOk, wholeOk, ok, ran, spawnFailed, judgedHead, state,
   mergeArgv, gates: [{ name, ok, lines }] }'.
   --require-head is refused (exit 2) with --release-unit.
@@ -999,7 +999,7 @@ merge --delivery (zheref/nen#286):
   apart by 'refused by ruling' on stdout and refused: true in --json, where
   a usage error writes only stderr; 5 gh refused the merge; 6 gh could not
   be run; 7 MERGED WITHOUT AUTHORITY -- tell the maintainer.
-  --json: '{ contract: "nen.pr.merge-delivery/v0.1", target, pr, base,
+  --json: '{ contract: "nen.pr.merge-delivery/v1", target, pr, base,
   baseOk, refused, defaultBranch, configuredBase, baseCommitBase,
   defaultBranchBase, baseProtected, baseRulesets (distinct ruleset_id),
   ready, pinOk, bodyOk, criteriaOk, linksOk, wholeOk, ok, ran, spawnFailed, judgedHead,
@@ -2554,7 +2554,7 @@ function editBody(context: CommandContext): number {
     if (context.json) {
       context.io.out(
         JSON.stringify(
-          { contract: "nen.pr.edit-body/v0.1", target: target.slug, number: pr, bytes, written: false, dryRun, privateNameCheck },
+          { contract: "nen.pr.edit-body/v1", target: target.slug, number: pr, bytes, written: false, dryRun, privateNameCheck },
           null,
           2,
         ),
@@ -2567,7 +2567,7 @@ function editBody(context: CommandContext): number {
     if (context.json) {
       context.io.out(
         JSON.stringify(
-          { contract: "nen.pr.edit-body/v0.1", target: target.slug, number: pr, bytes, written: false, dryRun: true, privateNameCheck },
+          { contract: "nen.pr.edit-body/v1", target: target.slug, number: pr, bytes, written: false, dryRun: true, privateNameCheck },
           null,
           2,
         ),
@@ -2588,7 +2588,7 @@ function editBody(context: CommandContext): number {
   if (context.json) {
     context.io.out(
       JSON.stringify(
-        { contract: "nen.pr.edit-body/v0.1", target: target.slug, number: pr, bytes, written: true, dryRun: false, privateNameCheck },
+        { contract: "nen.pr.edit-body/v1", target: target.slug, number: pr, bytes, written: true, dryRun: false, privateNameCheck },
         null,
         2,
       ),

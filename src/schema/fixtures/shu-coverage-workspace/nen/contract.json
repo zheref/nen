@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "TEST FIXTURE -- the WORKSPACE shape zheref/nen#236 reported: one lane rooted at the repository, two workspace members each writing an LCOV tracefile whose SF: paths are relative to THAT MEMBER. `nen shu coverage --touched` must resolve each report against its own root (packages/a, apps/web) and merge both. Not shipped; see ../README.md.",
 
   "project": {

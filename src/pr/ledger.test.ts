@@ -2,6 +2,8 @@
 // effort, edited in place, read back only from the authenticated login, the
 // findings checked by the caller's schema, never truncated, and restorable
 // on a fresh clone. gh is scripted; the ledgers are real files.
+import { createHash } from "node:crypto";
+import { makeTempDir } from "../testing/tempdir.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +26,7 @@ const SCHEMA = join(process.cwd(), "src", "pr", "fixtures", "findings.schema.jso
 function effortRepo(): string {
   const root = mkdtempSync(join(tmpdir(), "nen-pr-ledger-"));
   mkdirSync(join(root, ".nen", "phases"), { recursive: true });
-  writeFileSync(join(root, ".nen", "phases", "HA%2F12.json"), JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "HA/12", phases: [PHASE] }));
+  writeFileSync(join(root, ".nen", "phases", "HA%2F12.json"), JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "HA/12", phases: [PHASE] }));
   return root;
 }
 
@@ -54,7 +56,7 @@ const POST = ["pr", "ledger", "post", "--target", "zheref/nen", "--pr", "7", "--
 const READ = ["pr", "ledger", "read", "--target", "zheref/nen", "--pr", "7", "--effort", "HA/12"];
 
 function sliceFor(head = HEAD, phases: readonly unknown[] = [PHASE]): LedgerSlice {
-  return { contract: "nen.pr.ledger/v0.1", effort: "HA/12", repo: "zheref/nen", pr: 7, head, phases: phases as LedgerSlice["phases"], usage: { entries: 0, totals: [] }, findings: null, proof: [] };
+  return { contract: "nen.pr.ledger/v1", effort: "HA/12", repo: "zheref/nen", pr: 7, head, phases: phases as LedgerSlice["phases"], usage: { entries: 0, totals: [] }, findings: null, proof: [] };
 }
 
 describe("nen pr ledger post (zheref/nen#510)", () => {
@@ -280,6 +282,20 @@ describe("nen pr ledger read (zheref/nen#510)", () => {
     expect((JSON.parse(readFileSync(join(fresh, ".nen/phases/HA%2F12.json"), "utf8")) as { phases: unknown[] }).phases).toEqual(slice.phases);
   });
 
+  it("restores a digest-verified 0.x recovery snapshot as a v1 phase ledger", async () => {
+    const fresh = makeTempDir("nen-pr-ledger-v1-");
+    const current = renderComment(sliceFor());
+    const legacy = current.replace("nen.pr.ledger/v1", "nen.pr.ledger/v0.1");
+    const json = legacy.slice(legacy.indexOf("\n```json\n") + 9, legacy.lastIndexOf("\n```"));
+    const body = legacy.replace(/sha256=[a-f0-9]{64}/, `sha256=${createHash("sha256").update(json).digest("hex")}`);
+    const restored = await run([...READ, "--restore", "--json"], fresh, [pull(), me, comments([{ id: 55, login: "maintainer", body }])]);
+    expect(restored.code, restored.out + restored.err).toBe(0);
+    expect(JSON.parse(restored.out)).toMatchObject({ slice: { contract: "nen.pr.ledger/v1" } });
+    const phase = JSON.parse(readFileSync(join(fresh, ".nen/phases/HA%2F12.json"), "utf8")) as unknown;
+    expect(phase).toMatchObject({ contract: "nen.phase.ledger/v1", phases: [PHASE] });
+    expect(restored.seams.calls.some((call) => call.args.includes("PATCH") || call.args.includes("POST"))).toBe(false);
+  });
+
   it("AC-6: --restore writes the phase ledger on a fresh clone, agrees with itself, refuses a disagreeing local ledger", async () => {
     const fresh = mkdtempSync(join(tmpdir(), "nen-pr-ledger-fresh-"));
     const script = [pull(), me, comments([{ id: 55, login: "maintainer", body: renderComment(sliceFor()) }])];
@@ -289,7 +305,7 @@ describe("nen pr ledger read (zheref/nen#510)", () => {
     expect(existsSync(path)).toBe(true);
     expect((JSON.parse(readFileSync(path, "utf8")) as { phases: unknown[] }).phases).toEqual([PHASE]);
     expect((await run([...READ, "--restore"], fresh, script)).out).toContain("unchanged:");
-    writeFileSync(path, JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "HA/12", phases: [] }));
+    writeFileSync(path, JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "HA/12", phases: [] }));
     const refused = await run([...READ, "--restore"], fresh, script);
     expect(refused.code).toBe(1);
     expect(refused.err).toMatch(/disagrees with the slice/);
@@ -324,7 +340,7 @@ describe("settle round on #518 (Feitan 1, 2, 5; Nobunaga 9, 10)", () => {
 
   it("SEC-8: step argv names the repository as '.', and a --proof outside the repository is refused", async () => {
     const root = effortRepo();
-    writeFileSync(join(root, ".nen", "phases", "HA%2F12.json"), JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "HA/12", phases: [{ ...PHASE, steps: [{ verb: "build", argv: `bun ${root}/src/index.ts`, exitCode: 0, durationMs: 1, stalled: false }] }] }));
+    writeFileSync(join(root, ".nen", "phases", "HA%2F12.json"), JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "HA/12", phases: [{ ...PHASE, steps: [{ verb: "build", argv: `bun ${root}/src/index.ts`, exitCode: 0, durationMs: 1, stalled: false }] }] }));
     const result = await run([...POST, "--dry-run", "--json"], root, [pull(), me, comments([])]);
     const slice = (JSON.parse(result.out) as { slice: LedgerSlice }).slice;
     expect(slice.phases[0]?.steps?.[0]?.argv).toBe("bun ./src/index.ts");
@@ -368,7 +384,7 @@ describe("the private-name guard judges only the caller's text (Bugbot on #518)"
 
   it("refuses at exit 4 when the private name is in a phase note the caller wrote", async () => {
     const root = effortRepo();
-    writeFileSync(join(root, ".nen", "phases", "HA%2F12.json"), JSON.stringify({ contract: "nen.phase.ledger/v0.1", effort: "HA/12", phases: [{ ...PHASE, note: "ported from ledger" }] }));
+    writeFileSync(join(root, ".nen", "phases", "HA%2F12.json"), JSON.stringify({ contract: "nen.phase.ledger/v1", effort: "HA/12", phases: [{ ...PHASE, note: "ported from ledger" }] }));
     const result = await publicRun([...POST, "--dry-run"], root, [pull(), me, comments([])]);
     expect(result.code).toBe(4);
     expect(result.err).toMatch(/phases\[0\]\.note/);
@@ -392,9 +408,9 @@ describe("guarded public verification prose recovery (#580)",()=>{
   const note="Verified matchingmanualcapturewithGitTree/buildproof/JUnitLCOVhashes against the delivered build.";
   const phasePath=(root:string):string=>join(root,".nen","phases","HA%2F12.json");
   it("public dry run keeps original rows and note bytes without any publication",async()=>{
-    const root=effortRepo();const phases=[{...PHASE,note}];const bytes=JSON.stringify({contract:"nen.phase.ledger/v0.1",effort:"HA/12",phases});writeFileSync(phasePath(root),bytes);
+    const root=effortRepo();const phases=[{...PHASE,note}];const bytes=JSON.stringify({contract:"nen.phase.ledger/v1",effort:"HA/12",phases});writeFileSync(phasePath(root),bytes);
     const result=await run([...POST,"--dry-run","--json"],root,[pull(),me,comments([])]);
     expect(result.code,result.err).toBe(0);const doc=JSON.parse(result.out);expect(doc.verdict).toBe("dry-run");expect(doc.slice.phases).toEqual(phases);expect(readFileSync(phasePath(root),"utf8")).toBe(bytes);expect(result.seams.calls.some(call=>call.args.includes("POST")||call.args.includes("PATCH"))).toBe(false);
   });
-  for(const [label,overrides] of [["credential elsewhere in note",{note:note+" ghp_"+"e".repeat(36)}],["changed candidate",{note:note.replace("GitTree","GitTreeX")}],["non-note field",{note,model:"matchingmanualcapturewithGitTree/buildproof/JUnitLCOVhashes"}]] as const){it(`refuses ${label} without exposing values or rewriting local evidence`,async()=>{const root=effortRepo();const bytes=JSON.stringify({contract:"nen.phase.ledger/v0.1",effort:"HA/12",phases:[{...PHASE,...overrides}]});writeFileSync(phasePath(root),bytes);const result=await run([...POST,"--dry-run","--json"],root,[pull(),me,comments([])]);expect(result.code).toBe(1);const doc=JSON.parse(result.out);expect(doc.verdict).toBe("secret-shape");expect(doc.nextStep).toContain("locally");expect(result.err).toContain("phases[0]");expect(result.out).not.toContain("ghp_");expect(result.out).not.toContain("GitTree");expect(readFileSync(phasePath(root),"utf8")).toBe(bytes);expect(result.seams.calls.some(call=>call.args.includes("POST")||call.args.includes("PATCH"))).toBe(false);});}
+  for(const [label,overrides] of [["credential elsewhere in note",{note:note+" ghp_"+"e".repeat(36)}],["changed candidate",{note:note.replace("GitTree","GitTreeX")}],["non-note field",{note,model:"matchingmanualcapturewithGitTree/buildproof/JUnitLCOVhashes"}]] as const){it(`refuses ${label} without exposing values or rewriting local evidence`,async()=>{const root=effortRepo();const bytes=JSON.stringify({contract:"nen.phase.ledger/v1",effort:"HA/12",phases:[{...PHASE,...overrides}]});writeFileSync(phasePath(root),bytes);const result=await run([...POST,"--dry-run","--json"],root,[pull(),me,comments([])]);expect(result.code).toBe(1);const doc=JSON.parse(result.out);expect(doc.verdict).toBe("secret-shape");expect(doc.nextStep).toContain("locally");expect(result.err).toContain("phases[0]");expect(result.out).not.toContain("ghp_");expect(result.out).not.toContain("GitTree");expect(readFileSync(phasePath(root),"utf8")).toBe(bytes);expect(result.seams.calls.some(call=>call.args.includes("POST")||call.args.includes("PATCH"))).toBe(false);});}
 });

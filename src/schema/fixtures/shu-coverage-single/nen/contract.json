@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "TEST FIXTURE -- the SINGLE-PACKAGE shape: lane cwd, artifact root and repository root are one directory, the case `nen shu coverage --touched` has always handled. It is the regression guard for zheref/nen#236: resolving each report against its own root must leave this repository's rows exactly as they were. Not shipped; see ../README.md.",
 
   "project": {

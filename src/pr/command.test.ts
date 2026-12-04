@@ -147,7 +147,7 @@ describe("nen pr ready (registry wiring onto ../verbs/pr_ready.ts)", () => {
     const code = await run(["--json", "pr", "ready", "--target", "o/r", "--pr", "5", "--reviewers", "alice", "--token-env", tokenEnv, "--repo", SHU_REPO], io);
     expect(code).toBe(1);
     const report = JSON.parse(out.join("\n"));
-    expect(report).toMatchObject({ contract: "nen.pr.ready/v0.1", verdict: "unevaluated", meta: { ref: "5", repo: "o/r", pr: 5 } });
+    expect(report).toMatchObject({ contract: "nen.pr.ready/v1", verdict: "unevaluated", meta: { ref: "5", repo: "o/r", pr: 5 } });
     expect(report.remedy).toContain("--token-env");
     expect(report.remedy).toContain("GH_TOKEN");
     expect(err).toEqual([]);
@@ -1638,7 +1638,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
     match: `gh ${botNodesArgv([id]).join(" ")}`,
     result: { stdout: JSON.stringify({ data: { nodes: [{ __typename: "Bot", id, login }] } }) },
   });
-  const CEILING_3 = gatesAtBase({ version: 1, round_policy: { minRounds: 1, maxRounds: 3 } });
+  const CEILING_3 = gatesAtBase({ $schema: "nen.gates/v1", version: 1, round_policy: { minRounds: 1, maxRounds: 3 } });
   const timelineWith = (requests: number, id = "BOT_1"): ScriptedCall => ({
     match: `gh ${requestTimelineArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`,
     result: {
@@ -1870,7 +1870,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
     const script: readonly ScriptedCall[] = [
       { match: `gh ${prAndKnownBotsArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`, result: NO_KNOWN_BOTS },
       { match: `gh ${collaboratorArgv(KNOWN_BOTS_TARGET, "sasuke").join(" ")}`, result: collaboratorFound("sasuke", "U_1") },
-      ...gatesAtBase({ version: 1, round_policy: { maxRounds: 0 } }),
+      ...gatesAtBase({ $schema: "nen.gates/v1", version: 1, round_policy: { maxRounds: 0 } }),
       botNode("BOT_kgDOCnlnWA", "copilot-pull-request-reviewer"),
       timelineWith(0, "BOT_kgDOCnlnWA"),
     ];
@@ -1886,7 +1886,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
   it("a base file stating no maxRounds declares no ceiling: no timeline read, the request goes through", async () => {
     const script: readonly ScriptedCall[] = [
       { match: `gh ${prAndKnownBotsArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`, result: NO_KNOWN_BOTS },
-      ...gatesAtBase({ version: 1, round_policy: { stallMinutes: 30 } }),
+      ...gatesAtBase({ $schema: "nen.gates/v1", version: 1, round_policy: { stallMinutes: 30 } }),
       { match: `gh ${requestBotReviewsArgv("PR_1", ["BOT_2"]).join(" ")}`, result: botMutationOk(["some-other-bot"], ["BOT_2"]) },
     ];
     const result = await capture(
@@ -1918,9 +1918,9 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
 
   it("a base file that does not validate refuses at exit 1, naming the pointer -- a misspelt ceiling included", async () => {
     for (const [gates, pattern] of [
-      [{ version: 1, round_policy: { maxRound: 3 } }, /'maxRound' -> 'maxRounds'\?/],
-      [{ version: 1, round_policy: { maxRounds: -1 } }, /at round_policy\.maxRounds, expected a non-negative integer/],
-      [{ version: 1, round_policy: { minRounds: 4, maxRounds: 3 } }, /above round_policy\.maxRounds \(3\)/],
+      [{ $schema: "nen.gates/v1", version: 1, round_policy: { maxRound: 3 } }, /'maxRound' -> 'maxRounds'\?/],
+      [{ $schema: "nen.gates/v1", version: 1, round_policy: { maxRounds: -1 } }, /at round_policy\.maxRounds, expected a non-negative integer/],
+      [{ $schema: "nen.gates/v1", version: 1, round_policy: { minRounds: 4, maxRounds: 3 } }, /above round_policy\.maxRounds \(3\)/],
     ] as const) {
       const script: readonly ScriptedCall[] = [
         { match: `gh ${prAndKnownBotsArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`, result: NO_KNOWN_BOTS },
@@ -1994,8 +1994,8 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
   it("F1: reads the ceiling at the base AND the default branch, applies the LOWER, and names both", async () => {
     const script: readonly ScriptedCall[] = [
       { match: `gh ${prAndKnownBotsArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`, result: knownBotsWith("BASE1", "MAIN1") },
-      ...gatesAtBase({ version: 1, round_policy: { maxRounds: 5 } }, "BASE1"),
-      ...gatesAtBase({ version: 1, round_policy: { maxRounds: 2 } }, "MAIN1"),
+      ...gatesAtBase({ $schema: "nen.gates/v1", version: 1, round_policy: { maxRounds: 5 } }, "BASE1"),
+      ...gatesAtBase({ $schema: "nen.gates/v1", version: 1, round_policy: { maxRounds: 2 } }, "MAIN1"),
       timelineWith(2),
     ];
     const result = await capture(copilotRequest, null, new ScriptedSeams(script));
@@ -2010,7 +2010,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
       { match: `gh ${prAndKnownBotsArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`, result: knownBotsWith("BASE1", "MAIN1") },
       COMMIT_OK("BASE1"),
       { match: `gh ${gatesAtArgv(KNOWN_BOTS_TARGET, "BASE1").join(" ")}`, result: { code: 1, stderr: "gh: Not Found (HTTP 404)" } },
-      ...gatesAtBase({ version: 1, round_policy: { maxRounds: 1 } }, "MAIN1"),
+      ...gatesAtBase({ $schema: "nen.gates/v1", version: 1, round_policy: { maxRounds: 1 } }, "MAIN1"),
       timelineWith(1),
     ];
     const result = await capture(copilotRequest, null, new ScriptedSeams(script));
@@ -2021,7 +2021,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
   it("F1: a failed read at EITHER ref refuses at exit 1", async () => {
     const script: readonly ScriptedCall[] = [
       { match: `gh ${prAndKnownBotsArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`, result: knownBotsWith("BASE1", "MAIN1") },
-      ...gatesAtBase({ version: 1, round_policy: { maxRounds: 5 } }, "BASE1"),
+      ...gatesAtBase({ $schema: "nen.gates/v1", version: 1, round_policy: { maxRounds: 5 } }, "BASE1"),
       { match: `gh ${commitArgv(KNOWN_BOTS_TARGET, "MAIN1").join(" ")}`, result: { code: 1, stderr: "HTTP 502" } },
     ];
     const result = await capture(copilotRequest, null, new ScriptedSeams(script));
@@ -2089,7 +2089,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
     };
     const script: readonly ScriptedCall[] = [
       { match: `gh ${prAndKnownBotsArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`, result: NO_KNOWN_BOTS },
-      ...gatesAtBase({ version: 1, round_policy: { maxRounds: 2 } }),
+      ...gatesAtBase({ $schema: "nen.gates/v1", version: 1, round_policy: { maxRounds: 2 } }),
       botNode("BOT_kgDOCnlnWA", "copilot-pull-request-reviewer"),
       timeline,
     ];
@@ -2273,7 +2273,7 @@ describe("nen pr edit-body -- replaces a pull request's body outright, byte for 
     );
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out.join("\n"))).toEqual({
-      contract: "nen.pr.edit-body/v0.1",
+      contract: "nen.pr.edit-body/v1",
       target: "zheref/nen",
       number: 12,
       bytes: 5,
@@ -2336,7 +2336,7 @@ describe("nen pr edit-body -- replaces a pull request's body outright, byte for 
     );
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out.join("\n"))).toEqual({
-      contract: "nen.pr.edit-body/v0.1",
+      contract: "nen.pr.edit-body/v1",
       target: "zheref/nen",
       number: 12,
       bytes: 2,
@@ -2620,7 +2620,7 @@ describe("nen pr merge -- the bounded merge, CLI wiring", () => {
     );
     expect(code).toBe(2);
     const doc = JSON.parse(out.join("\n")) as { contract: string; refused: boolean; baseOk: boolean; ok: boolean; mergeArgv: unknown; base: string };
-    expect(doc.contract).toBe("nen.pr.merge-delivery/v0.1");
+    expect(doc.contract).toBe("nen.pr.merge-delivery/v1");
     expect(doc.refused).toBe(true);
     expect(doc.baseOk).toBe(false);
     expect(doc.ok).toBe(false);
@@ -2686,7 +2686,7 @@ describe("nen pr merge -- the bounded merge, CLI wiring", () => {
     expect(help).toMatch(/nen pr merge <n\|owner\/name#n\|CODE#n> --delivery --requirements-from <path> --repo <path> \[--require-head <sha>\]/);
     expect(help).toMatch(/7 MERGED WITHOUT AUTHORITY/);
     expect(help).toMatch(/merge --delivery \(zheref\/nen#286\):/);
-    expect(help).toMatch(/nen\.pr\.merge-delivery\/v0\.1/);
+    expect(help).toMatch(/nen\.pr\.merge-delivery\/v1/);
   });
 
   it("--run is refused on every other subcommand", async () => {
@@ -2867,7 +2867,7 @@ describe("nen pr mark-ready (registry wiring onto ./markready.ts)", () => {
     const result = await capture([...base, "--dry-run", "--json"], null, seams);
     expect(result.code).toBe(0);
     const doc = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
-    expect(doc["contract"]).toBe("nen.pr.mark-ready/v0.1");
+    expect(doc["contract"]).toBe("nen.pr.mark-ready/v1");
     expect(doc["status"]).toBe("dry-run");
     expect(doc["sent"]).toBe(false);
     expect(seams.calls.length).toBe(1);
@@ -3466,7 +3466,7 @@ describe("nen pr edit-title -- replaces a pull request's title from a file, then
     const result = await capture(argvFor("fresh\n", "--json"), null, seams);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out.join("\n"))).toEqual({
-      contract: "nen.pr.edit-title/v0.1",
+      contract: "nen.pr.edit-title/v1",
       target: "zheref/nen",
       number: 12,
       previous: "old",

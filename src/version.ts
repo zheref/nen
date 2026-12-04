@@ -59,3 +59,6 @@ export const COMPATIBLE_MINOR_FLOOR = "0.31";
 // user-agent. Not a persona and not taxonomy: it is this executable's identity,
 // which is the one name a binary is allowed to know.
 export const PROGRAM = "nen";
+
+// Shared guidance for schema and toolchain refusals at the 1.0 cut.
+export const V1_REPIN = "Repin to '1.0' (dependency.minimum) and 'v1.0.0' (dependency.pinned_ref). In the same PR, rename Nen $schema values to /v1 and add '$schema': 'nen.gates/v1' wherever nen/gates.json exists, keeping its integer version at 1.";

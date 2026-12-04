@@ -1,4 +1,4 @@
-// src/run/manifest.ts -- the run manifest (`nen.run/v0.1`): one batch run's
+// src/run/manifest.ts -- the run manifest (`nen.run/v1`): one batch run's
 // identity, its launch-time idle answers, and every pull request it opened,
 // whatever the base (Hatsu ruling HR-5; SDD plan findings D5, D4).
 //
@@ -33,6 +33,7 @@
 // the launch answers it was handed, append records the PR it was told about,
 // and the readers report.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, type Stats } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { GIT, outputLines, type Seams } from "../seam/exec.js";
@@ -41,7 +42,7 @@ import { RUNS_COMMON_SEGMENTS, RUNS_LEGACY_SEGMENTS } from "../ledger/roots.js";
 import { loopIdSegment } from "../loop/ledger.js";
 import { IDLE_RESOLUTIONS, type IdleResolution } from "../schema/workflow.js";
 
-export const RUN_CONTRACT = "nen.run/v0.1";
+export const RUN_CONTRACT = "nen.run/v1";
 /** Below the git common dir, forward-slashed; the segments are ../ledger/roots.json's data. */
 export const RUN_MANIFEST_DIR: string = RUNS_COMMON_SEGMENTS.join("/");
 
@@ -541,7 +542,8 @@ function fail(path: string, why: string): never {
 export function parseRunManifest(path: string, value: unknown): RunManifest {
   if (typeof value !== "object" || value === null || Array.isArray(value)) fail(path, "not a JSON object");
   const record = value as Record<string, unknown>;
-  if (record["contract"] !== RUN_CONTRACT) fail(path, `contract is ${JSON.stringify(record["contract"])}`);
+  // Legacy manifests are normalized in memory and written only by normal updates.
+  if (record["contract"] !== RUN_CONTRACT && record["contract"] !== LEGACY_STATE_IDS.run) fail(path, `contract is ${JSON.stringify(record["contract"])}`);
   const id = record["id"];
   if (typeof id !== "string" || runIdSegment(id) === null) fail(path, "id is not a run id");
   const startedAt = record["startedAt"];

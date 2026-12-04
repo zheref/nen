@@ -380,7 +380,7 @@ describe("nen watch until --pr -- the native compound predicate (zheref/nen#264)
   function quorum(minimum: number): string {
     const pattern = (p: string): { pattern: string; ignoreCase: boolean } => ({ pattern: p, ignoreCase: false });
     return JSON.stringify({
-      version: 1,
+      $schema: "nen.gates/v1", version: 1,
       delivery: { author_pattern: pattern("^delivery-bot\\[bot\\]$"), head_ref_prefixes: ["integration/"], labels: [] },
       reviewers: [
         { name: "copilot", login_pattern: pattern("^copilot$") },

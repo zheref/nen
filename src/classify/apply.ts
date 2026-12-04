@@ -299,7 +299,7 @@ export function runApply(context: CommandContext): number {
   if (context.json) {
     context.io.out(
       JSON.stringify(
-        { contract: "nen.classify.apply/v0.1", target: target.slug, run, ledger: ledgerPath, issues: outcomes, totals },
+        { contract: "nen.classify.apply/v1", target: target.slug, run, ledger: ledgerPath, issues: outcomes, totals },
         null,
         2,
       ),
