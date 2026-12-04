@@ -12,6 +12,7 @@ function reader(overrides: Record<number, Partial<CommandResult>> = {}): Scripte
     { match: `${git} rev-parse --verify --end-of-options refs/heads/integration/run^{commit}`, result: { stdout: integrated + "\n", ...overrides[2] } },
     { match: `${git} merge-base --is-ancestor ${fork} ${tip}`, result: { code: 0, ...overrides[3] } },
     { match: `${git} merge-base --is-ancestor ${tip} ${integrated}`, result: { code: 0, ...overrides[4] } },
+    { match: `${git} rev-parse --is-shallow-repository`, result: { stdout: "false\n", ...overrides[5] } },
   ]);
 }
 const read = (seams: ScriptedSeams): LocalMergeRead => readLocalMerge(seams, "/effort-root", "effort", fork, "integration/run");
@@ -42,6 +43,21 @@ describe("local integration Git proof", () => {
   it.each([3, 4])("holds a known non-ancestor at step %s", (step) => {
     expect(read(reader({ [step]: { code: 1 } }))).toMatchObject({ ok: true, merged: false });
   });
+  it.each([3, 4])("AC-3: keeps a negative ancestry result unread in a shallow repository at step %s", (step) => {
+    expect(read(reader({ [step]: { code: 1 }, 5: { stdout: "true\n" } }))).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("repository history is shallow"),
+    });
+  });
+  it.each([{ code: 128 }, { signal: "SIGTERM" }, { spawnFailed: true }, { stdout: "unexpected" }])(
+    "AC-3: keeps ancestry unread when Git cannot tell whether history is shallow (%j)",
+    (result) => {
+      expect(read(reader({ 3: { code: 1 }, 5: result }))).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining("could not determine whether the repository is shallow"),
+      });
+    },
+  );
   it.each([0, 1, 2, 3, 4])("AC-3: refuses a Git error at step %s", (step) => {
     expect(read(reader({ [step]: { code: 128 } }))).toMatchObject({ ok: false });
   });

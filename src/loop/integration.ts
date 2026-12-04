@@ -26,7 +26,17 @@ export function readLocalMerge(seams: Seams, root: string, branch: string, fork:
   for (const [ancestor, descendant, description] of [[recordedFork, tip, "fork ancestor of tip"], [tip, integrated, "tip ancestor of integration"]] as const) {
     const read = seams.run("git", [...gitFlags, "merge-base", "--is-ancestor", ancestor, descendant], gitOptions);
     if (read.spawnFailed || read.signal != null || (read.code !== 0 && read.code !== 1)) return { ok: false, reason: `git ancestry unread: ${description}` };
-    if (read.code === 1) return { ok: true, merged: false, facts: `not proved: ${description} (${ancestor} -> ${descendant})` };
+    if (read.code === 1) {
+      const shallow = seams.run("git", [...gitFlags, "rev-parse", "--is-shallow-repository"], gitOptions);
+      const depth = shallow.stdout.trim();
+      if (shallow.spawnFailed || shallow.signal != null || shallow.code !== 0 || (depth !== "true" && depth !== "false")) {
+        return { ok: false, reason: `git ancestry unread: could not determine whether the repository is shallow (${description})` };
+      }
+      if (depth === "true") {
+        return { ok: false, reason: `git ancestry unread: repository history is shallow (${description})` };
+      }
+      return { ok: true, merged: false, facts: `not proved: ${description} (${ancestor} -> ${descendant})` };
+    }
   }
   return { ok: true, merged: true, facts: `local integration proved: fork ${recordedFork}; changed tip ${tip} ancestor of ${integration} at ${integrated}` };
 }
