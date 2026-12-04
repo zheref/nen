@@ -300,6 +300,17 @@ describe("classifyCommand -- nen's own verbs (#31)", () => {
     expect(classifyCommand("nen --version").classification).toBe("read-only");
   });
 
+  // zheref/nen#456: the two open-PR reads are `pr` verbs, so their rows sit in
+  // the `pr` family -- a row filed under `backlog` would certify a spelling no
+  // dispatcher accepts while the real `nen pr added-lines` fell to `unknown`.
+  it("classifies nen pr added-lines and nen pr next-id read-only, and keeps backlog to fetch and order (#456)", () => {
+    expect(classifyCommand("nen pr added-lines --target o/r --path docs/PAIRS.md --pattern PT-[0-9]+ --json").classification).toBe("read-only");
+    expect(classifyCommand("nen pr next-id --target o/r --path docs/PAIRS.md --prefix PT --json").classification).toBe("read-only");
+    expect(classifyCommand("nen backlog added-lines --target o/r --path p").classification).toBe("unknown");
+    expect(classifyCommand("nen backlog next-id --target o/r --path p --prefix PT").classification).toBe("unknown");
+    expect(Object.keys(NEN_VERB_TABLE["backlog"]?.subcommands ?? {}).sort()).toEqual(["fetch", "order"]);
+  });
+
   it("classifies session writes and reads by subcommand (#437)", () => {
     expect(classifyCommand("nen session record --effort e --surface codex --title title").classification).toBe("mutating");
     expect(classifyCommand("nen session show --effort e --json").classification).toBe("read-only");
