@@ -3,11 +3,11 @@ import { ScriptedSeams, type ScriptedCall } from "../seam/scripted.js";
 import { proofCalls } from "./fixtures.js";
 import { cutTag } from "./cut.js";
 
-function baseScript(overrides: { ancestorCode?: number } = {}): readonly ScriptedCall[] {
+function baseScript(overrides: { ancestorCode?: number; push?: boolean } = {}): readonly ScriptedCall[] {
   return [
     { match: "git ls-remote --tags origin v1.0.0", result: { stdout: "" } },
     { match: "git tag -l v1.0.0", result: { stdout: "" } },
-    ...proofCalls(overrides.ancestorCode ?? 0),
+    ...proofCalls(overrides.ancestorCode, overrides.push),
   ];
 }
 
@@ -26,9 +26,9 @@ describe("cutTag -- the commit is ALWAYS the caller's, never HEAD", () => {
 
   it("pushes only when --push (push:true) is given", () => {
     const seams = fixture([
-      ...baseScript(),
+      ...baseScript({ push: true }),
       { match: "git tag -a -m v1.0.0\n\nmode: marker\nuncollated fragments: 0 v1.0.0 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", result: {} },
-      { match: "git push origin v1.0.0", result: {} },
+      { match: "git push origin refs/tags/v1.0.0:refs/tags/v1.0.0", result: {} },
     ]);
     const result = cutTag(seams, "/repo", { name: "v1.0.0", at: "abc123", previousTag: "v0.9.0", mode: "marker", push: true });
     expect(result.pushed).toBe(true);

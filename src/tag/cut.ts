@@ -105,7 +105,7 @@ export function cutTag(seams: Seams, cwd: string, options: CutTagOptions): CutTa
   // date would see it. When no --message is given the tag name itself is the
   // message, rather than making the flag required.
   if (options.previousTag === undefined) return { ok: false, pushed: false, log, error: "--previous-tag is required to verify CON-41", exit: 2 };
-  const proof = checkTagPreconditions(seams, cwd, options.at, options.name, { mode: options.mode ?? "release", trunk, previousTag: options.previousTag, ...(options.changelog === undefined ? {} : { changelog: options.changelog }), ...(options.fragmentDir === undefined ? {} : { fragmentDir: options.fragmentDir }) });
+  const proof = checkTagPreconditions(seams, cwd, options.at, options.name, { mode: options.mode ?? "release", trunk, previousTag: options.previousTag, ...(options.changelog === undefined ? {} : { changelog: options.changelog }), ...(options.fragmentDir === undefined ? {} : { fragmentDir: options.fragmentDir }), push: options.push });
   if (!proof.ok) return { ok: false, pushed: false, log, error: proof.reason, exit: proof.exit };
   const annotation = `${options.message ?? options.name}\n\nmode: ${proof.mode}\nuncollated fragments: ${proof.fragmentCount}`;
   const tagArgs = ["tag", "-a", "-m", annotation, options.name, proof.sha];
@@ -125,7 +125,8 @@ export function cutTag(seams: Seams, cwd: string, options: CutTagOptions): CutTa
     return { ok: true, pushed: false, log, error: null, mode: proof.mode, fragmentCount: proof.fragmentCount };
   }
 
-  const push = run(seams, ["push", "origin", options.name], cwd);
+  const tagRef = `refs/tags/${options.name}`;
+  const push = run(seams, ["push", "origin", `${tagRef}:${tagRef}`], cwd);
   if (push.code !== 0) {
     return {
       ok: false,

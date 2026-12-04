@@ -207,7 +207,7 @@ PRIVATE-NAME FLAGS (zheref/nen#363): [--skip-private-name-check]
   stdin ('--body-file -'), never the path.
 nen pr merge <n|owner/name#n|CODE#n> --release-unit --requirements-from <path> --repo <path> [--run] [--json]
 nen pr merge <n|owner/name#n|CODE#n> --delivery --requirements-from <path> --repo <path> [--require-head <sha>] [--run] [--json]
-nen pr merge <n|owner/name#n|CODE#n> --child --requirements-from <path> --repo <path> [--require-head <sha>] [--run] [--json]
+nen pr merge <n|owner/name#n|CODE#n> --child --requirements-from <path> --repo <path> --require-head <sha> [--run] [--json]
 nen pr ledger post --target <owner/name> --pr <n> --effort <id> [--findings <path> --findings-schema <path>] [--proof <path>]... [--login <name>] [--dry-run] [--repo <path>] [--json] [PRIVATE-NAME FLAGS]
 nen pr ledger read --target <owner/name> --pr <n> --effort <id> [--restore] [--login <name>] [--repo <path>] [--json]
 
@@ -3059,7 +3059,7 @@ async function doMerge(context: CommandContext): Promise<number> {
   }
   if (!releaseUnit && !delivery && !child) {
     throw new VerbUsageError(
-      "nen pr merge only merges a release unit (--release-unit) or a run's own delivery pull request into a non-main base (--delivery) -- pass one to say so explicitly. There is no general-purpose merge here.",
+      "nen pr merge takes --release-unit, a run's own delivery pull request into a non-main base (--delivery), or an explicitly authorized child pull request (--child). Pass one form.",
     );
   }
   const typedRef = context.args.positionals[2];

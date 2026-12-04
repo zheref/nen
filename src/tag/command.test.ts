@@ -43,9 +43,9 @@ describe("nen tag cut -- CLI wiring", () => {
     const result = await capture(["tag", "cut", "--name", "v1.0.0", "--at", "abc123", "--previous-tag", "v0.9.0", "--mode", "marker", "--push"], [
       { match: "git ls-remote --tags origin v1.0.0", result: { stdout: "" } },
       { match: "git tag -l v1.0.0", result: { stdout: "" } },
-      ...proofCalls(),
+      ...proofCalls(0, true),
       { match: `git tag -a -m v1.0.0\n\nmode: marker\nuncollated fragments: 0 v1.0.0 ${SHA}`, result: {} },
-      { match: "git push origin v1.0.0", result: {} },
+      { match: "git push origin refs/tags/v1.0.0:refs/tags/v1.0.0", result: {} },
     ]);
     expect(result.code).toBe(0);
   });

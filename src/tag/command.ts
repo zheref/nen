@@ -10,14 +10,18 @@ const USAGE = `nen tag cut -- cut a tag pinned at a given SHA, getsuga §4.
 usage:
   nen tag cut --repo <path> --name <vX.Y.Z> --at <sha>
              --previous-tag <vPrev> [--mode release|marker]
-             [--message <text>] [--trunk main] [--push]
+             [--message <text>] [--trunk <branch>]
+             [--changelog <tree-path>] [--fragment-dir <tree-path>] [--push]
 
   --at      REQUIRED, and never defaulted to HEAD. 'Cut from main' is not an
             instruction a script can follow -- pin the exact reconciled
             commit explicitly.
   --mode    release (default) requires collated dated CHANGELOG, empty fragments,
             and previous..target PR reconciliation. marker allows fragments.
-            Both check RELEASE_HOLD, previous tag, and refreshed trunk reachability.
+            Both check RELEASE_HOLD, the previous published tag, and reachability
+            from the remote default branch (--trunk defaults to main).
+  --changelog     alternate path when the target has no CHANGELOG.md.
+  --fragment-dir  additional path checked alongside changelog.d.
   --push    without it, the tag is created LOCALLY ONLY. A tag is NEVER
             auto-pushed outside this explicit flag -- the same --dry-run-by-
             default discipline every other mutating verb here applies.

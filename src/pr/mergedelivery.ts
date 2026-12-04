@@ -531,6 +531,9 @@ function runPolicyFilesGate(seams: Seams, target: Target, prNumber: number): Gat
  * evaluated, because "could not tell" is not the ruling's refusal.
  */
 export async function mergeDelivery(options: MergeDeliveryOptions): Promise<MergeDeliveryOutcome> {
+  if (options.child === true && options.requireHead === null) {
+    throw new MergeUnitUsageError("--child requires --require-head <sha>");
+  }
   if (options.requireHead !== null && !SHA_PREFIX.test(options.requireHead)) {
     throw new MergeUnitUsageError(`--require-head takes a commit SHA of 7 to 40 hex digits (got '${options.requireHead}').`);
   }
@@ -674,7 +677,7 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
           ],
         };
 
-  const readyGate = await runReadyGate({
+  const readReady = (): ReturnType<typeof runReadyGate> => runReadyGate({
     forAgentMerge: true,
     ...(options.child === true && baseOid !== null ? { requireBase: baseOid } : {}),
     target,
@@ -685,6 +688,7 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
     deps: options.deps,
     ...(options.requireHead === null ? {} : { requireHead: options.requireHead }),
   });
+  const readyGate = await readReady();
   const pinGate = pinWithRequiredHead(computePinGate(readyGate.judgedHead, prOnce, fetchFailure), options.requireHead, readyGate.judgedHead);
   const bodyGate = runBodyCheckGate(prOnce, fetchFailure, { requirements: options.requirements });
   const [criteriaGate, linksGate] = runConvergenceGates(options, target, ref.number, prOnce, fetchFailure, defaultBranch);
@@ -791,6 +795,10 @@ export async function mergeDelivery(options: MergeDeliveryOptions): Promise<Merg
     const chain = checkAutoMergeChain(options.seams, target, baseNow, names);
     if (chain.unknowns.length > 0) return failReread(chain.unknowns.join("; "), baseNow);
     if (chain.carried.length > 0) return failReread(`auto-merge would carry the child through ${chain.carried.join(", ")}`, baseNow);
+    const currentReady = { ...await readReady(), name: "pr ready (re-read)" };
+    gates.push(currentReady);
+    lines.push(...currentReady.lines);
+    if (!currentReady.ok || currentReady.judgedHead !== judgedHead) return failReread("current-head Ready or required approval no longer holds", baseNow);
   }
   const rereadOk: GateOutcome = { name: "base (re-read)", ok: true, lines: [`base (re-read): still '${baseNow}'`] };
   lines.push(...rereadOk.lines);

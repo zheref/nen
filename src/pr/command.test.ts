@@ -2480,10 +2480,10 @@ describe("nen pr merge -- the bounded merge, CLI wiring", () => {
 
   const REQUIREMENTS_FILE = tempFile("requirements.json", JSON.stringify([{ name: "how to verify", pattern: "## How to verify" }]));
 
-  it("only merges a release unit -- refused (exit 2) without --release-unit", async () => {
+  it("refuses when no merge form is supplied", async () => {
     const result = await capture(["pr", "merge", "zheref/example#9", "--requirements-from", REQUIREMENTS_FILE], unitRepo());
     expect(result.code).toBe(2);
-    expect(result.err.join("\n")).toMatch(/nen pr merge only merges a release unit/);
+    expect(result.err.join("\n")).toMatch(/nen pr merge takes --release-unit.*--delivery.*--child/);
   });
 
   it("requires a pull-request reference, and the refusal names all three forms", async () => {
@@ -2590,10 +2590,13 @@ describe("nen pr merge -- the bounded merge, CLI wiring", () => {
 
   it("--child dispatches to guarded child authority and refuses the default base", async () => {
     const seams=trunkRefusalSeams(true);
-    const result=await capture(["pr","merge","zheref/example#9","--child","--requirements-from",REQUIREMENTS_FILE,"--run"],unitRepo(),seams);
+    const result=await capture(["pr","merge","zheref/example#9","--child","--requirements-from",REQUIREMENTS_FILE,"--require-head","cafebabe","--run"],unitRepo(),seams);
     expect(result.code).toBe(2); expect(result.out.join("\n")).toContain("default branch");
     expect(seams.calls.some(call=>call.args[0] === "pr" && call.args[1] === "merge")).toBe(false);
     expect((await capture(["pr","merge","zheref/example#9","--child","--delivery"],unitRepo(),new ScriptedSeams([]))).code).toBe(2);
+    const unpinned = await capture(["pr", "merge", "zheref/example#9", "--child", "--requirements-from", REQUIREMENTS_FILE], unitRepo(), new ScriptedSeams([]));
+    expect(unpinned.code).toBe(2);
+    expect(unpinned.err.join("\n")).toContain("--child requires --require-head");
   });
   it("--delivery refuses a pull request into the default branch at exit 2 -- refused by ruling, on stdout, not a usage error", async () => {
     const result = await capture(["pr", "merge", "zheref/example#9", "--delivery", "--requirements-from", REQUIREMENTS_FILE, "--run"], unitRepo(), trunkRefusalSeams());

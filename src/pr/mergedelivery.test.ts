@@ -906,6 +906,19 @@ describe("explicit trusted child autonomy (#570)", () => {
     expect(result.report.ran).toBe(false);
     expect(result.lines.join("\n")).toContain("readiness was not judged against the pinned base commit");
   });
+  it("refuses a configured approval revoked after the first Ready result", async () => {
+    const source = readySource(head);
+    let reads = 0;
+    const result = await child(tmpRoot(policy), [...initial(), ...fresh()], {
+      ...source,
+      reviews: async () => {
+        const reviews = await source.reviews({ owner: "zheref", repo: "example" }, 9);
+        return ++reads === 1 ? reviews : [];
+      },
+    });
+    expect(result.report.ran).toBe(false);
+    expect(result.report.gates).toContainEqual(expect.objectContaining({ name: "pr ready (re-read)", ok: false }));
+  });
   it("rereads the checkout's human-gated branch.base before preparing the ledger", async () => {
     const root = tmpRoot(policy);
     const source = readySource(head);
