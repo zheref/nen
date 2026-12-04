@@ -34,6 +34,7 @@
 // its closed list of installer, preflight and supported-tool names.
 
 import { VerbUsageError } from "../cli/command.js";
+import type { DependencyPin } from "../schema/schema-id.js";
 import { loadProfilesPack, profileById } from "../profiles/pack.js";
 import type { Installer, ProjectBlock, RepositoryContract, VersionFrom } from "../schema/contract.js";
 import { PROGRAM, VERSION } from "../version.js";
@@ -622,25 +623,29 @@ function summarise(rows: readonly ToolRow[], assessed: readonly AssessedTool[]):
  * A rejected 0.x pin is diagnosed using this running binary's version.
  * No probes from the old declaration are needed, even if its schema is invalid.
  */
-export function v1PinRefusal(minimum: string, mode: ToolsMode, schemaError?: string): ToolsReport | null {
+export function v1PinRefusal(dependency: DependencyPin, mode: ToolsMode, schemaError?: string): ToolsReport | null {
   const build = thisBuild();
   if (build.version.numbers[0] !== 1) return null;
-  const floor = parseMinimum(minimum, "dependency.minimum");
+  const floor = parseMinimum(dependency.minimum, "dependency.minimum");
   const reason = minimumBelowFloor(floor, build);
   if (reason === null) return null;
   const observed = build.version.numbers.join(".");
+  const name = dependency.name ?? PROGRAM;
+  const [exe = name, ...argv] = dependency.versionProbe.length === 0
+    ? [name, "--version"]
+    : dependency.versionProbe;
   return assembleToolsReport([{
     plan: {
-      name: PROGRAM,
+      name,
       required: true,
-      probe: { exe: PROGRAM, argv: ["--version"], stdoutTo: null },
+      probe: { exe, argv, stdoutTo: null },
       versionFrom: "first-semver-on-stdout",
       pinned: renderMinimum(floor, build),
       satisfiedBy: () => false,
       installer: "verify-only",
       install: { kind: "refused", why: schemaError ?? reason },
       why: null,
-      pinnedRef: null,
+      pinnedRef: dependency.pinnedRef,
       behindBy: () => null,
       behindRemedy: null,
     },

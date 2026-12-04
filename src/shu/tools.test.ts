@@ -732,6 +732,29 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
     }
   });
 
+  it.each(["nen.contract/v0.1", "nen.contract/v1"])("rejects a renamed dependency with a legacy pin before probing tools under %s", async ($schema) => {
+    const build = vi.spyOn(toolchain, "thisBuild").mockReturnValue(buildAt("1.0.0", "1.0"));
+    try {
+      const dependency = {
+        name: "nenx", minimum: "0.31", pinned_ref: "v0.31.0", version_probe: ["nenx", "--version"],
+        bootstrap: { url: "https://example.invalid/nen.sh", script_path_in_source: "bootstrap/nen.sh" },
+      };
+      const result = await withDeclaration({
+        ...oneTool({ $name: "nenx", probe: ["nenx", "--version"], version: "1.0.0", versionFrom: "first-semver-on-stdout", installer: "verify-only" }),
+        $schema, dependency,
+      }, ["shu", "tools", "--only", "nenx", "--json"], { script: [{ match: "nenx --version", result: { stdout: "1.0.0" } }] });
+      expect(result.code).toBe(5);
+      expect(result.seams.calls).toEqual([]);
+      expect(row(result, "nenx")).toMatchObject({
+        found: "1.0.0", probe: "nenx --version", pinnedRef: "v0.31.0", state: "present-but-wrong-version",
+        remedy: expect.stringMatching(/Repin to '1\.0'[\s\S]*nen\.gates\/v1/),
+      });
+      if ($schema === "nen.contract/v0.1") expect(row(result, "nenx").remedy).toContain("nen.contract/v1");
+    } finally {
+      build.mockRestore();
+    }
+  });
+
   it("refuses a pin ABOVE this build's own minor, floor or no floor", () => {
     // A floor is a floor and never a ceiling. `0.9` is at or above 0.7, and a
     // 0.8.0 binary still does not satisfy it -- the version it has is the

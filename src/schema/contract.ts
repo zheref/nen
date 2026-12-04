@@ -65,7 +65,7 @@
 // A `$`-PREFIXED KEY IS GENERALLY METADATA (`$comment`, for example) and
 // preserved by `raw` -- the same convention every loader in this family follows.
 
-import { checkNenSchema, zeroMajorMinimum } from "./schema-id.js";
+import { checkNenSchema, zeroMajorPin } from "./schema-id.js";
 import {
   describeValue,
   optionalString,
@@ -2989,7 +2989,7 @@ export function parseContract(
   value: unknown,
 ): RepositoryContract {
   const raw = requireRecord(path, "(root)", value);
-  checkNenSchema(path, raw["$schema"], "nen.contract/v1", zeroMajorMinimum(raw));
+  checkNenSchema(path, raw["$schema"], "nen.contract/v1", zeroMajorPin(raw));
   const hasDependency = raw["dependency"] !== undefined && raw["dependency"] !== null;
   const hasProject = raw["project"] !== undefined && raw["project"] !== null;
   const hasMechanical = raw["mechanical"] !== undefined && raw["mechanical"] !== null;

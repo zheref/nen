@@ -45,7 +45,7 @@ import { commaList } from "../cli/comma.js";
 import { INSTALLERS, VERSION_FROM, type ProjectBlock, type RepositoryContract } from "../schema/contract.js";
 import { PROGRAM } from "../version.js";
 import { openDeclaration, readDeclaration, requireProject } from "./declaration.js";
-import { SchemaIdError } from "../schema/schema-id.js";
+import { SchemaIdError, type DependencyPin } from "../schema/schema-id.js";
 import { EXIT_TOOL_NOT_INSTALLED, EXIT_UNSUPPORTED_HOST, ShuRefusal } from "./exit.js";
 import { coverageAdvisories } from "./coverage-defaults.js";
 import { recordCapture } from "./capture-provenance.js";
@@ -1416,8 +1416,8 @@ function performInstalls(
 
 function runTools(context: CommandContext, repoRoot: string, options: ToolsOptions): number {
   const mode: ToolsMode = options.dryRun ? "dry-run" : options.install ? "install" : "check";
-  const reportPinRefusal = (minimum: string, schemaError?: string): boolean => {
-    const report = v1PinRefusal(minimum, mode, schemaError);
+  const reportPinRefusal = (dependency: DependencyPin, schemaError?: string): boolean => {
+    const report = v1PinRefusal(dependency, mode, schemaError);
     if (report === null) return false;
     emit(context.io, context.json, report, renderToolsReport(report));
     return true;
@@ -1427,12 +1427,12 @@ function runTools(context: CommandContext, repoRoot: string, options: ToolsOptio
   try {
     contract = readDeclaration(repoRoot);
   } catch (error) {
-    if (error instanceof SchemaIdError && error.oldMinimum !== null && reportPinRefusal(error.oldMinimum, error.message)) {
+    if (error instanceof SchemaIdError && error.oldPin !== null && reportPinRefusal(error.oldPin, error.message)) {
       return EXIT_TOOL_NOT_INSTALLED;
     }
     throw error;
   }
-  if (contract.dependency !== null && reportPinRefusal(contract.dependency.minimum)) return EXIT_TOOL_NOT_INSTALLED;
+  if (contract.dependency !== null && reportPinRefusal(contract.dependency)) return EXIT_TOOL_NOT_INSTALLED;
   const opened = requireProject(contract, repoRoot);
   refuseUnsupportedHost(opened.project, context.seams.platform);
 

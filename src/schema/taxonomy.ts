@@ -19,7 +19,7 @@
 // times a verb happened to ask, and a schema file does not become valid by being
 // re-read.
 
-import { SchemaIdError, V1_REPIN, zeroMajorMinimum } from "./schema-id.js";
+import { SchemaIdError, V1_REPIN, zeroMajorPin } from "./schema-id.js";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { MARKER_FILE, parseMarker } from "../stop/marker.js";
@@ -267,7 +267,7 @@ function run(
 // never nested inside a second pair and the line can be copied from the colon.
 function repinHint(root: string): string {
   try {
-    return zeroMajorMinimum(readSchemaJson(root, CONTRACT_FILE).value) === null ? "" : ` ${V1_REPIN}`;
+    return zeroMajorPin(readSchemaJson(root, CONTRACT_FILE).value) === null ? "" : ` ${V1_REPIN}`;
   } catch {
     // The contract has its own check row for unreadable or malformed JSON.
     return "";
