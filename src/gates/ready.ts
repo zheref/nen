@@ -2046,7 +2046,8 @@ export function evaluateReady(
         checkPatterns.some((pattern) => pattern.test(check.name))));
     if (allReviewerChecks) {
       const terminal = checkBlockers.some((check) => !["PENDING", "EXPECTED", "MISSING"].includes(check.conclusion));
-      checkAction = terminal ? `${detail} Next action: stop for the maintainer to recover the failed reviewer check.` : text;
+      const reviewerTag = detail === "" && reviewers.length > 0 ? ` reviewer: ${reviewers.join(", ")}` : "";
+      checkAction = terminal ? `${detail}${reviewerTag} Next action: stop for the maintainer to recover the failed reviewer check.` : text;
     }
   }
   const line = ready
