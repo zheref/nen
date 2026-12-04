@@ -163,6 +163,50 @@ describe("required checks at head (#659)", () => {
     expect(evaluateReady(IDENTITIES, { ...state, exclude_run_id: "8" }, OPTIONS).ready).toBe(true);
   });
 
+  it("keeps a linked workflow failure when a different workflow is self-excluded", () => {
+    const run = { head_sha: HEAD, id: 1, workflow_id: 50, check_suite_id: 21, name: "primary",
+      conclusion: "success", run_started_at: "2025-06-01T09:00:00Z" };
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      checks: [
+        { ...greenCheck(), checkSuite: { databaseId: 21 } },
+        { ...greenCheck(), checkSuite: { databaseId: 22 } },
+      ],
+      required_workflow_runs: [
+        run,
+        { ...run, id: 2, workflow_id: 51, check_suite_id: 22, name: "secondary" },
+        { ...run, id: 3, check_suite_id: 23, conclusion: "startup_failure", run_started_at: "2025-06-01T10:00:00Z" },
+        { ...run, id: 4, workflow_id: 51, check_suite_id: 24, conclusion: null, run_started_at: "2025-06-01T11:00:00Z" },
+      ],
+      exclude_run_id: "4",
+    }), OPTIONS);
+    expect(evaluation.line).toContain("ci / build (STARTUP_FAILURE)");
+  });
+
+  it("leaves check settlement unknown when required workflow evidence could not be read", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      required_workflow_runs: null,
+    }), OPTIONS);
+    expect(evaluation.ready).toBe(false);
+    expect(evaluation.context.settlement.checksSettled).toBeNull();
+  });
+
+  it("accepts a successful required job when an excluded sibling cancelled its workflow", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      checks: [
+        { ...greenCheck(), startedAt: "2025-06-01T11:01:00Z", checkSuite: { databaseId: 22 } },
+        { ...greenCheck("optional"), conclusion: "CANCELLED", checkSuite: { databaseId: 22 } },
+      ],
+      required_workflow_runs: [{
+        head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "ci",
+        conclusion: "cancelled", run_started_at: "2025-06-01T11:00:00Z",
+      }],
+    }), { ...OPTIONS, excludeCheckNames: ["optional"] });
+    expect(evaluation.ready).toBe(true);
+  });
+
   it("does not admit a required App's missing context using another producer's success", () => {
     const evaluation = evaluateReady(IDENTITIES, readyState({
       required_check_contexts: [{ name: "ci / build", appId: 10 }],
@@ -1620,6 +1664,18 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     expect(evaluation.line).toContain(classification);
     expect(evaluation.line.split("Next action:")).toHaveLength(2);
     expect(evaluation.line.split("Next action:")[1]).toMatch(next);
+  });
+
+  it("prints the reviewer action when the reviewer's required check never enrolled", () => {
+    const evaluation = evaluateReady(OWN, readyState({
+      head_observed_at: "2025-06-01T11:25:00Z",
+      required_check_contexts: [{ name: "Cursor Bugbot", appId: null }],
+      reviews: [],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("Cursor Bugbot (MISSING)");
+    expect(evaluation.line).toContain("bugbot: never enrolled at head");
+    expect(evaluation.line.split("Next action:")).toHaveLength(2);
+    expect(evaluation.context.settlement.checksSettled).toBe(false);
   });
 
   it("distinguishes a running round check from the separate check that enrolled its reviewer", () => {

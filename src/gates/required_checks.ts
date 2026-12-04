@@ -76,12 +76,13 @@ export function requiredChecks(
     const suites = new Set(matches.flatMap((check) =>
       check.kind === "check_run" && check.checkSuiteId != null ? [check.checkSuiteId] : []));
     const matchingWorkflows = new Set((runs ?? []).filter((run) => suites.has(run.suiteId)).map((run) => run.workflowId));
-    const blockingRun = [...latestRuns.values()].find((run) =>
+    const blockingRuns = [...latestRuns.values()].filter((run) =>
       (matchingWorkflows.has(run.workflowId) || (matches.length === 0 && appId === null && run.name === name)) &&
-      (incomplete(run) || (run.conclusion === null && !matches.some((check) =>
-        check.kind === "check_run" && check.checkSuiteId === run.suiteId &&
-        Date.parse(check.startedAt ?? check.completedAt ?? "") >= run.time))));
-    if (blockingRun !== undefined && String(blockingRun.id) !== excludedRun) {
+      (incomplete(run) || run.conclusion === null) &&
+      !matches.some((check) => check.kind === "check_run" && check.checkSuiteId === run.suiteId &&
+        Date.parse(check.startedAt ?? check.completedAt ?? "") >= run.time));
+    const blockingRun = blockingRuns.find((run) => String(run.id) !== excludedRun);
+    if (blockingRun !== undefined) {
       linkedRuns.add(blockingRun.id);
       failures.push({ name, conclusion: blockingRun.conclusion?.toUpperCase() ?? "PENDING", runId: blockingRun.id });
       continue;
@@ -95,7 +96,7 @@ export function requiredChecks(
       group.push(check);
       byProducer.set(producer, group);
     }
-    if (matches.length === 0 && blockingRun === undefined) failures.push({ name, conclusion: "MISSING" });
+    if (matches.length === 0 && blockingRuns.length === 0) failures.push({ name, conclusion: "MISSING" });
     for (const group of byProducer.values()) {
       const latest = latestChecks(group, "judge-latest")[0];
       if (latest !== undefined && !checkAdmissible(latest)) {
