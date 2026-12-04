@@ -41,6 +41,10 @@ function greenCheck(name = "ci / build"): { name: string; status: string; conclu
   return { name, status: "COMPLETED", conclusion: "SUCCESS" };
 }
 
+function beforeReviewerAction(line: string | null): string | undefined {
+  return line?.split(/ — reviewer evidence:| Next action:/)[0];
+}
+
 function approvedAtHead(author: string, commit = HEAD): Record<string, unknown> {
   return { author, state: "APPROVED", commit_id: commit, submitted_at: NOW };
 }
@@ -72,6 +76,72 @@ const OPTIONS = {
   now: NOW,
   excludeCheckNames: [] as readonly string[],
 };
+
+describe("required checks at head (#659)", () => {
+  it.each(["CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"])(
+    "blocks a newer %s even when the same check succeeded earlier",
+    (conclusion) => {
+      const evaluation = evaluateReady(IDENTITIES, readyState({
+        checks: [
+          { ...greenCheck(), startedAt: "2025-06-01T10:00:00Z" },
+          { ...greenCheck(), conclusion, startedAt: null, completedAt: "2025-06-01T11:00:00Z" },
+          greenCheck("lint"),
+        ],
+      }), OPTIONS);
+      expect(evaluation.ready).toBe(false);
+      expect(evaluation.line).toContain("ci / build");
+      expect(evaluation.line).toContain(conclusion);
+    },
+  );
+
+  it.each(["action_required", "startup_failure", "cancelled"])(
+    "names a required workflow that stopped with %s and emitted no check jobs",
+    (conclusion) => {
+      const evaluation = evaluateReady(IDENTITIES, readyState({
+        required_check_contexts: [{ name: "package", appId: null }],
+        required_workflow_runs: [{
+          head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "package",
+          conclusion, run_started_at: "2025-06-01T11:00:00Z",
+        }],
+      }), OPTIONS);
+      expect(evaluation.ready).toBe(false);
+      expect(evaluation.line).toContain(`package (${conclusion.toUpperCase()})`);
+      expect(evaluation.conjuncts.find((row) => row.id === "checks-green")?.checks).toContainEqual({
+        name: "package", conclusion: conclusion.toUpperCase(), excluded: false,
+      });
+    },
+  );
+
+  it("does not admit a required App's missing context using another producer's success", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: 10 }],
+      checks: [{ ...greenCheck(), checkSuite: { app: { databaseId: 11 } } }],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("ci / build (MISSING)");
+  });
+
+  it("respects a named exclusion and leaves unrelated jobless workflows out of the gate", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }, { name: "package", appId: null }],
+      required_workflow_runs: [{
+        head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "optional",
+        conclusion: "startup_failure", run_started_at: "2025-06-01T11:00:00Z",
+      }],
+    }), { ...OPTIONS, excludeCheckNames: ["package"] });
+    expect(evaluation.ready).toBe(true);
+    expect(evaluation.conjuncts.find((row) => row.id === "checks-green")?.checks).toContainEqual({
+      name: "package", conclusion: "MISSING", excluded: true,
+    });
+  });
+
+  it("blocks a named required context missing from a green rollup", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "package", appId: null }],
+    }), OPTIONS);
+    expect(evaluation.ready).toBe(false);
+    expect(evaluation.line).toContain("package (MISSING)");
+  });
+});
 
 describe("evaluateReady -- the ready path", () => {
   it("passes all six conjuncts, in order, with no reason attached to any", () => {
@@ -380,7 +450,7 @@ describe("evaluateReady -- every row is evaluated; the verdict stays the conjunc
     expect(evaluation.ready).toBe(false);
     expect(evaluation.firstFailing).toBe("mergeable");
     expect(evaluation.failing).toEqual(["mergeable"]);
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: mergeable=CONFLICTING (expected MERGEABLE — CON-42/1's added predicate)",
     );
     const [mergeable, ...rest] = evaluation.conjuncts;
@@ -896,8 +966,8 @@ describe("evaluateReady -- CON-32(b), the round-stalled / rounds-owed split", ()
     // NOW - 30 minutes exactly.
     const evaluation = evaluateReady(IDENTITIES, pendingCopilot("2025-06-01T11:30:00Z"), OPTIONS);
     expect(evaluation.firstFailing).toBe("round-stalled");
-    expect(evaluation.line).toBe(
-      "not-ready: copilot round stalled — requested 30 min ago and never posted (CON-32b; re-request it, a user token is required)",
+    expect(beforeReviewerAction(evaluation.line)).toBe(
+      "not-ready: copilot round stalled — requested 30 min ago and never posted (CON-32b).",
     );
   });
 
@@ -905,7 +975,7 @@ describe("evaluateReady -- CON-32(b), the round-stalled / rounds-owed split", ()
     // NOW - 29 minutes.
     const evaluation = evaluateReady(IDENTITIES, pendingCopilot("2025-06-01T11:31:00Z"), OPTIONS);
     expect(evaluation.firstFailing).toBe("rounds-owed");
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): copilot (review requested, not yet posted)" +
         NO_ROUND_YET("copilot"),
     );
@@ -918,7 +988,7 @@ describe("evaluateReady -- CON-32(b), the round-stalled / rounds-owed split", ()
       OPTIONS,
     );
     expect(evaluation.firstFailing).toBe("rounds-owed");
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): tenma (no round at head)",
     );
   });
@@ -932,8 +1002,8 @@ describe("evaluateReady -- CON-32(b), the round-stalled / rounds-owed split", ()
       { ...OPTIONS, stallMinutes: 5 },
     );
     expect(evaluation.firstFailing).toBe("round-stalled");
-    expect(evaluation.line).toBe(
-      "not-ready: copilot round stalled — requested 10 min ago and never posted (CON-32b; re-request it, a user token is required)",
+    expect(beforeReviewerAction(evaluation.line)).toBe(
+      "not-ready: copilot round stalled — requested 10 min ago and never posted (CON-32b).",
     );
   });
 });
@@ -1013,7 +1083,7 @@ describe("evaluateReady -- CON-32(b), the approve-at-head split", () => {
       OPTIONS,
     );
     expect(evaluation.firstFailing).toBe("approvals-at-head");
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: not every approving reviewer's latest round is an APPROVE (CON-32b): tenma (no APPROVE at the current head)",
     );
   });
@@ -1375,7 +1445,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     );
     expect(evaluation.ready).toBe(false);
     const row = rowOf(evaluation, "rounds-owed");
-    expect(row.reason).toBe(
+    expect(beforeReviewerAction(row.reason)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): sasuke (no round at head)",
     );
     expect(row.roundQuorum?.met).toBe(true);
@@ -1416,7 +1486,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     // Byte for byte as before #361; the pending-request reading (#240,
     // criterion 4) is the one addition, since the pending request is all that
     // fails the row.
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): copilot (review requested, not yet posted)" +
         NO_ROUND_YET("copilot"),
     );
@@ -1443,6 +1513,30 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     expect(evaluation.ready).toBe(false);
   });
 
+  it.each([
+    ["2025-06-01T11:55:00Z", "enrolment grace", /wait up to 25 min/],
+    ["2025-06-01T11:30:00Z", "never enrolled at head", /stop for the maintainer/],
+  ])("bounds an absent reviewer at %s (#605)", (headObservedAt, classification, next) => {
+    const evaluation = evaluateReady(OWN, {
+      ...stateFor({ copilotReview: false, bugbotReview: false, copilotRequested: false, bugbotCheck: "absent" }),
+      head_observed_at: headObservedAt,
+    }, OPTIONS);
+    expect(evaluation.ready).toBe(false);
+    expect(evaluation.line).toContain(classification);
+    expect(evaluation.line.split("Next action:")).toHaveLength(2);
+    expect(evaluation.line.split("Next action:")[1]).toMatch(next);
+  });
+
+  it("reports a running reviewer as pending and owed, with one recheck deadline", () => {
+    const evaluation = evaluateReady(OWN, readyState({
+      head_observed_at: "2025-06-01T11:30:00Z",
+      reviewers: "bugbot",
+      checks: [greenCheck(), { name: "Cursor Bugbot", status: "IN_PROGRESS", startedAt: "2025-06-01T11:55:00Z" }],
+      reviews: [{ author: "copilot-pull-request-reviewer", state: "COMMENTED", commit_id: HEAD, submitted_at: NOW }],
+    }), OPTIONS);
+    expect(rowOf(evaluation, "rounds-owed").reason).toMatch(/bugbot: check pending, round still owed[.] Next action: wait up to 25 min/);
+  });
+
   it("NOBODY reviewed: the line is the quorum's, word for word, and it is the only failing row", () => {
     // No review, no run at head, and no run on any earlier head either -- a
     // pull request no reviewer has touched. A pre-quorum release, which ignores
@@ -1452,7 +1546,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
       stateFor({ copilotReview: false, bugbotReview: false, copilotRequested: false, bugbotCheck: "absent" }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: round quorum not met (0 of 2 with a round, 1 required, CON-32b): " +
         "copilot (no round), bugbot (no round, no 'Cursor Bugbot' check)",
     );
@@ -1520,7 +1614,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
       stateFor({ copilotReview: false, bugbotReview: false, copilotRequested: true, bugbotCheck: "absent" }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): " +
         "copilot (review requested, not yet posted)" +
         " — and round quorum not met (0 of 2 with a round, 1 required, CON-32b): " +
@@ -1566,7 +1660,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     expect(row.status).toBe("failed");
     // The met quorum rides on the row; it does not excuse a member mid-review.
     expect(row.roundQuorum?.met).toBe(true);
-    expect(row.reason).toBe(
+    expect(beforeReviewerAction(row.reason)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): bugbot (no round at head)",
     );
   });
@@ -1599,7 +1693,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
         }),
         OPTIONS,
       );
-      expect(rowOf(evaluation, "rounds-owed").reason, status).toBe(
+      expect(beforeReviewerAction(rowOf(evaluation, "rounds-owed").reason), status).toBe(
         "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): bugbot (no round at head)",
       );
     }
@@ -1615,8 +1709,8 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
       OPTIONS,
     );
     expect(evaluation.firstFailing).toBe("round-stalled");
-    expect(evaluation.line).toBe(
-      "not-ready: copilot round stalled — requested 60 min ago and never posted (CON-32b; re-request it, a user token is required)",
+    expect(beforeReviewerAction(evaluation.line)).toBe(
+      "not-ready: copilot round stalled — requested 60 min ago and never posted (CON-32b).",
     );
     expect(rowOf(evaluation, "rounds-owed").reason).toContain("— and round quorum not met");
   });
@@ -1662,7 +1756,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
       stateFor({ copilotReview: true, bugbotReview: false, copilotRequested: false, bugbotCheck: "absent" }),
       { ...OPTIONS, roundPolicyDefault: "strict" },
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): copilot (no round at head)" +
         " — and round quorum not met (0 of 2 with a round, 1 required, CON-32b): " +
         "copilot (no round at head), bugbot (no round at head, no 'Cursor Bugbot' check)",
@@ -1783,7 +1877,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
     const evaluation = evaluateReady(IDENTITIES, pendingSasuke(), OPTIONS);
     expect(evaluation.ready).toBe(false);
     expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.status).toBe("failed");
-    expect(evaluation.line).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
+    expect(beforeReviewerAction(evaluation.line)).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
   });
 
   it("N1: a pending request for a reviewer that NEVER posted reads 'no round at any head yet', never the pending-only claim -- and no own-request rides on it", () => {
@@ -1797,7 +1891,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${NO_ROUND_YET("sasuke")}`);
+    expect(beforeReviewerAction(evaluation.line)).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${NO_ROUND_YET("sasuke")}`);
     expect(evaluation.line).not.toContain("lacks a round");
     expect(evaluation.line).not.toContain("own-request");
   });
@@ -1808,7 +1902,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       readyState({ reviews: [earlier("sasuke")], review_requests: [{ login: "sasuke" }, { login: "tenma" }] }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       `${OWED_PREFIX}sasuke (review requested, not yet posted);tenma (review requested, not yet posted)${NO_ROUND_YET("tenma")}`,
     );
   });
@@ -1828,7 +1922,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
     expect(evaluation.ready).toBe(false);
     // Row 2 fails first (the run is still going); the rounds-owed row is read
     // on its own, as every row is evaluated (zheref/nen#248).
-    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason).toBe(
+    expect(beforeReviewerAction(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason ?? null)).toBe(
       `${OWED_PREFIX}bugbot (review requested, not yet posted)${NO_ROUND_YET("bugbot")}`,
     );
   });
@@ -1844,7 +1938,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
         readyState({ reviews: [draft, approvedAtHead("tenma")], review_requests: [{ login: "sasuke" }] }),
         OPTIONS,
       );
-      expect(evaluation.line, JSON.stringify(draft)).toBe(
+      expect(beforeReviewerAction(evaluation.line), JSON.stringify(draft)).toBe(
         `${OWED_PREFIX}sasuke (review requested, not yet posted)${NO_ROUND_YET("sasuke")}`,
       );
     }
@@ -1879,7 +1973,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       }),
       { ...OPTIONS, roundPolicyDefault: "strict" as const },
     );
-    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason).toBe(
+    expect(beforeReviewerAction(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason ?? null)).toBe(
       `${OWED_PREFIX}bisky (review requested, not yet posted)${PENDING_ONLY}`,
     );
   });
@@ -1894,7 +1988,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       OPTIONS,
     );
     expect(evaluation.ready).toBe(false); // the verdict does not move
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       `${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}; own-request: every pending request was made by zheref, the identity running this gate`,
     );
   });
@@ -1905,7 +1999,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       pendingSasuke({ gate_identity: "zheref", review_request_events: [asked("sasuke", "zheref"), asked("sasuke", "maintainer")] }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
+    expect(beforeReviewerAction(evaluation.line)).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
   });
 
   it("N10: a request event for a login the pattern only CONTAINS is not this reviewer's request", () => {
@@ -1914,7 +2008,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       pendingSasuke({ gate_identity: "zheref", review_request_events: [asked("sasuke", "maintainer"), asked("not-sasuke", "zheref")] }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
+    expect(beforeReviewerAction(evaluation.line)).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
   });
 
   it("an unread identity or unread events make no own-request claim, never a guess", () => {
@@ -1924,7 +2018,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       { gate_identity: "zheref", review_request_events: [asked("sasuke", null)] },
       { gate_identity: "zheref", review_request_events: [] },
     ]) {
-      expect(evaluateReady(IDENTITIES, pendingSasuke(extra), OPTIONS).line).toBe(
+      expect(beforeReviewerAction(evaluateReady(IDENTITIES, pendingSasuke(extra), OPTIONS).line)).toBe(
         `${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`,
       );
     }
@@ -1941,7 +2035,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       `${OWED_PREFIX}sasuke (review requested, not yet posted);tenma (review requested, not yet posted)${PENDING_ONLY}`,
     );
   });
@@ -1957,7 +2051,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       `${OWED_PREFIX}sasuke (no round at head);tenma (review requested, not yet posted)`,
     );
   });

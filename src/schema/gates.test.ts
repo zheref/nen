@@ -139,6 +139,12 @@ describe("parseGateIdentities -- validation", () => {
     expect(identities.stallMinutes).toBeNull();
   });
 
+  it("loads a separate enrolment grace, including zero, and rejects a negative grace", () => {
+    expect(parseGateIdentities(at, { ...minimal, round_policy: { enrolmentGraceMinutes: 0 } }).enrolmentGraceMinutes).toBe(0);
+    expect(parseGateIdentities(at, { ...minimal, round_policy: { enrolmentGraceMinutes: 12, stallMinutes: 5 } }).enrolmentGraceMinutes).toBe(12);
+    expect(() => parseGateIdentities(at, { ...minimal, round_policy: { enrolmentGraceMinutes: -1 } })).toThrow(/round_policy.enrolmentGraceMinutes/);
+  });
+
   describe("round_policy.stallMinutes (zheref/nen#214 item 2)", () => {
     it("is null when the block is absent", () => {
       expect(parseGateIdentities(at, minimal).stallMinutes).toBeNull();
@@ -1018,7 +1024,7 @@ describe("unknown keys are refused, never ignored (zheref/nen#310)", () => {
 
   it("tables minRounds and maxRounds under round_policy, introduced in the next release", () => {
     const policy = GATES_KNOWN_KEYS["round_policy"]?.object ?? {};
-    expect(Object.keys(policy)).toEqual(["stallMinutes", "minRounds", "maxRounds"]);
+    expect(Object.keys(policy)).toEqual(["stallMinutes", "enrolmentGraceMinutes", "minRounds", "maxRounds"]);
     expect(policy["minRounds"]?.introducedIn).toBe("0.21.0");
     expect(policy["maxRounds"]?.introducedIn).toBe("0.21.0");
     // R1: checks.excluded DID ship in v0.20.0, and says so literally.

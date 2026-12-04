@@ -232,6 +232,7 @@ describe("requestBotReviewsArgv / requestBotReviews", () => {
     expect(result.pendingBotLogins).toEqual([]);
     expect(result.unrecordedBots).toEqual([{ id: "BOT_kgDOCnlnWA", login: null }]);
     expect(result.message).toMatch(/GitHub accepted the bot review request but its response did not list it for BOT_kgDOCnlnWA/);
+    expect(result.message).toContain("unconfirmed");
     expect(result.message).toContain("cannot determine allowance exhaustion versus an otherwise unrecorded request");
     expect(result.message).toContain("first:100");
     expect(result.message).not.toMatch(/none will arrive/);

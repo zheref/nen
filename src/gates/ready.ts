@@ -329,6 +329,7 @@
 // CAVEATS `--explain` prints, and they are published from this module (below)
 // rather than retyped by every consumer.
 
+import { requiredChecks } from "./required_checks.js";
 import {
   cancelledLatestReport,
   checksAllGreen,
@@ -1029,6 +1030,58 @@ export function describeQuorum(quorum: QuorumResult): string {
   );
 }
 
+/** Select a single next step from the reviewers who can still satisfy the gate. */
+function reviewNextAction(
+  identities: GateIdentities,
+  owed: readonly OwedRound[],
+  members: readonly QuorumMember[],
+  checks: readonly RollupEntry[],
+  state: Record<string, unknown>,
+  options: EvaluateOptions,
+): string {
+  const headAt = typeof state["head_observed_at"] === "string" ? state["head_observed_at"] : "";
+  const grace = identities.enrolmentGraceMinutes ?? options.stallMinutes;
+  const names = new Set([...owed.map((item) => item.reviewer), ...members.map((member) => member.reviewer)]);
+  const facts: string[] = [];
+  const waits: number[] = [];
+  for (const name of names) {
+    const member = members.find((item) => item.reviewer === name);
+    const obligation = owed.find((item) => item.reviewer === name);
+    const identity = identities.reviewer(name);
+    const pattern = identity?.enrolmentCheckPattern ?? identity?.roundCheckPattern;
+    const check = pattern == null ? undefined : latestChecks(checks).find((entry) =>
+      entry.kind === "check_run" && entry.name !== null && pattern.test(entry.name));
+    const pending = check?.kind === "check_run" && check.conclusion === null && check.status !== "COMPLETED";
+    const requested = member?.requested === true || obligation?.reason === "review-requested-not-yet-posted";
+    const requestEvents = state["review_request_events"];
+    const requestTimes = Array.isArray(requestEvents) && identity !== undefined
+      ? requestEvents.flatMap((event: unknown): string[] => {
+        if (typeof event !== "object" || event === null) return [];
+        const { reviewer, createdAt } = event as Record<string, unknown>;
+        return typeof reviewer === "string" && identity.loginPattern.test(reviewer) && typeof createdAt === "string" ? [createdAt] : [];
+      }).sort()
+      : [];
+    const requestAt = requestTimes.at(-1) ?? (typeof state["stall_requested_at"] === "string" ? state["stall_requested_at"] : headAt);
+    const active = pending || requested || member?.eventRun?.state === "in-flight" || obligation?.state === "in-flight";
+    const laneStartedAt = member?.eventRun?.startedAt ?? (pending ? check.startedAt : null);
+    const anchor = requested ? requestAt : laneStartedAt ?? headAt;
+    const age = minutesSince(anchor, options.now);
+    const remaining = age === undefined || age < 0 ? 0 : Math.ceil((active ? options.stallMinutes : grace) - age);
+    if (active) {
+      facts.push(`${name}: ${requested ? "request registered, round pending and still owed" : "check pending, round still owed"}`);
+    } else if (check === undefined && member?.roundCheck?.state !== "unsuccessful" &&
+        member?.eventRun === undefined && (member === undefined || member.round === null)) {
+      facts.push(`${name}: ${remaining > 0 ? "within enrolment grace" : age === undefined ? "enrolment time unavailable" : "never enrolled at head"}`);
+    }
+    if ((active || check === undefined) && remaining > 0) waits.push(remaining);
+  }
+  const detail = facts.length === 0 ? "" : ` — reviewer evidence: ${facts.join(", ")}.`;
+  const action = waits.length > 0
+    ? `wait up to ${Math.min(...waits)} min for reviewer evidence, then recheck.`
+    : "stop for the maintainer to restore a reviewer that can post the required round.";
+  return `${detail} Next action: ${action}`;
+}
+
 /** `unapproved_approvers`' two message forms, one per CON-32(b) reading. */
 function describeUnapproved(entry: UnapprovedApprover): string {
   return entry.reading === "con40-holistic-pass"
@@ -1342,14 +1395,20 @@ export function evaluateReady(
   // is matched against, and dated against `now`. The honoured labels join the
   // flag's names in ONE `excludeCheckNames` pass below; an expired one is
   // counted as an ordinary check and named, never quietly dropped or kept.
+  const required = requiredChecks(state, parsedChecks.ok ? parsedChecks.value : [], head, excludeRun);
+  // Give the same policy exclusions a label to match when a required context
+  // has no check job in the rollup.
+  const requiredLabels: RollupEntry[] = required.failures.map(({ name }) => ({
+    kind: "check_run", name, status: null, conclusion: null, startedAt: null, completedAt: null, detailsUrl: null,
+  }));
   const declared = resolveDeclaredExclusions(
     identities.excludedChecks ?? [],
-    checksExcludedByRun,
+    [...checksExcludedByRun, ...requiredLabels],
     options.now,
   );
   const excludeCheckWarnings: readonly string[] = [
     ...(parsedChecks.ok
-      ? unmatchedExcludeCheckNames(checksExcludedByRun, options.excludeCheckNames).map(
+      ? unmatchedExcludeCheckNames([...checksExcludedByRun, ...requiredLabels], options.excludeCheckNames).map(
           (name): string => `--exclude-check '${name}' matched no check in the rollup`,
         )
       : []),
@@ -1361,6 +1420,10 @@ export function evaluateReady(
     ...options.excludeCheckNames,
     ...declared.labels.filter((label): boolean => !options.excludeCheckNames.includes(label)),
   ];
+
+  const requiredFailures = required.failures.map(({ name, conclusion }) => ({
+    name, conclusion, excluded: excludedNames.includes(name),
+  }));
 
   // PORT CHANGE (§3): the shell's `// "sasuke,tenma,copilot"` default is the
   // FILE's `base_reviewers`. Reachable only for a hand-built blob -- the
@@ -1473,11 +1536,17 @@ export function evaluateReady(
     // breaking --verdict's always-print contract (Copilot, BC-PR-#745).
     if (!parsedChecks.ok) return failed(unreadable(parsedChecks.error));
     const checksExcluded = excludeCheckNames(checksExcludedByRun, excludedNames);
+    const requiredBlockers = requiredFailures.filter((failure) => !failure.excluded);
+    if (requiredBlockers.length > 0) {
+      return failed("not-ready: required checks are not all green (CON-32a) — " +
+        requiredBlockers.map(({ name, conclusion }) => `${name} (${conclusion})`).join(", "));
+    }
+    if (required.unread !== undefined) return unknown(required.unread);
     // A green row still names what it admitted without a build (zheref/nen#331),
     // and what a DECLARATION dropped from it, with the ruling's reason
     // (zheref/nen#249): an exclusion never widens the verdict silently.
     const unchecked = uncheckedChecks(checksExcluded);
-    const latest = latestChecks(checksExcluded);
+    const latest = latestChecks(checksExcluded, "judge-latest");
     const undetermined = latest.filter(readinessUndetermined);
     if (undetermined.length > 0) {
       const names = undetermined.map((entry): string =>
@@ -1561,7 +1630,7 @@ export function evaluateReady(
     // relied on by its other callers -- while cancelledLatestReport REQUIRES
     // pre-reduced input. Reducing here, inside the failure branch, also keeps
     // the common green path one pass cheaper.
-    const report = cancelledLatestReport(latestChecks(checksExcluded));
+    const report = cancelledLatestReport(latest);
     const cancelledList = report.cancelled.join(", ");
     const failingList = latest.filter((entry) => cancelledLatestReport([entry]).failing.length > 0).map((entry) => `${rollupEntryLabel(entry) ?? "unnamed check"} (${rollupEntryStatus(entry) ?? "PENDING"})`).join(", ");
     const pending = latest.filter((entry) => !checkAdmissible(entry) && (rollupEntryStatus(entry) === null || ["PENDING", "EXPECTED"].includes(rollupEntryStatus(entry) ?? ""))).map((entry) => `${entry.kind === "check_run" ? entry.name ?? "unnamed check" : entry.context ?? "unnamed check"} (${rollupEntryStatus(entry) ?? "PENDING"})`);
@@ -1576,7 +1645,7 @@ export function evaluateReady(
     // EVERY CHECK SKIPPED OR NEUTRAL (zheref/nen#331): nothing failed, and
     // nothing ran either. Its own reason, because the remedy is to make a build
     // run (or wait for the one that should), never to fix a failure.
-    if (unchecked.length > 0 && unchecked.length === latestChecks(checksExcluded).length) {
+    if (unchecked.length > 0 && unchecked.length === latest.length) {
       return failed(
         "not-ready: no check SUCCEEDED at head (CON-32a) — every latest check was skipped or " +
           `neutral, so nothing was verified: ${unchecked.join(", ")}. A skip is admitted only ` +
@@ -1825,6 +1894,10 @@ export function evaluateReady(
           quorum,
         );
       }
+      if (owedRow.status === "failed") {
+        const missing = quorum === undefined || quorum.met || policyQuorumMet ? [] : (bindingMembers ?? quorum.members).filter((member) => member.round === null);
+        owedRow = failed((owedRow.reason ?? "not-ready") + reviewNextAction(identities, stillOwed, missing, roundInputs.checks, state, options), quorum);
+      }
       const covered = new Set(excused.map((entry): string => entry.reviewer));
       const owedRounds = owed.map((entry): OwedRoundReport => {
         const kind = identities.reviewer(entry.reviewer)?.kind;
@@ -1842,7 +1915,7 @@ export function evaluateReady(
           ? { ...entry, waivedByAiPolicy: aiPolicy } : entry),
         ...(aiPolicy === "required" ? {} : owedRow.status === "ready"
           ? { note: `${owedRow.note ?? "round obligations satisfied"}; aiReviewers ${aiPolicy} waives bot rounds: ${[...waivedBots].join(", ") || "(none)"}` }
-          : { reason: `${owedRow.reason}; aiReviewers ${aiPolicy} waives bot rounds: ${[...waivedBots].join(", ") || "(none)"}` }),
+          : { reason: `${owedRow.reason?.replace(" Next action:", `; aiReviewers ${aiPolicy} waives bot rounds: ${[...waivedBots].join(", ") || "(none)"}. Next action:`)}` }),
       };
       stalledRow = passed();
       for (const entry of owed) {
@@ -1850,7 +1923,7 @@ export function evaluateReady(
         if (event?.state !== "in-flight" || event.startedAt === null) continue;
         const age = minutesSince(event.startedAt, options.now);
         if (age !== undefined && age >= options.stallMinutes) {
-          stalledRow = failed(`not-ready: ${entry.reviewer} event-run stalled — in flight for ${age} min without a posted review (CON-32b; inspect the running lane)`);
+          stalledRow = failed(`not-ready: ${entry.reviewer} event-run stalled — in flight for ${age} min without a posted review (CON-32b). Next action: inspect the running lane.`);
           break;
         }
       }
@@ -1883,7 +1956,7 @@ export function evaluateReady(
         if (age !== undefined && age >= options.stallMinutes) {
           stalledRow = failed(
             `not-ready: ${stalled.reviewer} round stalled — requested ${age} min ago and never posted ` +
-              "(CON-32b; re-request it, a user token is required)",
+              "(CON-32b). Next action: re-request it with a user token.",
           );
         }
       }
@@ -1892,8 +1965,10 @@ export function evaluateReady(
 
   const checkFacts = parsedChecks.ok ? ((): NonNullable<Conjunct["checks"]> => {
     const included = new Set(excludeCheckNames(checksExcludedByRun, excludedNames));
-    const evidence = [...latestChecks([...included]), ...latestChecks(parsedChecks.value.filter((entry) => !included.has(entry)))];
-    return evidence.map((entry) => ({ name: entry.kind === "check_run" ? entry.name ?? "unnamed check" : entry.context ?? "unnamed check", conclusion: rollupEntryStatus(entry) ?? "PENDING", excluded: !included.has(entry) }));
+    const evidence = [...latestChecks([...included], "judge-latest"), ...latestChecks(parsedChecks.value.filter((entry) => !included.has(entry)), "judge-latest")];
+    const rollupFacts = evidence.map((entry) => ({ name: rollupEntryLabel(entry) ?? "unnamed check", conclusion: rollupEntryStatus(entry) ?? "PENDING", excluded: !included.has(entry) }));
+    return [...rollupFacts, ...requiredFailures.filter((failure) => !rollupFacts.some((fact) =>
+      fact.name === failure.name && fact.conclusion === failure.conclusion && fact.excluded === failure.excluded))];
   })() : [];
   const conjuncts = table({
     mergeable: mergeableRow,

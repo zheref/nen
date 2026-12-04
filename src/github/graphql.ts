@@ -140,6 +140,7 @@ export const PULL_REQUEST_QUERY = `
       defaultBranchRef { name target { oid } }
       pullRequest(number:$pr) {
         number
+        createdAt
         state
         mergeCommit { oid }
         mergedBy { login __typename }
@@ -149,6 +150,22 @@ export const PULL_REQUEST_QUERY = `
         headRefName
         baseRefName
         baseRefOid
+        baseRef {
+          branchProtectionRule {
+            requiresStatusChecks
+            requiredStatusCheckContexts
+            requiredStatusChecks { context app { databaseId } }
+          }
+          rules(first:100) {
+            nodes {
+              type
+              parameters {
+                ... on RequiredStatusChecksParameters { requiredStatusChecks { context integrationId } }
+              }
+            }
+            pageInfo { hasNextPage }
+          }
+        }
         author { login __typename }
         labels(first:100) { nodes { name } }
         reviewRequests(first:100) {
@@ -158,6 +175,8 @@ export const PULL_REQUEST_QUERY = `
         statusCheckRollup: commits(last:1) {
           nodes {
             commit {
+              oid
+              committedDate
               statusCheckRollup {
                 contexts(first:100) {
                   nodes {
@@ -382,6 +401,9 @@ export interface PullRequestSnapshot {
   readonly defaultBranch: string | undefined;
   /** Immutable default-tip commit from the same query as baseRefOid. */
   readonly defaultBranchOid?: string | undefined;
+  readonly headObservedAt?: string;
+  /** Null means GitHub's branch check requirements could not be read completely. */
+  readonly requiredCheckContexts?: readonly RequiredCheckContext[] | null;
   // Raw `statusCheckRollup.contexts.nodes` of the HEAD commit, for
   // parseCheckRollup(). This is PAGE ONE ONLY -- see checkRollupPageInfo.
   readonly checkRollup: unknown;
@@ -524,6 +546,48 @@ function toGhPullRequestNode(raw: unknown): GhPullRequestNode | undefined {
 }
 
 // One PULL_REQUEST_QUERY response -> the three slices, gh-shaped.
+export interface RequiredCheckContext {
+  readonly name: string;
+  readonly appId: number | null;
+}
+
+/** Classic branch protection and active rulesets are independent sources. */
+function requiredContexts(pull: unknown): readonly RequiredCheckContext[] | null {
+  const base = digPath(pull, "baseRef");
+  const rules = digPath(base, "rules", "nodes");
+  const classic = digPath(base, "branchProtectionRule");
+  if (!Array.isArray(rules) || digPath(base, "rules", "pageInfo", "hasNextPage") !== false ||
+      (classic !== null && typeof digPath(classic, "requiresStatusChecks") !== "boolean")) return null;
+  const results: RequiredCheckContext[] = [];
+  if (digPath(classic, "requiresStatusChecks") === true) {
+    const names = digPath(classic, "requiredStatusCheckContexts");
+    const checks = digPath(classic, "requiredStatusChecks");
+    if (!Array.isArray(names) || !Array.isArray(checks)) return null;
+    for (const name of names) {
+      if (typeof name !== "string" || name === "") return null;
+      const check = checks.find((entry) => digPath(entry, "context") === name);
+      const app = digPath(check, "app");
+      const appId = digPath(app, "databaseId");
+      if (app != null && typeof appId !== "number") return null;
+      results.push({ name, appId: typeof appId === "number" ? appId : null });
+    }
+  }
+  for (const rule of rules) {
+    const type = digPath(rule, "type");
+    if (typeof type !== "string") return null;
+    if (type !== "REQUIRED_STATUS_CHECKS") continue;
+    const checks = digPath(rule, "parameters", "requiredStatusChecks");
+    if (!Array.isArray(checks)) return null;
+    for (const check of checks) {
+      const name = digPath(check, "context");
+      const appId = digPath(check, "integrationId");
+      if (typeof name !== "string" || name === "" || (appId !== null && typeof appId !== "number")) return null;
+      results.push({ name, appId: typeof appId === "number" && appId > 0 ? appId : null });
+    }
+  }
+  return results;
+}
+
 export function normalizePullRequestResponse(
   response: unknown,
 ): PullRequestSnapshot {
@@ -533,8 +597,18 @@ export function normalizePullRequestResponse(
   const defaultBranch = digPath(response, "repository", "defaultBranchRef", "name");
   const defaultBranchOid = digPath(response, "repository", "defaultBranchRef", "target", "oid");
   const rollupPage = headCommitCheckRollupPage(response);
+  const rawPull = digPath(response, "repository", "pullRequest");
+  const commits = digPath(rawPull, "statusCheckRollup", "nodes");
+  const commit = digPath(Array.isArray(commits) ? commits.at(-1) : undefined, "commit");
+  const committedAt = digPath(commit, "oid") === node?.headRefOid ? digPath(commit, "committedDate") : undefined;
+  const openedAt = digPath(rawPull, "createdAt");
+  const headObservedAt = [openedAt, committedAt]
+    .filter((value): value is string => typeof value === "string" && Number.isFinite(Date.parse(value)))
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
   return {
     pullRequest: node,
+    ...(headObservedAt === undefined ? {} : { headObservedAt }),
+    ...(isRecord(rawPull) && "baseRef" in rawPull ? { requiredCheckContexts: requiredContexts(rawPull) } : {}),
     // A non-string (absent, null, or a partial-data blank) yields `undefined`,
     // never `""`: an empty string would reach isDeliveryPr() as evidence and be
     // refused there anyway, but `undefined` says "not read" at the boundary

@@ -202,7 +202,10 @@ function notYetStarted(entry: RollupEntry): boolean {
 // `("anon-" + (.key|tostring))`. Groups are emitted in sorted key order, as
 // jq's `group_by` does, so the reduction is deterministic for any caller that
 // names checks in a message.
-export function latestChecks(entries: readonly RollupEntry[]): RollupEntry[] {
+export function latestChecks(
+  entries: readonly RollupEntry[],
+  cancellation: "prefer-non-cancelled" | "judge-latest" = "prefer-non-cancelled",
+): RollupEntry[] {
   interface Positioned {
     readonly entry: RollupEntry;
     readonly index: number;
@@ -216,6 +219,8 @@ export function latestChecks(entries: readonly RollupEntry[]): RollupEntry[] {
     else group.push({ entry, index });
   });
 
+  // Review predicates keep the historical cancellation precedence. The
+  // checks gate judges the latest attempt, including cancellations (#659).
   // The ordering key jq's `sort_by(.startedAt // "", .completedAt // "", .key)`
   // builds: an absent timestamp sorts as "", i.e. before every real one.
   //
@@ -229,17 +234,28 @@ export function latestChecks(entries: readonly RollupEntry[]): RollupEntry[] {
   const later = (a: Positioned, b: Positioned): Positioned => {
     const aWaiting = notYetStarted(a.entry);
     if (aWaiting !== notYetStarted(b.entry)) return aWaiting ? a : b;
-    const byStart = compareStrings(
-      a.entry.startedAt ?? "",
-      b.entry.startedAt ?? "",
-    );
+    const byStart = compareStrings(attemptTime(a.entry), attemptTime(b.entry));
+    const incomplete = (entry: RollupEntry): boolean => ["CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(rollupEntryStatus(entry) ?? "");
+    if (cancellation === "judge-latest") {
+      // A failed attempt without a clock cannot be proved older than a success.
+      const aUndated = attemptTime(a.entry) === "" && incomplete(a.entry);
+      const bUndated = attemptTime(b.entry) === "" && incomplete(b.entry);
+      if (aUndated !== bUndated) return aUndated ? a : b;
+    }
     if (byStart !== 0) return byStart > 0 ? a : b;
     const byEnd = compareStrings(
       a.entry.completedAt ?? "",
       b.entry.completedAt ?? "",
     );
     if (byEnd !== 0) return byEnd > 0 ? a : b;
+    if (cancellation === "judge-latest" && incomplete(a.entry) !== incomplete(b.entry)) return incomplete(a.entry) ? a : b;
     return a.index > b.index ? a : b;
+  };
+
+  const attemptTime = (entry: RollupEntry): string => {
+    const start = entry.startedAt ?? "";
+    if (cancellation !== "judge-latest" || (start !== "" && !start.startsWith(ZERO_TIME_PREFIX))) return start;
+    return entry.completedAt ?? "";
   };
 
   const reduced: RollupEntry[] = [];
@@ -249,7 +265,7 @@ export function latestChecks(entries: readonly RollupEntry[]): RollupEntry[] {
     const live = group.filter(
       (member): boolean => rollupEntryStatus(member.entry) !== "CANCELLED",
     );
-    const candidates = live.length > 0 ? live : group;
+    const candidates = cancellation === "prefer-non-cancelled" && live.length > 0 ? live : group;
     const first = candidates[0];
     if (first === undefined) continue;
     reduced.push(candidates.reduce(later, first).entry);
@@ -305,7 +321,7 @@ export function checkAdmissible(entry: RollupEntry): boolean {
 }
 
 export function checksAllGreen(entries: readonly RollupEntry[]): boolean {
-  const latest = latestChecks(entries);
+  const latest = latestChecks(entries, "judge-latest");
   if (latest.length === 0) return false;
   return (
     latest.every(checkAdmissible) &&

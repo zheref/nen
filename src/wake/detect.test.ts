@@ -100,9 +100,9 @@ describe("alreadyFlagged / alreadyRedriven", () => {
 });
 
 describe("decideActions", () => {
-  it("redrives an action_required run on a redrivable event with no active sibling", () => {
+  it.each(["action_required", "cancelled"])("redrives a %s run on a redrivable event with no active sibling", (conclusion) => {
     const actions = decideActions({
-      runs: [run()],
+      runs: [run({ conclusion })],
       comments: [],
       now: "2026-01-01T01:00:00Z",
       flagMarker: "nen-wake-guard",

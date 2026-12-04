@@ -374,6 +374,7 @@ export interface GateIdentities {
    * own bound rather than living with one it did not choose.
    */
   readonly stallMinutes: number | null;
+  readonly enrolmentGraceMinutes?: number | null;
   /**
    * `round_policy.minRounds` and `.maxRounds` (zheref/nen#240), each `null`
    * when the file states none. A non-negative integer, `minRounds <=
@@ -912,6 +913,7 @@ export const GATES_KNOWN_KEYS: GatesKeyLevel = {
     introducedIn: "0.11.0",
     object: {
       stallMinutes: { introducedIn: "0.11.0" },
+      enrolmentGraceMinutes: { introducedIn: NEXT_RELEASE },
       // Adopted under the consumer's own names (zheref/nen#240; ruling of
       // 2026-10-04, "Retire 2, adopt 2") -- see "THE ONE RULED EXCEPTION" in
       // the section header above.
@@ -1335,26 +1337,19 @@ export function parseGateIdentities(path: string, value: unknown): GateIdentitie
   // means here; a silently-substituted 30 would make this field
   // indistinguishable from "the file explicitly chose nen's default".
   const rawRoundPolicy = root["round_policy"];
-  let stallMinutes: number | null = null;
   const { minRounds, maxRounds } = readRoundCaps(path, rawRoundPolicy);
-  if (rawRoundPolicy !== undefined && rawRoundPolicy !== null) {
-    const record = requireRecord(path, "round_policy", rawRoundPolicy);
-    const rawStallMinutes = record["stallMinutes"];
-    if (rawStallMinutes !== undefined && rawStallMinutes !== null) {
-      if (
-        typeof rawStallMinutes !== "number" ||
-        !Number.isFinite(rawStallMinutes) ||
-        rawStallMinutes < 0
-      ) {
-        throw new SchemaError(
-          path,
-          "round_policy.stallMinutes",
-          `expected a non-negative number of minutes, got ${describeValue(rawStallMinutes)}`,
-        );
-      }
-      stallMinutes = rawStallMinutes;
+  function readMinutes(key: "stallMinutes" | "enrolmentGraceMinutes"): number | null {
+    if (rawRoundPolicy === undefined || rawRoundPolicy === null) return null;
+    const value = requireRecord(path, "round_policy", rawRoundPolicy)[key];
+    if (value === undefined || value === null) return null;
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      throw new SchemaError(path, `round_policy.${key}`,
+        `expected a non-negative number of minutes, got ${describeValue(value)}`);
     }
+    return value;
   }
+  const stallMinutes = readMinutes("stallMinutes");
+  const enrolmentGraceMinutes = readMinutes("enrolmentGraceMinutes");
 
   const rawDelivery = requireRecord(path, "delivery", root["delivery"]);
   const rawPrefixes = rawDelivery["head_ref_prefixes"];
@@ -1436,6 +1431,7 @@ export function parseGateIdentities(path: string, value: unknown): GateIdentitie
     approvalPolicy,
     baseReviewers,
     stallMinutes,
+    ...(enrolmentGraceMinutes === null ? {} : { enrolmentGraceMinutes }),
     minRounds,
     maxRounds,
     delivery,

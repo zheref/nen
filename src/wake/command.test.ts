@@ -131,6 +131,41 @@ describe("nen wake verify", () => {
     expect(result.out.join("\n")).toMatch(/redrive/);
   });
 
+  it.each([
+    { write: false, active: false, moved: false, reruns: 0 },
+    { write: true, active: false, moved: false, reruns: 1 },
+    { write: true, active: true, moved: false, reruns: 0 },
+    { write: true, active: false, moved: true, reruns: 0 },
+  ])("scopes cancellation recovery to one current-head run (%j)", async ({ write, active, moved, reruns }) => {
+    const head = "a".repeat(40);
+    const fixturePr = { ...JSON.parse(openPr)[0], state: "open" };
+    const candidate = { ...JSON.parse(runsWithSwallow).workflow_runs[0], conclusion: "cancelled", head_sha: head };
+    let reads = 0;
+    const mutations: string[][] = [];
+    const result = await capture(
+      ["wake", "verify", "--repo-slug", "o/r", "--now", "2026-01-01T00:00:00Z", "--author-pattern", "bankai", "--pr", "7", "--run-id", "100", ...(write ? ["--run"] : [])],
+      (command, args): CommandResult => {
+        const joined = args.join(" ");
+        if (joined.includes("/pulls/7")) {
+          reads += 1;
+          return ok(JSON.stringify({ ...fixturePr, head: { ...fixturePr.head, sha: moved && reads > 1 ? "b".repeat(40) : head } }));
+        }
+        if (joined.includes("/actions/runs")) return ok(JSON.stringify({
+          workflow_runs: [candidate, ...(active ? [{ ...candidate, id: 200, conclusion: null, status: "queued" }] : [])],
+        }));
+        if (joined.includes("/comments") && !args.includes("-f")) return ok("[]");
+        mutations.push([command, ...args]);
+        return ok("");
+      },
+    );
+    expect(result.code).toBe(0);
+    expect(mutations.filter((call) => call.join(" ").startsWith("gh run rerun")).length).toBe(reruns);
+    if (!write) {
+      expect(mutations).toEqual([]);
+      expect(result.out.join("\n")).toContain("redrive");
+    }
+  });
+
   it("redrives a swallowed run and posts the FULL, conclusion-selected body when --run is given", async () => {
     const calls: string[][] = [];
     const result = await capture(
