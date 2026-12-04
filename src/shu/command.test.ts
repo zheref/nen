@@ -164,6 +164,12 @@ describe("the help text", () => {
     }
   });
 
+  it("names the declared-unsupported document exit 4 prints on stdout (#530)", async () => {
+    const help = (await capture(["--help"])).out.join("\n");
+    expect(help).toMatch(/'nen\.shu\.unsupported\/v1', keys in order:/);
+    expect(help).toMatch(/A verb the lane SEATS as unsupported prints on stdout, not stderr/);
+  });
+
   it("says preconditions are asserted and never performed", async () => {
     const help = (await capture(["--help"])).out.join("\n");
     expect(help).toMatch(/ASSERTS\s+these and NEVER\s+performs them/);
