@@ -22308,6 +22308,18 @@ the saved LCOV exists and lets Nen parse it during mukai; it never reruns the su
 capture's source-tree and configuration provenance before measurement; mere artifact existence
 is not freshness. This wiring implements the phase boundary requested by Hatsu #48 for Nen #204.
 
+Both paths default to two Vitest workers per invocation on a desktop. The startup
+line reports the effective count and its source. On a bigger machine, set
+`VITEST_MAX_WORKERS` for the invocation you want to raise.
+
+```sh
+VITEST_MAX_WORKERS=4 nen shu test --repo . --select src/testing/worker-budget.test.ts
+VITEST_MAX_WORKERS=4 nen shu test --repo .
+```
+
+See the [test-worker guide](test-workers.md) for override precedence and the
+scope of the worker limit.
+
 ### Selector invocation corrections and argument boundaries (#427)
 
 `backlog fetch` and `report data` refuse unexpected positionals, including after `--`,
