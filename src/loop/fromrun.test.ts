@@ -2,7 +2,7 @@
 // document built from the manifest and live reads, no field caller-typed.
 
 import { describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFamily, type Io } from "../index.js";
@@ -161,7 +161,7 @@ describe("effortsFromRun: claimed efforts with no PR yet (zheref/nen#521)", () =
       withClaims([], [{ issue: "NN#5", branch: "first", at: NOW }, { issue: "NN#5", branch: "second", at: NOW }, { issue: "NN#6", branch: null, at: NOW }], [{ issue: "NN#6", row: "r", at: NOW }]),
       deps({}, {}, {}),
     );
-    expect(report.efforts.map((e) => e.facts)).toEqual([`claimed ${NOW}, no PR yet (branch second)`]);
+    expect(report.efforts.map((e) => e.facts)).toEqual([`claimed ${NOW}, no PR yet (branch second); unread: claim has no recorded fork commit`]);
     expect(report.parkedClaims).toEqual(["NN#6"]);
   });
 
@@ -214,7 +214,7 @@ describe("markerForBranch", () => {
 });
 
 describe("nen loop slots --from-run (CLI)", () => {
-  async function capture(argv: readonly string[], common: string, live: Record<number, string>, json = true): Promise<{ code: number; out: string[]; err: string[] }> {
+  async function capture(argv: readonly string[], common: string, live: Record<number, string>, json = true, ancestry = false): Promise<{ code: number; out: string[]; err: string[] }> {
     const out: string[] = [];
     const err: string[] = [];
     const io: Io = { out: (l): void => void out.push(l), err: (l): void => void err.push(l) };
@@ -222,6 +222,8 @@ describe("nen loop slots --from-run (CLI)", () => {
       run: (command, args): CommandResult => {
         if (command === "git" && args.includes("--git-common-dir")) return { code: 0, stdout: `${common}\n`, stderr: "", spawnFailed: false };
         if (command === "git" && args.includes("worktree")) return { code: 0, stdout: "", stderr: "", spawnFailed: false };
+        if (ancestry && command === "git" && args.includes("rev-parse")) return { code: 0, stdout: (args.at(-1)?.startsWith("a".repeat(40)) ? "a" : "b").repeat(40), stderr: "", spawnFailed: false };
+        if (ancestry && command === "git" && args.includes("merge-base")) return { code: 0, stdout: "", stderr: "", spawnFailed: false };
         if (command === "gh") {
           const n = Number(args[2]);
           return { code: 0, stdout: JSON.stringify({ number: n, state: live[n], mergedAt: live[n] === "MERGED" ? NOW : null, baseRefName: "integration/x", headRefName: `b${n}`, headRefOid: "abcdef1" }), stderr: "", spawnFailed: false };
@@ -252,6 +254,20 @@ describe("nen loop slots --from-run (CLI)", () => {
     writeFileSync(join(common, "hatsu", "runs", "r1.json"), JSON.stringify({ ...manifest(prs), repo: "zheref/nen" }));
     return common;
   }
+
+  it("NEN-565 AC-1: wires read-only local ancestry through the real CLI dispatcher", async () => {
+    const common = seeded([]);
+    const file = join(common, "hatsu", "runs", "r1.json");
+    const data = { ...manifest([{ ...row(482, "integration"), branch: "integration/run" }]), repo: "zheref/nen", claims: [{ issue: "NN#565", branch: "effort", at: NOW, fork: "a".repeat(40) }] };
+    const bytes = JSON.stringify(data);
+    writeFileSync(file, bytes);
+    const result = await capture(["loop", "slots", "--from-run", "r1", "--target", "zheref/nen", "--local-cap", "1"], common, { 482: "OPEN" }, true, true);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out.join("\n")).local).toMatchObject({ occupied: 0, free: 1 });
+    expect(JSON.parse(result.out.join("\n")).fromRun.efforts[0].facts).toContain("local integration proved");
+    expect(readFileSync(file, "utf8")).toBe(bytes);
+    expect(existsSync(join(common, ".nen", "runs", "r1.json"))).toBe(false);
+  });
 
   it("counts from the manifest: a merged PR frees, a closed one is gone, the rule is --repo's", async () => {
     const common = seeded([row(480), row(481), row(482, "integration")]);
@@ -345,5 +361,61 @@ describe("readinessInProcess", () => {
     const read = await readinessInProcess("o/r", 7, root, "a".repeat(40));
     expect(read.ok).toBe(false);
     expect(read.ok ? "" : read.reason).toMatch(/^pr ready produced no report \(exit 2\): .*no reviewer identities/);
+  });
+});
+
+
+describe("claimed local integration proof (zheref/nen#565)", () => {
+  const fork = "a".repeat(40);
+  const tip = "b".repeat(40);
+  const integration = { ...row(900, "integration"), branch: "integration/run" };
+  const claimed = (extra: Record<string, unknown> = {}): RunManifest => ({
+    ...manifest([integration]), claims: [{ issue: "NN#565", branch: "effort", at: NOW, fork, ...extra }],
+  });
+  const reads = (result: { ok: true; merged: boolean; facts: string } | { ok: false; reason: string }): FromRunDeps => ({
+    ...deps({}, {}, {}), localMerge: () => result,
+  });
+
+  it("AC-1: frees only a proved nontrivial local integration and names its evidence", async () => {
+    const report = await effortsFromRun(claimed(), reads({ ok: true, merged: true, facts: `fork ${fork}; tip ${tip} ancestor of integration/run` }));
+    expect(report.efforts[0]).toMatchObject({ merged: true, pr: null });
+    expect(report.efforts[0]?.facts).toContain(tip);
+    expect(computeSlots(report.efforts, { ci: 7, local: 7 }, "merged").local.occupied).toBe(0);
+  });
+
+  it("AC-2: an unchanged branch still holds its slot", async () => {
+    const report = await effortsFromRun(claimed(), reads({ ok: true, merged: false, facts: `tip equals fork ${fork}` }));
+    expect(report.efforts[0]?.merged).toBe(false);
+    expect(report.efforts[0]?.facts).toContain("tip equals fork");
+  });
+
+  it.each([undefined, null])("AC-3: an absent fork (%s) holds and is unread without consulting Git", async (value) => {
+    const d = reads({ ok: true, merged: true, facts: "must not use" });
+    const report = await effortsFromRun(claimed({ fork: value }), d);
+    expect(report.efforts[0]?.merged).toBe(false);
+    expect(report.unread).toContainEqual({ pr: null, issue: "NN#565", reason: expect.stringMatching(/fork/) });
+  });
+
+  it("AC-3: a failed ancestry read holds with the reason", async () => {
+    const report = await effortsFromRun(claimed(), reads({ ok: false, reason: "git ancestry unavailable" }));
+    expect(report.efforts[0]?.merged).toBe(false);
+    expect(report.unread).toContainEqual({ pr: null, issue: "NN#565", reason: "git ancestry unavailable" });
+  });
+
+  it("holds when the integration branch is absent or ambiguous", async () => {
+    for (const prs of [[], [integration, { ...integration, pr: 901, branch: "integration/other" }]]) {
+      const report = await effortsFromRun({ ...claimed(), prs }, reads({ ok: true, merged: true, facts: "must not use" }));
+      expect(report.efforts[0]?.merged).toBe(false);
+      expect(report.unread[0]?.reason).toMatch(/integration/);
+    }
+  });
+
+  it("uses the latest claim's fork, never an earlier proof", async () => {
+    const report = await effortsFromRun({ ...claimed(), claims: [
+      { issue: "NN#565", branch: "effort", at: NOW, fork },
+      { issue: "NN#565", branch: "new-effort", at: NOW },
+    ] }, reads({ ok: true, merged: true, facts: "must not use" }));
+    expect(report.efforts[0]?.merged).toBe(false);
+    expect(report.unread[0]?.reason).toMatch(/fork/);
   });
 });

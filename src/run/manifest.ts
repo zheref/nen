@@ -99,6 +99,8 @@ export interface RunClaim {
   /** The effort's branch, or null when none was named at the claim. */
   readonly branch: string | null;
   readonly at: string;
+  /** Full commit at branch creation; absent on legacy claims (zheref/nen#565). */
+  readonly fork?: string;
 }
 
 /**
@@ -125,7 +127,9 @@ export function readClaims(manifest: RunManifest): ClaimsRead {
     if (branch !== null && (typeof branch !== "string" || !BRANCH_NAME.test(branch))) return { ok: false, reason: `claims[${index}].branch is ${JSON.stringify(branch)}` };
     const at = row["at"];
     if (!isIsoInstant(at)) return { ok: false, reason: `claims[${index}].at is not an ISO-8601 instant` };
-    claims.push({ issue, branch: branch as string | null, at });
+    const fork = row["fork"];
+    if (fork != null && (typeof fork !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(fork))) return { ok: false, reason: `claims[${index}].fork is not a full commit id` };
+    claims.push({ issue, branch: branch as string | null, at, ...(typeof fork === "string" ? { fork: fork.toLowerCase() } : {}) });
   }
   return { ok: true, recorded: true, claims };
 }
