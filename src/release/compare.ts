@@ -6,7 +6,7 @@
 import { scrubbedGitEnv } from "../wc/worktree.js";
 import { GIT_ENV } from "../schema/canonmirror.js";
 import { GIT, type Seams } from "../seam/exec.js";
-export const COMPARE_CONTRACT = "nen.release.compare/v0.1";
+export const COMPARE_CONTRACT = "nen.release.compare/v1";
 /** The oldest git whose `--no-lazy-fetch` every comparison call relies on. */
 export const COMPARE_GIT_FLOOR = "2.44";
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;

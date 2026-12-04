@@ -34,6 +34,7 @@ describe("public immutable whole-tree comparison (#572)", () => {
   it("distinguishes same-tree commits and the recorded raced graph, without changing refs/worktree", async () => {
     const g = graph(); const refs = git(g.root, ["show-ref"]); const head = git(g.root, ["rev-parse", "HEAD"]); const index = readFileSync(join(g.root, ".git/index"));
     const same = await compare(g.root, g.judged, g.same); expect(same.code, same.err).toBe(0); expect(same.report.outcome).toBe("equal");
+    expect(same.report.contract).toBe("nen.release.compare/v1");
     expect(same.report.left).toMatchObject({ sha: g.judged }); expect(same.report.right).toMatchObject({ sha: g.same });
     const race = await compare(g.root, g.judged, g.merged); expect(race.code).toBe(1); expect(race.report.outcome).toBe("different"); expect(race.report.compared).toBe("whole-git-tree");
     expect(git(g.root, ["show-ref"])).toBe(refs); expect(git(g.root, ["rev-parse", "HEAD"])).toBe(head); expect(readFileSync(join(g.root, ".git/index"))).toEqual(index);

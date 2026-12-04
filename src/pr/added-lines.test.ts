@@ -57,6 +57,7 @@ describe("complete open-PR added lines and next stable id (#456)", () => {
 
   it("uses the actual PR merge base, not the advanced base tip", () => {
     const f = fixture({ advanced: true }); const report = addedLines(f.seams, target, path, compileEre("^\\| PT-[[:digit:]]+"));
+    expect(report.contract).toBe("nen.pr.added-lines/v1");
     expect(report.complete).toBe(true);
     expect(report.lines.map((line) => line.text)).toEqual(["| PT-4 | added |"]);
     expect(report.lines[0]).toMatchObject({ pr: 1, headRef: "effort-1", headSha: H, baseSha: M });
@@ -66,6 +67,7 @@ describe("complete open-PR added lines and next stable id (#456)", () => {
     expect(collision.complete).toBe(false); expect(collision.nextId).toBe(null); expect(collision.collisions).toEqual([4]);
     expect(collision.ids.filter((row) => row.id === 4).map((row) => row.source)).toEqual([`PR #1 (effort-1@${H})`, `PR #2 (effort-2@${D})`]);
     const clean = nextId(fixture().seams, target, path, "PT", null);
+    expect(clean.contract).toBe("nen.pr.next-id/v1");
     expect(clean.complete).toBe(true); expect(clean.nextId).toBe(5); expect(clean.ids.map((row) => row.id)).toEqual([1, 2, 3, 4]);
   });
   // A PR that EDITS an existing row shows the row as removed-plus-added; the id

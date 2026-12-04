@@ -311,11 +311,11 @@ command family and is not always one (including file schemas).
 - **`issue`** — `nen.issue.body-check/v1` · `nen.issue.criteria/v1` · `nen.issue.edit-body/v1` · `nen.issue.questions/v1` · `nen.issue.questions.batch/v1` · `nen.issue.reconcile/v1`
 - **`loop`** — `nen.loop.iterate/v1`
 - **`phase`** — `nen.phase.ledger/v1` · `nen.phase.list/v1`
-- **`pr`** — `nen.pr.added-lines/v0.1` · `nen.pr.next-id/v0.1` · `nen.pr.converge/v1` · `nen.pr.edit-body/v1` · `nen.pr.edit-title/v1` · `nen.pr.ledger/v1` · `nen.pr.mark-ready/v1` · `nen.pr.merge-delivery/v1` · `nen.pr.merge-child/v1` · `nen.pr.child-merge-ledger/v1` · `nen.pr.merge-unit/v1` · `nen.pr.open/v1` · `nen.pr.sections/v1` · `nen.pr.ready.head-mismatch/v1` · `nen.pr.ready/v1` · `nen.pr.threads-settle/v1` · `nen.pr.threads/v1` · `nen.pr.version-collision/v1`
+- **`pr`** — `nen.pr.added-lines/v1` · `nen.pr.next-id/v1` · `nen.pr.converge/v1` · `nen.pr.edit-body/v1` · `nen.pr.edit-title/v1` · `nen.pr.ledger/v1` · `nen.pr.mark-ready/v1` · `nen.pr.merge-delivery/v1` · `nen.pr.merge-child/v1` · `nen.pr.child-merge-ledger/v1` · `nen.pr.merge-unit/v1` · `nen.pr.open/v1` · `nen.pr.sections/v1` · `nen.pr.ready.head-mismatch/v1` · `nen.pr.ready/v1` · `nen.pr.threads-settle/v1` · `nen.pr.threads/v1` · `nen.pr.version-collision/v1`
 - **`profile`** — `nen.profile/v1`
 - **`prose-lint`** — `nen.prose-lint/v1` (the `$schema` a [`canon lint`](#nen-canon-lint) rules contract may carry)
 - **`ref`** — `nen.ref.resolve/v1`
-- **`release`** — `nen.release.compare/v0.1` · `nen.release.state/v1` · `nen.release.unit-check/v1`
+- **`release`** — `nen.release.compare/v1` · `nen.release.state/v1` · `nen.release.unit-check/v1`
 - **`repo`** — `nen.repo.classify/v1` · `nen.repo.family/v1`
 - **`refusal`** — `nen.refusal/v1`
 - **`report`** — `nen.report.check/v1` · `nen.report.data/v1` · `nen.report.graph/v1` · `nen.report.render/v1`
@@ -3291,7 +3291,7 @@ is an unread PR, not a non-match. Limits: 256 PRs, 200,000 tree entries,
 8 MiB/blob, 32 MiB cumulative blob text, 100,000 added rows and 8 million
 pattern-work steps. Budget exhaustion refuses completeness.
 
-`--json`: `{ contract: "nen.pr.added-lines/v0.1", complete, path, lines:
+`--json`: `{ contract: "nen.pr.added-lines/v1", complete, path, lines:
 [{pr, headRef, headSha, baseSha, line, text}], pulls: [{pr, headRef, error}] }`.
 A top-level read failure instead carries `complete:false, reason` under the
 same contract. Exit 0 complete, 1 incomplete/unreadable (including rate-limit
@@ -3322,7 +3322,7 @@ After reading the open PRs, `next-id` resolves the base ref again. A changed
 base makes the read incomplete and refuses allocation at exit 1.
 This is an observation, not a lock or a write: refetch before acting.
 
-`--json`: `{ contract: "nen.pr.next-id/v0.1", complete, baseSha, nextId,
+`--json`: `{ contract: "nen.pr.next-id/v1", complete, baseSha, nextId,
 ids: [{id, source, line}], collisions, errors }`; top-level failures carry
 `complete:false, reason`. Exit 0 complete/collision-free, 1 collision, unsafe
 ID or unreadable evidence, 2 malformed invocation. The same completeness budgets as
@@ -9816,7 +9816,7 @@ Requires **git 2.44 or later**: every Git call passes `--no-lazy-fetch` (added
 in 2.44), so a partial clone never fetches a missing object mid-comparison; an
 older git rejects the flag and the comparison reports `unreadable`.
 
-`--json`: `{ contract: "nen.release.compare/v0.1", outcome:
+`--json`: `{ contract: "nen.release.compare/v1", outcome:
 "equal"|"different"|"unreadable", compared:"whole-git-tree", left:
 {input,sha,tree}|null, right:{input,sha,tree}|null, reason }`.
 Exit 0 equal, 1 different, 3 unreadable; missing/foreign flags are usage exit 2.
