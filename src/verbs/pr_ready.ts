@@ -1429,6 +1429,12 @@ export function renderExplain(report: ReadyReport): string[] {
     );
     if (conjunct.reason !== null) lines.push(`        └ ${conjunct.reason}`);
     if (conjunct.missing !== null) lines.push(`        └ unknown: ${conjunct.missing}`);
+    if (conjunct.id === "rounds-owed" && conjunct.status === "failed") {
+      if (report.meta.roundCounts === undefined) {
+        lines.push("        └ pr ready skips request history when neither round_policy.minRounds nor maxRounds is declared and no request is pending.");
+      }
+      lines.push("        └ Without a pending listing or a recorded event, GitHub's evidence cannot distinguish a delayed listing from an unrecorded request.");
+    }
     // zheref/nen#663: the limb, its policy source and its read counts.
     if (conjunct.versionCollision !== undefined) {
       lines.push(`        └ version collision: ${conjunct.versionCollision.line}`);

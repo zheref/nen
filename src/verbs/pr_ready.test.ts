@@ -2873,6 +2873,51 @@ describe("prReady -- review rounds counted against round_policy (zheref/nen#240)
     expect(text).toContain("timeline could not be read, so the review rounds requested of each reviewer are not counted");
   });
 
+  it.each([
+    { label: "capped, no event", capped: true, events: [], count: "0", blocker: true },
+    { label: "capped, out-of-verb event", capped: true, events: [requested("Copilot", "2024-12-31T23:50:00Z")], count: "1", blocker: false },
+    { label: "capped, unreadable history", capped: true, events: null, count: "?", blocker: false },
+    { label: "uncapped, no pending request", capped: false, events: [], count: null, blocker: false },
+  ])("reports request evidence for an owed Copilot round ($label) (#722)", async ({ capped, events, count, blocker }) => {
+    const base = stubSource();
+    let timelineReads = 0;
+    const source: PrStateSource = {
+      ...base,
+      pullRequestSnapshot: async (repo, pr): Promise<PullRequestSnapshot> => ({
+        ...(await base.pullRequestSnapshot(repo, pr)),
+        headObservedAt: "2024-12-31T23:55:00Z",
+      }),
+      timeline: async (): Promise<unknown[]> => {
+        timelineReads += 1;
+        if (events === null) throw new Error("HTTP 502");
+        return events;
+      },
+    };
+    const gates = gatesWith({
+      base_reviewers: ["copilot"],
+      round_quorum: { any_of: ["copilot"], minimum: 1 },
+      round_policy: capped ? CAPS.round_policy : {},
+    });
+    const { io, out } = capture();
+    const code = await prReady(
+      input({ values: { ...input().values, gates }, booleans: new Set(["explain"]) }),
+      io,
+      stubDeps(source),
+    );
+    expect(code).toBe(1);
+    expect(timelineReads).toBe(capped ? 1 : 0);
+    const text = out.join("\n");
+    expect(text).toMatch(/4 +FAILED +CON-32\(b\) +No configured reviewer's round owed/);
+    expect(text).toContain("cannot distinguish a delayed listing from an unrecorded request");
+    expect(text.includes("copilot: no request ever recorded, round owed")).toBe(blocker);
+    expect(text.includes("wait up to 25 min")).toBe(!blocker);
+    if (count === null) {
+      expect(text).toContain("pr ready skips request history when neither round_policy.minRounds nor maxRounds is declared and no request is pending.");
+    } else {
+      expect(text).toContain(`copilot: requested ${count} of max 3`);
+    }
+  });
+
   it("N11: the stall bound, the round counts and the own-request reading share ONE timeline read", async () => {
     let timelineReads = 0;
     const base = threeRounds();

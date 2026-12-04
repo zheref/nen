@@ -1545,8 +1545,9 @@ same block, each a non-negative integer, and `minRounds` no greater than
 - `nen pr ready --explain` prints each configured reviewer (and each
   `round_quorum` member) against both: requested (counted from the pull
   request's `review_requested` timeline events), posted, and a status.
-  `--json` carries the same under `meta.roundCounts`. **Neither key is a
-  conjunct**: no row, verdict or exit code moves on them.
+  `--json` carries the same under `meta.roundCounts`. The counts are
+  diagnostic context for the review rows. The verdict still comes from the
+  configured conjuncts.
 - **The quorum rule holds** ([#361](https://github.com/zheref/nen/issues/361)):
   a member of a **met** `round_quorum` short of `minRounds` reads *fulfilled by
   the met round quorum*, while a member whose round check is still in flight at
@@ -1554,8 +1555,16 @@ same block, each a non-negative integer, and `minRounds` no greater than
 - Both keys were Hatsu's own
   ([zheref/hatsu#102](https://github.com/zheref/hatsu/issues/102)); nen adopted
   them under the same names as the one ruled exception of 2026-10-04 (see
-  *Unknown keys are refused*, below). A file stating neither makes no extra
-  GitHub read and gets the output it got before.
+  *Unknown keys are refused*, below).
+
+When a request-driven bot owes a round, has no pending request, and the
+timeline has zero matching events, the row names it as `no request ever recorded,
+round owed`. Without a pending listing or a recorded event, GitHub shows
+the same evidence for a delayed listing and an unrecorded request. Declare
+`round_policy.minRounds` to get the request-history diagnostic even with no
+pending requests. With neither round cap and no pending requests,
+`--explain` says the history was skipped and the existing enrolment-grace
+decision applies. [#722](https://github.com/zheref/nen/issues/722)
 
 **The pending-request and own-request readings (from v0.21.0, [#240](https://github.com/zheref/nen/issues/240) criterion 4).**
 When **every** round still owed on the rounds-owed row is a pending review
@@ -3798,22 +3807,20 @@ back)". Every requested bot is now looked for in the mutation's response **by
 node id**, and one that is absent fails the call:
 
 ```text
-zheref/hatsu#130: GitHub accepted the bot review request but its response did not list it for BOT_kgDOCnlnWA -- the mutation's own response lists no pending review request from that bot. This response cannot determine allowance exhaustion versus an otherwise unrecorded request; its first:100 page may omit a pending bot. Pending bot review requests it does list: (none).
+zheref/hatsu#130: GitHub accepted the bot review request but its response did not list it for BOT_kgDOCnlnWA -- the mutation's own response lists no pending review request from that bot. The request is unconfirmed. The missing listing alone cannot determine allowance exhaustion versus an otherwise unrecorded request or a delayed listing. The response's first:100 page may omit a pending bot. Pending bot review requests it does list: (none).
+Wait 10 minutes, then run nen pr ready --target zheref/hatsu --pr 130 --explain. If no round is recorded, follow the repository's reviewer policy.
 ```
 
 The bot is named `login (id)` where this pull request already knows it (its
 own `reviewRequests` or `timelineItems`) and by id alone otherwise; `--json`
 carries the same fact as `ok: false` and `unrecordedBots: [{ id, login }]`
 (`login` `null` for a bot the pull request has never seen), and
-`unrecordedBots` is `[]` on success. A caller should read `9` as **accepted but absent from the response**. The
-response cannot determine allowance exhaustion versus an otherwise unrecorded
-request; it exposes pending requests, with no explicit allowance-exhaustion
-signal. Absence alone never establishes exhaustion or proves that no review
-will arrive. Nothing on the mutation call itself failed. One limit, stated rather than hidden: the response's
-`reviewRequests` is read as a single `first:100` page, so on a pull request with
-more than 100 pending review requests a bot that *did* land can fall past it and
-be reported here — a false refusal, never a false success, which is the
-direction this verdict is allowed to err in. When one
+`unrecordedBots` is `[]` on success. A caller should read `9` as **accepted but
+absent from the response**. A missing listing alone cannot distinguish
+allowance exhaustion, an unrecorded request, or a delayed listing. Exit `9`
+reports exhausted quota only if the response body carries `NO_QUOTA_REMAINING`. The
+response's `reviewRequests` is a single `first:100` page, so a pending bot
+can also fall off that page. When one
 route's `gh` call failed outright in the same invocation, exit `1` wins and
 `unrecordedBots` still names the bot; a response with no `reviewRequests` list
 at all is exit `1` too (nothing was read that could say which bot landed). The
@@ -3822,8 +3829,15 @@ with nothing else this CLI or its bootstrap returns. The PR timeline's
 `ReviewRequestedEvent` is deliberately **not** read to decide whether *this*
 request landed: telling this request's event from an earlier request's needs a
 clock window, and the mutation's own response is the same transaction's
-answer. (The round ceiling above reads the timeline for a different question
-— how many requests stand — which needs no window: every event counts.)
+answer.
+
+After the 10-minute wait, re-check with `pr ready --explain` and follow the
+repository's reviewer policy if there is still no recorded round. The
+`request-reviews --dry-run` ceiling preview and `pr ready --explain`
+requested counts both use matching GitHub `review_requested` timeline
+events. A request made outside the verb counts once GitHub records that
+event. An accepted response alone leaves the requested count unchanged.
+[#722](https://github.com/zheref/nen/issues/722)
 
 **Example — a login this pull request already knows as a bot**
 

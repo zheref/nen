@@ -640,8 +640,10 @@ request-reviews:
   call was ACCEPTED but at least one requested bot is absent from the
   response's pending-review page
   -- named in the message, and in --json's 'unrecordedBots' ([{ id, login
-  }], login null when a bot cannot be named). Exit-9 JSON resolves an unseen bot by node ID when possible. The response cannot determine allowance exhaustion versus an otherwise
-  unrecorded request; its first:100 page may omit a pending bot. When a call also failed outright, 1 wins and
+  }], login null when a bot cannot be named). Exit-9 JSON resolves an unseen bot by node ID when possible.
+  An absent listing alone cannot distinguish allowance exhaustion, a delayed
+  listing or an unrecorded request. Wait 10 minutes, then run pr ready --explain.
+  If no round is recorded, follow the repository's reviewer policy. When a call also failed outright, 1 wins and
   'unrecordedBots' still names the bot. Actual calls add repo, pr and
   requestHead and exitCode to --json so another command can bind evidence
   to the delivery and distinguish exit 9 from a failed mixed-route call.
@@ -2375,6 +2377,7 @@ function doRequestReviews(context: CommandContext): number {
     results.push(requestReviews(context.seams, target, prNumber, userLogins));
   }
   let requestHead: string | null = null;
+  let quotaExhausted = false;
   if (botIds.length > 0) {
     // `known` is already populated whenever any --add-reviewers login
     // resolved to a bot; a caller who named bots ONLY via --add-bots never
@@ -2385,6 +2388,7 @@ function doRequestReviews(context: CommandContext): number {
     const bots = knownBots ?? fetchPrAndKnownBots(context.seams, target, prNumber);
     const result = requestBotReviews(context.seams, target, prNumber, bots.pullRequestId, botIds, bots.bots);
     requestHead = result.observedHead === bots.headRefOid ? bots.headRefOid : null;
+    quotaExhausted = result.quotaExhausted === true;
     results.push(result);
   }
 
@@ -2403,6 +2407,10 @@ function doRequestReviews(context: CommandContext): number {
     ? nameUnrecordedBots(context.seams, unrecordedBots, canonicalIds, ceiling?.rounds ?? [])
     : unrecordedBots;
   const lines = [...skippedLines, ...results.map((result): string => result.message), ...ceilingLines];
+  if (code === EXIT_BOT_REQUEST_UNRECORDED) {
+    if (quotaExhausted) lines.push("GitHub reported NO_QUOTA_REMAINING (review allowance exhausted).");
+    lines.push(`Wait 10 minutes, then run nen pr ready --target ${target.slug} --pr ${prNumber} --explain. If no round is recorded, follow the repository's reviewer policy.`);
+  }
   // JOINED WITH A NEWLINE, matching the human rendering line for line
   // (Copilot review, PR #174) -- both routes running in the same call
   // prints two lines to the terminal, and `--json`'s `message` field
