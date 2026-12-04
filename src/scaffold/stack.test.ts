@@ -252,7 +252,7 @@ describe("nen never guesses a stack", () => {
   });
 
   it("refuses --accept-detected on a tree with no marker at all", async () => {
-    const root = tempCopy(EMPTY_TREE);
+    const root = tempEmpty();
     const result = await capture(["scaffold", "init", "--accept-detected", ...TRAILERS], root);
     expect(result.code).toBe(2);
     expect(result.err.join("\n")).toMatch(/nothing to accept/);
@@ -471,12 +471,11 @@ describe("the stack's CI workflow", () => {
     expect(readFileSync(join(root, ".github", "workflows", "nen-shu.yml"), "utf8")).toBe(theirs);
   });
 
-  it("adds none for a stack the catalogue proposes no template for, and says so", async () => {
+  it("adds the new Windows CI template for its declared native stack", async () => {
     const root = tempCopy(EMPTY_TREE);
     const result = await capture(["scaffold", "init", "--stack", "dotnet-winui", ...TRAILERS], root);
     expect(result.code).toBe(0);
-    expect(existsSync(join(root, ".github"))).toBe(false);
-    expect(result.out.join("\n")).toMatch(/no CI workflow/);
+    expect(readFileSync(join(root, ".github", "workflows", "nen-shu.yml"), "utf8")).toContain("windows-latest");
   });
 });
 
@@ -719,7 +718,7 @@ describe("--json", () => {
       null,
     );
     const document = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
-    expect(Object.keys(document)).toEqual(["contract", "writes", "migrated", "tools", "exitCode"]);
+    expect(Object.keys(document)).toEqual(["contract", "path", "postSteps", "notes", "writes", "migrated", "tools", "exitCode"]);
     expect(document["contract"]).toBe("nen.scaffold.new/v0.1");
     expect(document["tools"]).toBeNull();
     // Stdout is ONE document and nothing else; the post-steps -- prose the
@@ -839,26 +838,26 @@ describe("nen scaffold new", () => {
     expect(existsSync(dir)).toBe(false);
   });
 
-  it("refuses a stack whose marker nen cannot honestly write, naming the way forward", async () => {
+  it("prints native handoffs without fabricating project markers", async () => {
     for (const stack of ["gradle-android", "xcode-ios"]) {
       const dir = join(tempEmpty(), stack);
       const result = await capture(
         ["scaffold", "new", "--stack", stack, "--name", "app", "--dir", dir],
         null,
       );
-      expect(result.code, stack).toBe(2);
-      expect(result.err.join("\n")).toMatch(/scaffold init --repo/);
+      expect(result.code, stack).toBe(0);
+      expect(result.out.join("\n")).toMatch(/scaffold init --repo/);
       expect(existsSync(dir)).toBe(false);
     }
   });
 
-  it("refuses a stack the catalogue proposes no template for", async () => {
+  it("prints the Windows native handoff without writing a tree", async () => {
     const dir = join(tempEmpty(), "x");
     const result = await capture(
       ["scaffold", "new", "--stack", "dotnet-winui", "--name", "app", "--dir", dir],
       null,
     );
-    expect(result.code).toBe(2);
+    expect(result.code).toBe(0);
     expect(existsSync(dir)).toBe(false);
   });
 
@@ -1514,21 +1513,27 @@ describe("a proposal with more than one lane gets one CI job per lane", () => {
     expect(body).not.toContain("$comment");
   });
 
-  it("writes NO workflow when a lane's stack has no CI template, and names the manual step", async () => {
+  it("writes NO workflow when one detected lane cannot be covered, as a note rather than a red run", async () => {
+    // Every detectable stack now carries a CI template (#470 AC-3), so the
+    // uncovered lane here is one whose directory name is not a plain token.
+    // The property is the one this test always pinned: the run stays green,
+    // nothing is written for a partial lane set, and the manual step is named.
+    // The "no template" wording itself is pinned on laneWorkflow in
+    // templates.test.ts.
     const root = twoStacks((tree): void => {
-      cpSync(markerTree("compose-desktop"), join(tree, "apps", "desk"), { recursive: true });
+      cpSync(markerTree("compose-desktop"), join(tree, "apps", "desk app"), { recursive: true });
     });
     const desk = detect(root, "linux").lanes.find((lane): boolean => lane.stack === "compose-desktop");
-    expect(desk, "the fixture must detect the untemplated lane").toBeDefined();
+    expect(desk?.lane, "the fixture must detect the uncoverable lane").toBe("desk app");
     const result = await capture(["scaffold", "init", "--accept-detected", ...TRAILERS], root);
     // A note, not a refusal: every other step stands and the run is not red.
-    expect(result.code).toBe(0);
+    expect(result.code, result.err.join("\n")).toBe(0);
     // THE MUTATION THIS CATCHES: a workflow written for the covered lanes only,
     // a green check over a lane nothing built.
     expect(existsSync(join(root, WORKFLOW))).toBe(false);
     const out = result.out.join("\n");
     expect(out).toMatch(/the declaration has 3 lanes across 3 stacks/);
-    expect(out).toContain(`'${desk?.lane}' (compose-desktop): the catalogue proposes no template for 'compose-desktop'`);
+    expect(out).toContain("'desk app' (compose-desktop): its name is not a plain token");
     expect(out).toMatch(/The manual step: write \.github\/workflows\/nen-shu\.yml with one job per lane/);
     expect(out).toContain("'--repo . --lane <lane>'");
   });

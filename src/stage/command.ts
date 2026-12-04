@@ -43,6 +43,7 @@ import {
 const USAGE = `nen stage triage -- flag what should never be staged blind, tensho §3.
 nen stage list   -- the exact add list: what a checkpoint stages, nothing else.
 nen stage check  -- --exclusive: an issue carries at most one stage-family label.
+(To stage a few NAMED paths, deletions included, use 'nen wc stage'.)
 
 usage:
   nen stage check --exclusive --target <owner/name> (--issue <N> | --issues <n,...>)
