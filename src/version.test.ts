@@ -141,7 +141,8 @@ function topmostRelease(changelog: string): ReleasedSection {
       inBreaking = line.trim() === BREAKING_HEADING;
       continue;
     }
-    if (inBreaking && line.startsWith("- ")) breaking.push(line.slice(2));
+    const bullet = inBreaking ? /^ {0,3}[-+*][ \t]+(.+)$/.exec(line)?.[1] : undefined;
+    if (bullet !== undefined) breaking.push(bullet);
   }
   if (version === null) throw new Error("CHANGELOG.md carries no released `## vX.Y.Z` section");
   const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
@@ -175,6 +176,13 @@ describe("COMPATIBLE_MINOR_FLOOR", () => {
   ])("allows breaking notes on major bump %s from %s", (next, previous) => {
     const fixture = `## v${next}\n${BREAKING_HEADING}\n- Removes a contract.\n## v${previous}\n`;
     expect(breakingBumpProblem(topmostRelease(fixture))).toBeNull();
+  });
+
+  it("rejects Markdown asterisk and plus bullets on a non-major bump", () => {
+    for (const marker of ["*", "+"]) {
+      const fixture = `## v1.1.0\n${BREAKING_HEADING}\n${marker} Removes a contract.\n## v1.0.0\n`;
+      expect(breakingBumpProblem(topmostRelease(fixture))).toMatch(/requires a major release/);
+    }
   });
 
   it("requires a major bump for newly released breaking consumer notes", () => {

@@ -47,7 +47,7 @@
 
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SchemaError } from "./errors.js";
+import { SchemaError, SchemaFileAbsentError } from "./errors.js";
 
 export const LABELS_FILE = "nen/labels.json";
 export const REPOS_FILE = "nen/repos.json";
@@ -298,11 +298,8 @@ export function inspectShadow(resolved: ResolvedSchemaFile): ShadowVerdict {
 // carrying only the legacy copy is, from here down, INDISTINGUISHABLE from one
 // carrying neither; the only difference the caller sees is this one sentence.
 //
-// IT OPENS WITH `no such file.` IN EVERY CASE, and that wording is load-bearing:
-// ../schema/taxonomy.ts's ABSENT_FILE_MARKER branches on it to tell "the file is
-// not there" (tolerable for an optional schema) from "the file is there and is
-// wrong" (never tolerable). The legacy sentence is an ADDITION inside that same
-// opening, never a second one.
+// The absence type lets optional-file callers distinguish a failed open from
+// invalid contents. Keep the familiar "no such file." wording for operators.
 export function readSchemaFile(
   repoRoot: string,
   relative: string,
@@ -332,10 +329,9 @@ export function readSchemaFile(
         resolved.legacy !== null && resolved.legacy.present
           ? ` A legacy '${resolved.legacy.relative}' is present -- run 'nen scaffold init --accept-detected' (or copy it) to migrate; the schemas/ fallback was removed in v0.5.0.`
           : "";
-      throw new SchemaError(
+      throw new SchemaFileAbsentError(
         resolved.canonical.path,
-        null,
-        `no such file. Nen reads this repository's taxonomy from '${resolved.canonical.relative}' in the TARGET repo and has no built-in copy to fall back on -- a binary that guessed the names would report a taxonomy this repository does not have.${migration} Point it at a checkout that carries the file with --repo <path>, or add the file.`,
+        `Nen reads this repository's taxonomy from '${resolved.canonical.relative}' in the TARGET repo and has no built-in copy to fall back on -- a binary that guessed the names would report a taxonomy this repository does not have.${migration} Point it at a checkout that carries the file with --repo <path>, or add the file.`,
       );
     }
     if (code === "EISDIR") {

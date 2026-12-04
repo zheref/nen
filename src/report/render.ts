@@ -157,7 +157,7 @@ export function renderFilled(repoRoot: string, options: Omit<RenderOptions, "out
   );
   const contract = typeof read === "object" && read !== null ? (read as Record<string, unknown>)["contract"] : null;
   if (typeof contract === "string" && /^nen\.report\.data\/v\d/.test(contract) && contract !== DATA_CONTRACT) {
-    throw new VerbUsageError(`--data '${options.data}' declares '${contract}'; expected '${DATA_CONTRACT}'. Regenerate the report data with this nen.`);
+    throw new VerbUsageError(`--data ${JSON.stringify(options.data)} declares ${JSON.stringify(contract)}; expected '${DATA_CONTRACT}'. Regenerate the report data with this nen.`);
   }
   // THE INJECTION IS APPLIED TO A COPY, never to the file. `report render` has
   // no write path other than `--out` (./data.ts's sibling rule), and a verb

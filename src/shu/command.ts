@@ -42,10 +42,11 @@ import { assertRepoRoot, resolveRepoRoot } from "../repo/root.js";
 import { emit, requireRepoFlag, requireSubcommand, requireValue, VerbUsageError, type Command, type CommandContext } from "../cli/command.js";
 import type { FlagSpec } from "../cli/args.js";
 import { commaList } from "../cli/comma.js";
-import { INSTALLERS, VERSION_FROM, type ProjectBlock } from "../schema/contract.js";
+import { INSTALLERS, VERSION_FROM, type ProjectBlock, type RepositoryContract } from "../schema/contract.js";
 import { PROGRAM } from "../version.js";
-import { openDeclaration } from "./declaration.js";
-import { EXIT_UNSUPPORTED_HOST, ShuRefusal } from "./exit.js";
+import { openDeclaration, readDeclaration, requireProject } from "./declaration.js";
+import { SchemaIdError } from "../schema/schema-id.js";
+import { EXIT_TOOL_NOT_INSTALLED, EXIT_UNSUPPORTED_HOST, ShuRefusal } from "./exit.js";
 import { coverageAdvisories } from "./coverage-defaults.js";
 import { recordCapture } from "./capture-provenance.js";
 import { runCoverage } from "./coverage.js";
@@ -70,6 +71,7 @@ import {
   renderAdvice,
   renderToolsReport,
   toolsExitCode,
+  v1PinRefusal,
   type AssessedTool,
   type ToolPlan,
   type ToolsMode,
@@ -1413,7 +1415,25 @@ function performInstalls(
 }
 
 function runTools(context: CommandContext, repoRoot: string, options: ToolsOptions): number {
-  const opened = openDeclaration(repoRoot);
+  const mode: ToolsMode = options.dryRun ? "dry-run" : options.install ? "install" : "check";
+  const reportPinRefusal = (minimum: string, schemaError?: string): boolean => {
+    const report = v1PinRefusal(minimum, mode, schemaError);
+    if (report === null) return false;
+    emit(context.io, context.json, report, renderToolsReport(report));
+    return true;
+  };
+
+  let contract: RepositoryContract;
+  try {
+    contract = readDeclaration(repoRoot);
+  } catch (error) {
+    if (error instanceof SchemaIdError && error.oldMinimum !== null && reportPinRefusal(error.oldMinimum, error.message)) {
+      return EXIT_TOOL_NOT_INSTALLED;
+    }
+    throw error;
+  }
+  if (contract.dependency !== null && reportPinRefusal(contract.dependency.minimum)) return EXIT_TOOL_NOT_INSTALLED;
+  const opened = requireProject(contract, repoRoot);
   refuseUnsupportedHost(opened.project, context.seams.platform);
 
   const lane = resolveToolsLane(opened.project, options.lane);
@@ -1432,7 +1452,6 @@ function runTools(context: CommandContext, repoRoot: string, options: ToolsOptio
     buildPlans(opened.contract, opened.project, cwd, context.seams.platform),
     options.only,
   );
-  const mode: ToolsMode = options.dryRun ? "dry-run" : options.install ? "install" : "check";
   // BEFORE THE FIRST PROBE: a narrowed install that can install nothing is a
   // line whose claim is wrong, and nothing about that depends on the host.
   if (mode === "install") refuseUnactionableNarrowing(plans, options.only);

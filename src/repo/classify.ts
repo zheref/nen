@@ -27,7 +27,7 @@
 // <owner/name>`, or the checkout's own `origin` when no target is given.
 
 import { loadContract, type RepositoryContract } from "../schema/contract.js";
-import { SchemaError } from "../schema/errors.js";
+import { SchemaFileAbsentError } from "../schema/errors.js";
 import { loadRepoRegistry, type RepoRegistry } from "../schema/repos.js";
 import { redactRemoteUrl, type Seams } from "../seam/exec.js";
 import { ownerNameFromRemote } from "./resolve.js";
@@ -183,7 +183,7 @@ export function classifyRepo(options: ClassifyOptions): RepoClassification {
     try {
       contract = loadContract(options.root);
     } catch (error) {
-      if (error instanceof SchemaError && error.message.includes("no such file.")) {
+      if (error instanceof SchemaFileAbsentError) {
         notes.push("no nen/contract.json: kind and stack are unknown, not defaulted");
       } else {
         throw error;

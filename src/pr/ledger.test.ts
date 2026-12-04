@@ -2,6 +2,8 @@
 // effort, edited in place, read back only from the authenticated login, the
 // findings checked by the caller's schema, never truncated, and restorable
 // on a fresh clone. gh is scripted; the ledgers are real files.
+import { createHash } from "node:crypto";
+import { makeTempDir } from "../testing/tempdir.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -278,6 +280,20 @@ describe("nen pr ledger read (zheref/nen#510)", () => {
     const result = await run([...READ, "--restore", "--json"], fresh, [pull(), me, comments([{ id: 55, login: "maintainer", body: index }, ...rows])]);
     expect(result.code).toBe(0);
     expect((JSON.parse(readFileSync(join(fresh, ".nen/phases/HA%2F12.json"), "utf8")) as { phases: unknown[] }).phases).toEqual(slice.phases);
+  });
+
+  it("restores a digest-verified 0.x recovery snapshot as a v1 phase ledger", async () => {
+    const fresh = makeTempDir("nen-pr-ledger-v1-");
+    const current = renderComment(sliceFor());
+    const legacy = current.replace("nen.pr.ledger/v1", "nen.pr.ledger/v0.1");
+    const json = legacy.slice(legacy.indexOf("\n```json\n") + 9, legacy.lastIndexOf("\n```"));
+    const body = legacy.replace(/sha256=[a-f0-9]{64}/, `sha256=${createHash("sha256").update(json).digest("hex")}`);
+    const restored = await run([...READ, "--restore", "--json"], fresh, [pull(), me, comments([{ id: 55, login: "maintainer", body }])]);
+    expect(restored.code, restored.out + restored.err).toBe(0);
+    expect(JSON.parse(restored.out)).toMatchObject({ slice: { contract: "nen.pr.ledger/v1" } });
+    const phase = JSON.parse(readFileSync(join(fresh, ".nen/phases/HA%2F12.json"), "utf8")) as unknown;
+    expect(phase).toMatchObject({ contract: "nen.phase.ledger/v1", phases: [PHASE] });
+    expect(restored.seams.calls.some((call) => call.args.includes("PATCH") || call.args.includes("POST"))).toBe(false);
   });
 
   it("AC-6: --restore writes the phase ledger on a fresh clone, agrees with itself, refuses a disagreeing local ledger", async () => {

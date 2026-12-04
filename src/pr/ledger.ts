@@ -31,6 +31,7 @@
 // the editor check is what refuses a deliberate one. Read-back text is data -- it is parsed as JSON and checked
 // against the contract, never executed or rendered.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { createHash } from "node:crypto";
 import { GH, outputLines, type Seams } from "../seam/exec.js";
 import type { Target } from "../github/target.js";
@@ -133,14 +134,18 @@ export function parseComment(body: string, effort: string, repo: string, pr: num
     return { ok: false, reason: `the document is not JSON (${error instanceof Error ? error.message : String(error)})` };
   }
   const problem = sliceProblem(value, effort, repo, pr);
-  return problem === null ? { ok: true, slice: value as LedgerSlice } : { ok: false, reason: problem };
+  return problem === null
+    ? { ok: true, slice: { ...(value as LedgerSlice), contract: PR_LEDGER_CONTRACT } }
+    : { ok: false, reason: problem };
 }
 
 /** Why `value` is not this effort's `nen.pr.ledger/v1` slice on this PR, or null. */
 export function sliceProblem(value: unknown, effort: string, repo: string, pr: number): string | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return "the document is not a JSON object";
   const doc = value as Record<string, unknown>;
-  if (doc["contract"] !== PR_LEDGER_CONTRACT) return `contract is ${JSON.stringify(doc["contract"])}, not ${PR_LEDGER_CONTRACT}`;
+  // Already-posted recovery snapshots stay readable. Their original bytes were
+  // checked against the comment digest before the restored slice is normalised.
+  if (doc["contract"] !== PR_LEDGER_CONTRACT && doc["contract"] !== LEGACY_STATE_IDS.prLedger) return `contract is ${JSON.stringify(doc["contract"])}, not ${PR_LEDGER_CONTRACT}`;
   if (doc["effort"] !== effort) return `effort is ${JSON.stringify(doc["effort"])}, not '${effort}'`;
   if (typeof doc["repo"] !== "string" || doc["repo"].toLowerCase() !== repo.toLowerCase()) return `repo is ${JSON.stringify(doc["repo"])}, not ${repo}`;
   if (doc["pr"] !== pr) return `pr is ${JSON.stringify(doc["pr"])}, not ${pr}`;

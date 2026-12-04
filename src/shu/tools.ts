@@ -618,6 +618,38 @@ function summarise(rows: readonly ToolRow[], assessed: readonly AssessedTool[]):
   };
 }
 
+/**
+ * A rejected 0.x pin is diagnosed using this running binary's version.
+ * No probes from the old declaration are needed, even if its schema is invalid.
+ */
+export function v1PinRefusal(minimum: string, mode: ToolsMode, schemaError?: string): ToolsReport | null {
+  const build = thisBuild();
+  if (build.version.numbers[0] !== 1) return null;
+  const floor = parseMinimum(minimum, "dependency.minimum");
+  const reason = minimumBelowFloor(floor, build);
+  if (reason === null) return null;
+  const observed = build.version.numbers.join(".");
+  return assembleToolsReport([{
+    plan: {
+      name: PROGRAM,
+      required: true,
+      probe: { exe: PROGRAM, argv: ["--version"], stdoutTo: null },
+      versionFrom: "first-semver-on-stdout",
+      pinned: renderMinimum(floor, build),
+      satisfiedBy: () => false,
+      installer: "verify-only",
+      install: { kind: "refused", why: schemaError ?? reason },
+      why: null,
+      pinnedRef: null,
+      behindBy: () => null,
+      behindRemedy: null,
+    },
+    assessment: { state: "present-but-wrong-version", satisfied: false, found: observed, behindPinnedRef: null, probeOutput: null },
+    packMinimum: null,
+    install: null,
+  }], null, null, mode, EXIT_TOOL_NOT_INSTALLED);
+}
+
 /** The report, in the one key order this contract publishes. */
 export function assembleToolsReport(
   assessed: readonly AssessedTool[],

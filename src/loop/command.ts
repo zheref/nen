@@ -5,7 +5,7 @@
 // BEFORE it comes back to a human (iterate). Both are caps a caller agreed to
 // and neither is one nen may widen on its own.
 
-import { copyFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   emit,
@@ -572,7 +572,7 @@ function locateLedger(
     // migrated loop already at its cap is refused before any claim writes one,
     // and its later loss must still read as lost rather than as a fresh loop.
     writeMarker(marker, moved);
-    moveLedger(legacyPath, path);
+    moveLedger(legacyPath, path, moved);
     context.io.err(`nen: migrated loop ledger '${id}' from ${legacyPath} to ${path} (the durable git-common-dir home; this happens once).`);
     return { ledger: moved, migratedFrom: legacyPath };
   }
@@ -590,7 +590,7 @@ function locateLedger(
   return { ledger, migratedFrom: null };
 }
 
-function moveLedger(from: string, to: string): void {
+function moveLedger(from: string, to: string, ledger: LoopLedger): void {
   try {
     mkdirSync(dirname(to), { recursive: true });
     try {
@@ -599,7 +599,7 @@ function moveLedger(from: string, to: string): void {
       // A worktree on another filesystem from its git directory cannot rename
       // across; copy then remove, in that order, so a failure leaves a copy.
       if ((error as NodeJS.ErrnoException | null)?.code !== "EXDEV") throw error;
-      copyFileSync(from, to);
+      writeLedgerAtomically(to, ledger);
       unlinkSync(from);
     }
   } catch (error) {

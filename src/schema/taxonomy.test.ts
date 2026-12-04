@@ -253,6 +253,16 @@ describe("checkTaxonomy", () => {
     }
   });
 
+  it("keeps present invalid files required when their contents mention an absent file", () => {
+    const root = repoWithThreeFiles('{"$schema":"no such file.","version":1}');
+    writeFileSync(join(root, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1 no such file." }));
+    const report = checkTaxonomy({ repoFlag: root });
+    for (const file of ["contract", "gates"]) {
+      expect(report.checks.find((row) => row.file === `nen/${file}.json`))
+        .toMatchObject({ ok: false, required: true });
+    }
+  });
+
   it("passes overall for a gates.json that is present and VALID", () => {
     const root = repoWithThreeFiles(
       readFileSync(join(BANKAI_REPO, "nen", "gates.json"), "utf8"),

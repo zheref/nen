@@ -1,9 +1,10 @@
-// Read-only ids from Nen 0.x. These identify persisted state already on disk.
+// Read-only ids from Nen 0.x. These identify saved state and persisted recovery snapshots.
 export const LEGACY_STATE_IDS = {
   coverageCapture: "nen.shu.coverage-capture/v0.1",
   directResolve: "nen.direct.resolve/v0.1",
   loop: "nen.loop.iterate/v0.1",
   phase: "nen.phase.ledger/v0.1",
+  prLedger: "nen.pr.ledger/v0.1",
   proof: "nen.shu.proof/v0.1",
   run: "nen.run/v0.1",
   runnerServicePlan: "nen.runner.plan/v0.1",

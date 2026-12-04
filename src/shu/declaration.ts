@@ -25,7 +25,7 @@ export interface OpenedDeclaration {
 }
 
 /**
- * The `project` block, or a refusal naming the file and the way out.
+ * The repository contract, or a refusal naming the file and the way out.
  *
  * The presence probe is ../schema/source.ts's resolver rather than a bare
  * `existsSync`: it is the one place that knows a dangling symlink and an
@@ -33,14 +33,17 @@ export interface OpenedDeclaration {
  * whose contract cannot be opened gets the loader's real errno instead of this
  * file's "there is no contract here".
  */
-export function openDeclaration(repoRoot: string): OpenedDeclaration {
+export function readDeclaration(repoRoot: string): RepositoryContract {
   const resolved = resolveSchemaFile(repoRoot, CONTRACT_FILE);
   if (!resolved.canonical.present) {
     throw new VerbUsageError(
       `no such file: ${resolved.canonical.path}. 'nen shu' runs what a repository DECLARES -- lanes, per-verb argv, preconditions -- and this repository declares nothing. Run 'nen shu detect --repo ${repoRoot}' to see a project block proposed from the markers on disk, then write it (or pass --write) and run this again.`,
     );
   }
-  const contract = loadContract(repoRoot);
+  return loadContract(repoRoot);
+}
+
+export function requireProject(contract: RepositoryContract, repoRoot: string): OpenedDeclaration {
   if (contract.project === null) {
     throw new VerbUsageError(
       `${contract.path} has no "project" block. It declares a dependency ON nen${
@@ -49,4 +52,8 @@ export function openDeclaration(repoRoot: string): OpenedDeclaration {
     );
   }
   return { path: contract.path, project: contract.project, contract };
+}
+
+export function openDeclaration(repoRoot: string): OpenedDeclaration {
+  return requireProject(readDeclaration(repoRoot), repoRoot);
 }

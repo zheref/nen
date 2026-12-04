@@ -16,10 +16,8 @@
 // THE COMMON DIR, so a marker written in a worktree survives that worktree's
 // removal (AC-4); outside git, `<--repo>/.nen/marks/`, the documented exception.
 //
-// BACKWARD COMPATIBLE. `.nen/last-stop.json` under --repo keeps being written
-// in the same full marker shape, and `stop show`
-// keeps reading it, so a hook that reads only the single file sees nothing change
-// (it still rings for the latest stop). `stop list` reads both, and lists the
+// `.nen/last-stop.json` under --repo keeps pointing to the latest stop and
+// uses the same full v1 shape as the per-gate files. `stop list` reads both and lists the
 // single file as `legacy` only when no per-gate marker is the same stop (same
 // `at`, `gate` and `who`) -- a marker an older build wrote still reads.
 

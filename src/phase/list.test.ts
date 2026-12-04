@@ -230,6 +230,9 @@ describe("nen phase list -- AC-3: an unreadable ledger is one row, never the who
     const root = plainDir();
     const dir = phasesOf(root);
     ledger(dir, "good", [entry("breath", "2026-03-01T10:00:00.000Z")], at(-MIN));
+    const goodPath = join(dir, "good.json");
+    const legacyBytes = readFileSync(goodPath, "utf8").replace(PHASE_CONTRACT, "nen.phase.ledger/v0.1");
+    writeFileSync(goodPath, legacyBytes);
     const write = (name: string, text: string): void => {
       writeFileSync(join(dir, name), text);
     };
@@ -264,6 +267,7 @@ describe("nen phase list -- AC-3: an unreadable ledger is one row, never the who
     expect(reasons["array.json"]).toBe("not a JSON object");
     expect(reasons["foreign.json"]).toBe(`does not carry contract '${PHASE_CONTRACT}'`);
     expect(reasons["newer.json"]).toBe(`written under the newer contract 'nen.phase.ledger/v2'; this build reads '${PHASE_CONTRACT}'`);
+    expect(readFileSync(goodPath, "utf8")).toBe(legacyBytes);
     expect(reasons["newer-major.json"]).toMatch(/newer contract 'nen\.phase\.ledger\/v3'/);
     expect(reasons["mismatch.json"]).toBe("names effort 'someone-else', but its file name decodes to 'mismatch'");
     expect(reasons["no-effort.json"]).toBe("carries no effort id");

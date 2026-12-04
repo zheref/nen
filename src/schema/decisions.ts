@@ -32,7 +32,7 @@
 // interprets one.
 
 import { checkNenSchema, SchemaIdError } from "./schema-id.js";
-import { isRecord, optionalString, requireArray, requireRecord, requireString, SchemaError } from "./errors.js";
+import { isRecord, optionalString, requireArray, requireRecord, requireString, SchemaError, SchemaFileAbsentError } from "./errors.js";
 import { DECISIONS_FILE, readSchemaJson } from "./source.js";
 
 export const DECISIONS_CONTRACT = "nen.decisions/v1";
@@ -206,7 +206,7 @@ export function loadDecisions(repoRoot: string): DecisionMatrix {
   try {
     read = readSchemaJson(repoRoot, DECISIONS_FILE);
   } catch (error) {
-    if (error instanceof SchemaError && error.message.includes("no such file.")) {
+    if (error instanceof SchemaFileAbsentError) {
       return build(`${repoRoot}/${DECISIONS_FILE}`, false, DECISIONS_CONTRACT, []);
     }
     throw error;
