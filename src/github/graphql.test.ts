@@ -70,6 +70,7 @@ it("reads check requirements from classic protection and rulesets and pins the r
   const read = () => normalizePullRequestResponse({ repository: { pullRequest } });
   expect(read().headObservedAt).toBe("2025-06-01T11:00:00Z");
   expect(read().requiredCheckContexts).toEqual([{ name: "ci", appId: 42 }, { name: "package", appId: null }]);
+  expect(normalizePullRequestResponse({ repository: { pullRequest: { state: "OPEN" } } }).requiredCheckContexts).toBeNull();
   baseRef.rules.pageInfo.hasNextPage = true;
   expect(read().requiredCheckContexts).toBeNull();
   pullRequest.headRefOid = "b";

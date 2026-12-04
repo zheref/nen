@@ -1048,10 +1048,12 @@ function reviewNextAction(
     const member = members.find((item) => item.reviewer === name);
     const obligation = owed.find((item) => item.reviewer === name);
     const identity = identities.reviewer(name);
-    const pattern = identity?.enrolmentCheckPattern ?? identity?.roundCheckPattern;
-    const check = pattern == null ? undefined : latestChecks(checks).find((entry) =>
-      entry.kind === "check_run" && entry.name !== null && pattern.test(entry.name));
-    const pending = check?.kind === "check_run" && check.conclusion === null && check.status !== "COMPLETED";
+    const matchingChecks = latestChecks(checks).filter((entry) =>
+      entry.kind === "check_run" && entry.name !== null &&
+      (identity?.enrolmentCheckPattern?.test(entry.name) === true || identity?.roundCheckPattern?.test(entry.name) === true));
+    const pending = matchingChecks.find((entry) =>
+      entry.kind === "check_run" && entry.conclusion === null && entry.status !== "COMPLETED");
+    const hasCheck = matchingChecks.length > 0 || (member?.roundCheck != null && member.roundCheck.state !== "absent");
     const requested = member?.requested === true || obligation?.reason === "review-requested-not-yet-posted";
     const requestEvents = state["review_request_events"];
     const requestTimes = Array.isArray(requestEvents) && identity !== undefined
@@ -1062,18 +1064,18 @@ function reviewNextAction(
       }).sort()
       : [];
     const requestAt = requestTimes.at(-1) ?? (typeof state["stall_requested_at"] === "string" ? state["stall_requested_at"] : headAt);
-    const active = pending || requested || member?.eventRun?.state === "in-flight" || obligation?.state === "in-flight";
-    const laneStartedAt = member?.eventRun?.startedAt ?? (pending ? check.startedAt : null);
+    const active = pending !== undefined || member?.roundCheck?.state === "pending" || requested || member?.eventRun?.state === "in-flight" || obligation?.state === "in-flight";
+    const laneStartedAt = member?.eventRun?.startedAt ?? pending?.startedAt;
     const anchor = requested ? requestAt : laneStartedAt ?? headAt;
     const age = minutesSince(anchor, options.now);
     const remaining = age === undefined || age < 0 ? 0 : Math.ceil((active ? options.stallMinutes : grace) - age);
     if (active) {
       facts.push(`${name}: ${requested ? "request registered, round pending and still owed" : "check pending, round still owed"}`);
-    } else if (check === undefined && member?.roundCheck?.state !== "unsuccessful" &&
+    } else if (!hasCheck &&
         member?.eventRun === undefined && (member === undefined || member.round === null)) {
       facts.push(`${name}: ${remaining > 0 ? "within enrolment grace" : age === undefined ? "enrolment time unavailable" : "never enrolled at head"}`);
     }
-    if ((active || check === undefined) && remaining > 0) waits.push(remaining);
+    if ((active || !hasCheck) && remaining > 0) waits.push(remaining);
   }
   const detail = facts.length === 0 ? "" : ` — reviewer evidence: ${facts.join(", ")}.`;
   const action = waits.length > 0
@@ -1538,8 +1540,12 @@ export function evaluateReady(
     const checksExcluded = excludeCheckNames(checksExcludedByRun, excludedNames);
     const requiredBlockers = requiredFailures.filter((failure) => !failure.excluded);
     if (requiredBlockers.length > 0) {
+      const unlinked = required.unlinkedWorkflows ?? [];
       return failed("not-ready: required checks are not all green (CON-32a) — " +
-        requiredBlockers.map(({ name, conclusion }) => `${name} (${conclusion})`).join(", "));
+        requiredBlockers.map(({ name, conclusion }) => `${name} (${conclusion})`).join(", ") +
+        (unlinked.length === 0 || !requiredBlockers.some((check) => check.conclusion === "MISSING") ? "" :
+          `; failed head workflows with unconfirmed context links: ${unlinked.map(({ name, conclusion }) => `${name} (${conclusion})`).join(", ")}`));
+
     }
     if (required.unread !== undefined) return unknown(required.unread);
     // A green row still names what it admitted without a build (zheref/nen#331),

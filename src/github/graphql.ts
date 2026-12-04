@@ -608,7 +608,7 @@ export function normalizePullRequestResponse(
   return {
     pullRequest: node,
     ...(headObservedAt === undefined ? {} : { headObservedAt }),
-    ...(isRecord(rawPull) && "baseRef" in rawPull ? { requiredCheckContexts: requiredContexts(rawPull) } : {}),
+    ...(isRecord(rawPull) && ("baseRef" in rawPull || node?.state === "OPEN") ? { requiredCheckContexts: requiredContexts(rawPull) } : {}),
     // A non-string (absent, null, or a partial-data blank) yields `undefined`,
     // never `""`: an empty string would reach isDeliveryPr() as evidence and be
     // refused there anyway, but `undefined` says "not read" at the boundary

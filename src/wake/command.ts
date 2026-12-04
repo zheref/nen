@@ -54,6 +54,7 @@ import {
   decideActions,
   pickSwallowedRuns,
   flagBody,
+  hasActiveRun,
   type PlannedAction,
   type StampedComment,
   type WorkflowRun,
@@ -83,7 +84,7 @@ opt-out, named on stderr every time; --private-names-ignore-file <path> and
 verify:
   Scans open pull requests whose author matches --author-pattern for a
   cancelled or never-executed workflow run. A cancelled or action_required
-  run (including one triggered by a Copilot review) is redrivable once for a
+  run (including one triggered by a bot review) is redrivable once for a
   supported review/self-heal event, with no active sibling of its workflow.
   Startup failures and other events get a human flag. Omit --run to preview
   every action without writing. --now is the sweep's own instant (env NOW in the source), read
@@ -134,6 +135,10 @@ fire:
 interface RawRun {
   readonly id: number;
   readonly head_sha?: string;
+  readonly head_branch?: string;
+  readonly head_repository?: { readonly id: number } | null;
+  readonly pull_requests?: readonly { readonly number: number }[];
+
   readonly conclusion: string | null;
   readonly html_url: string;
   readonly event: string;
@@ -153,6 +158,12 @@ interface RawPr {
   readonly user: { readonly login?: string | null } | null;
   readonly head: { readonly ref: string; readonly sha?: string; readonly repo: { readonly id: number } | null };
   readonly base: { readonly repo: { readonly id: number } | null };
+}
+
+function runMatchesPr(run: RawRun, pr: RawPr): boolean {
+  return pr.head.sha !== undefined && pr.head.sha === run.head_sha &&
+    run.head_branch === pr.head.ref && run.head_repository?.id === pr.head.repo?.id &&
+    (run.pull_requests?.length === 0 || run.pull_requests?.some((pull) => pull.number === pr.number) === true);
 }
 
 function toRun(raw: RawRun): WorkflowRun {
@@ -274,25 +285,47 @@ function verify(context: CommandContext): number {
     if (scanned >= maxPrs) break;
     scanned += 1;
 
-    const rawRuns = mustJson<{ workflow_runs?: readonly RawRun[] }>(context.seams, GH, [
-      "api",
-      `repos/${repo}/actions/runs?branch=${encodeURIComponent(pr.head.ref)}&per_page=50`,
+    const branchQuery = `branch=${encodeURIComponent(pr.head.ref)}`;
+    const readSelected = (id: string): RawRun => mustJson<RawRun>(context.seams, GH, [
+      "api", "--method", "GET", `repos/${repo}/actions/runs/${id}`,
     ]);
-    const raw = rawRuns.workflow_runs ?? [];
-    const runs = raw.map(toRun);
+    const readSiblings = (workflowId: number): RawRun[] => {
+      const pages = mustJson<readonly { workflow_runs: readonly RawRun[] }[]>(context.seams, GH, [
+        "api", "--method", "GET", "--paginate", "--slurp",
+        `repos/${repo}/actions/workflows/${workflowId}/runs?${branchQuery}&per_page=100`,
+      ]);
+      return pages.flatMap((page) => page.workflow_runs);
+    };
+
+    let runs: WorkflowRun[];
     if (runId !== undefined) {
-      const selected = raw.find((run) => String(run.id) === runId);
-      if (pr.head.sha === undefined || selected?.head_sha !== pr.head.sha ||
-          !pickSwallowedRuns(runs).some((run) => run.id === runId)) {
+      const selected = readSelected(runId);
+      if (String(selected.id) !== runId || !runMatchesPr(selected, pr) || selected.status !== "completed" ||
+          !Number.isSafeInteger(selected.workflow_id) || selected.workflow_id < 1 ||
+          !pickSwallowedRuns([toRun(selected)]).length) {
         warnings.push(`#${pr.number}: run ${runId} is not a cancelled or never-executed run on the current head.`);
         continue;
       }
-    } else if (!pickSwallowedRuns(runs).some((run) => run.conclusion !== "cancelled")) continue;
+      const siblings = readSiblings(selected.workflow_id);
+      if (siblings.length >= 1000) {
+        warnings.push(`#${pr.number}: GitHub capped the workflow history. Active siblings could not be ruled out.`);
+        continue;
+      }
+      runs = [toRun(selected), ...siblings.filter((run) => run.id !== selected.id).map(toRun)];
+    } else {
+      const raw = mustJson<{ workflow_runs?: readonly RawRun[] }>(context.seams, GH, [
+        "api", "--method", "GET", `repos/${repo}/actions/runs?${branchQuery}&per_page=50`,
+      ]);
+      runs = (raw.workflow_runs ?? []).map(toRun);
+      if (!pickSwallowedRuns(runs).some((run) => run.conclusion !== "cancelled")) continue;
+    }
 
-    const rawComments = mustJson<readonly RawComment[]>(context.seams, GH, [
-      "api",
-      `repos/${repo}/issues/${pr.number}/comments?per_page=100`,
-    ]);
+    const commentsPath = `repos/${repo}/issues/${pr.number}/comments?per_page=100`;
+    const rawComments = runId === undefined
+      ? mustJson<readonly RawComment[]>(context.seams, GH, ["api", "--method", "GET", commentsPath])
+      : mustJson<readonly RawComment[][]>(context.seams, GH, [
+        "api", "--method", "GET", "--paginate", "--slurp", commentsPath,
+      ]).flat();
     const comments: StampedComment[] = rawComments.map((comment): StampedComment => ({
       body: comment.body ?? "",
     }));
@@ -317,6 +350,16 @@ function verify(context: CommandContext): number {
     // unscanned.
     for (const action of actions) {
       if (action.kind === "redrive") {
+        if (runId !== undefined) {
+          const selected = readSelected(runId);
+          const live = readSiblings(Number(action.run.workflowId));
+          if (String(selected.id) !== runId || !runMatchesPr(selected, pr) || selected.conclusion !== action.run.conclusion ||
+              selected.status !== "completed" || String(selected.workflow_id) !== action.run.workflowId ||
+              live.length >= 1000 || hasActiveRun(live.map(toRun), runId, action.run.workflowId)) {
+            warnings.push(`#${pr.number}: run ${runId} changed or its workflow has an active sibling. Inspect it before retrying.`);
+            continue;
+          }
+        }
         const rerun = context.seams.run(GH, ["run", "rerun", action.run.id, "--repo", repo]);
         if (rerun.spawnFailed || rerun.code !== 0) {
           warnings.push(`#${pr.number}: gh run rerun ${action.run.id} failed -- falling back to a human flag.`);

@@ -112,6 +112,42 @@ describe("required checks at head (#659)", () => {
     },
   );
 
+  it("names the required context and a jobless failure when its workflow link is unknown", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "package", appId: 42 }],
+      required_workflow_runs: [{
+        head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22,
+        name: "Readiness gate", conclusion: "startup_failure", run_started_at: "2025-06-01T11:00:00Z",
+      }],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("package (MISSING)");
+    expect(evaluation.line).toContain("failed head workflows with unconfirmed context links: Readiness gate (STARTUP_FAILURE)");
+  });
+
+  it("does not hide a required cancellation behind a same-name legacy status", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      checks: [
+        { ...greenCheck(), conclusion: "CANCELLED", startedAt: "2025-06-01T10:00:00Z" },
+        { context: "ci / build", state: "SUCCESS", startedAt: "2025-06-01T11:00:00Z" },
+      ],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("ci / build (CANCELLED)");
+  });
+
+  it("ties jobless failures to earlier jobs from the same head workflow", () => {
+    const run = { head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "delivery",
+      conclusion: "success", run_started_at: "2025-06-01T10:00:00Z" };
+    const state = readyState({
+      required_check_contexts: [{ name: "ci / build", appId: 10 }],
+      checks: [{ ...greenCheck(), checkSuite: { databaseId: 22, app: { databaseId: 10 } } }],
+      required_workflow_runs: [run, { ...run, id: 8, check_suite_id: 23, conclusion: "action_required",
+        run_started_at: "2025-06-01T11:00:00Z" }],
+    });
+    expect(evaluateReady(IDENTITIES, state, OPTIONS).line).toContain("ci / build (ACTION_REQUIRED)");
+    expect(evaluateReady(IDENTITIES, state, { ...OPTIONS, excludeCheckNames: ["ci / build"] }).ready).toBe(false);
+  });
+
   it("does not admit a required App's missing context using another producer's success", () => {
     const evaluation = evaluateReady(IDENTITIES, readyState({
       required_check_contexts: [{ name: "ci / build", appId: 10 }],
@@ -1525,6 +1561,28 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     expect(evaluation.line).toContain(classification);
     expect(evaluation.line.split("Next action:")).toHaveLength(2);
     expect(evaluation.line.split("Next action:")[1]).toMatch(next);
+  });
+
+  it("distinguishes a running round check from the separate check that enrolled its reviewer", () => {
+    const identities = parseGateIdentities("/fake/nen/gates.json", {
+      version: 1,
+      reviewers: [{
+        name: "observer", login_pattern: { pattern: "^observer$", ignoreCase: false },
+        enrolment_check_pattern: { pattern: "^register$", ignoreCase: false },
+        round_check_pattern: { pattern: "^round$", ignoreCase: false },
+      }],
+      approval_policy: "review-round-only",
+      default_approvers: [],
+      base_reviewers: ["observer"],
+      round_policy: { enrolmentGraceMinutes: 0 },
+      delivery: { author_pattern: { pattern: "^maintainer$", ignoreCase: false }, head_ref_prefixes: ["deliver/"] },
+    });
+    const evaluation = evaluateReady(identities, readyState({
+      head_observed_at: "2025-06-01T11:30:00Z",
+      checks: [greenCheck("register"), { name: "round", status: "IN_PROGRESS", startedAt: "2025-06-01T11:59:00Z" }],
+      reviews: [],
+    }), OPTIONS);
+    expect(rowOf(evaluation, "rounds-owed").reason).toMatch(/observer: check pending, round still owed[.] Next action: wait up to 29 min/);
   });
 
   it("reports a running reviewer as pending and owed, with one recheck deadline", () => {
