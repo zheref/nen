@@ -596,8 +596,13 @@ bun run typecheck && bun run lint && bun run test   # or: bun src/index.ts dev t
 ```
 
 Tests live beside their sources (`src/**/*.test.ts`). `bun run test` runs them
-under vitest, the declared harness and the only runner CI runs. Bun's own
-`bun test` runs the same files, and the two report the same count, file for
+under Vitest, the declared harness and the only runner CI runs. On a desktop,
+Vitest defaults to two workers per run, including Nen's focused tests and full
+coverage. Check the `nen test workers: maxWorkers=2` startup line. On a bigger
+machine, run `bun run test -- --maxWorkers=4` or see the
+[test-worker guide](docs/test-workers.md) for Nen command overrides.
+
+Bun's own `bun test` runs the same files, and the two report the same count, file for
 file. Nothing runs `bun test` automatically, so it stays green only if you run
 it before opening a PR ([#280](https://github.com/zheref/nen/issues/280)).
 Three bun differences have broken it:
