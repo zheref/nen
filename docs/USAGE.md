@@ -4777,7 +4777,9 @@ counts DISTINCT `ruleset_id`s (the transcript prints `N rule(s) from M
 ruleset(s)`); `rereadBase` is the pre-merge re-read's answer, `mergedBase` the
 post-merge one's.
 
-### `nen pr merge --child`
+<a id="nen-pr-merge-child"></a>
+
+#### Guarded child merge (`--child`)
 
 An authorized caller can merge a child PR into an exactly allowlisted base, typically an integration branch, with
 `nen pr merge <ref> --child --repo <path> --requirements-from <path> --require-head <sha> --run`.
