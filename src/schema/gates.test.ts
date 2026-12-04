@@ -24,6 +24,17 @@ import {
 import { SchemaError } from "./errors.js";
 import { VERSION } from "../version.js";
 
+it("requires nen.gates/v1 even when the integer version is 1", () => {
+  expect(() => parseRoundCaps("nen/gates.json", { version: 1 })).toThrow(/\$schema.*nen\.gates\/v1/);
+});
+
+it("refuses a legacy gates schema and accepts the v1 id with version 1", () => {
+  expect(() => parseRoundCaps("nen/gates.json", { $schema: "nen.gates/v0.1", version: 1 }))
+    .toThrow(/\$schema.*nen\.gates\/v1/);
+  expect(parseRoundCaps("nen/gates.json", { $schema: "nen.gates/v1", version: 1 }))
+    .toEqual({ minRounds: null, maxRounds: null });
+});
+
 describe("loadGateIdentities -- reads the TARGET repository", () => {
   it("reads whichever reviewers the target repo declares", () => {
     const bankai = loadGateIdentities(BANKAI_REPO);
@@ -97,7 +108,7 @@ describe("loadGateIdentities -- reads the TARGET repository", () => {
 describe("parseGateIdentities -- validation", () => {
   const at = "/fake/nen/gates.json";
   const minimal = {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     reviewers: [
       { name: "a", login_pattern: { pattern: "a", ignoreCase: true } },
     ],
@@ -239,14 +250,14 @@ describe("parseGateIdentities -- validation", () => {
     });
 
     it("the base-only ceiling reader applies the version guard, the key sweep and the same validation", () => {
-      expect(parseRoundCaps(at, { version: 1, round_policy: { minRounds: 1, maxRounds: 3 } })).toEqual({
+      expect(parseRoundCaps(at, { $schema: "nen.gates/v1", version: 1, round_policy: { minRounds: 1, maxRounds: 3 } })).toEqual({
         minRounds: 1,
         maxRounds: 3,
       });
-      expect(parseRoundCaps(at, { version: 1 })).toEqual({ minRounds: null, maxRounds: null });
-      expect(() => parseRoundCaps(at, { round_policy: { maxRounds: 3 } })).toThrow(/version/);
-      expect(() => parseRoundCaps(at, { version: 1, round_policy: { maxRound: 3 } })).toThrow(GatesUnknownKeyError);
-      expect(() => parseRoundCaps(at, { version: 1, round_policy: { maxRounds: -1 } })).toThrow(/maxRounds/);
+      expect(parseRoundCaps(at, { $schema: "nen.gates/v1", version: 1 })).toEqual({ minRounds: null, maxRounds: null });
+      expect(() => parseRoundCaps(at, { $schema: "nen.gates/v1", round_policy: { maxRounds: 3 } })).toThrow(/version/);
+      expect(() => parseRoundCaps(at, { $schema: "nen.gates/v1", version: 1, round_policy: { maxRound: 3 } })).toThrow(GatesUnknownKeyError);
+      expect(() => parseRoundCaps(at, { $schema: "nen.gates/v1", version: 1, round_policy: { maxRounds: -1 } })).toThrow(/maxRounds/);
     });
   });
 
@@ -370,7 +381,7 @@ describe("parseGateIdentities -- validation", () => {
   it("requires a version, and refuses one it does not understand", () => {
     const withoutVersion = { ...minimal, version: undefined };
     expect(() => parseGateIdentities(at, withoutVersion)).toThrow(/version[\s\S]*is required/);
-    expect(() => parseGateIdentities(at, { ...minimal, version: 2 })).toThrow(
+    expect(() => parseGateIdentities(at, { ...minimal, $schema: "nen.gates/v1", version: 2 })).toThrow(
       /understands version 1 only/,
     );
     expect(() => parseGateIdentities(at, { ...minimal, version: "1" })).toThrow(
@@ -381,7 +392,7 @@ describe("parseGateIdentities -- validation", () => {
   it("reads the version BEFORE interpreting any field", () => {
     // A version mismatch diagnosed as five unrelated field defects is a version
     // mismatch nobody recognises as one.
-    expect(() => parseGateIdentities(at, { version: 99, reviewers: "not-an-array" })).toThrow(
+    expect(() => parseGateIdentities(at, { $schema: "nen.gates/v1", version: 99, reviewers: "not-an-array" })).toThrow(
       /version/,
     );
   });
@@ -551,7 +562,7 @@ describe("parseGateIdentities -- validation", () => {
 describe("parseGateIdentities -- round_quorum", () => {
   const at = "/fake/nen/gates.json";
   const twoReviewers = {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     reviewers: [
       { name: "copilot", login_pattern: { pattern: "^copilot$", ignoreCase: true } },
       {
@@ -730,7 +741,7 @@ describe("loadGateIdentities -- THIS repository's own nen/gates.json (ruling 202
 describe("parseGateIdentities -- checks.excluded (zheref/nen#249)", () => {
   const at = "/fake/nen/gates.json";
   const base = {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     reviewers: [{ name: "a", login_pattern: { pattern: "^a$", ignoreCase: true } }],
     default_approvers: ["a"],
     base_reviewers: ["a"],
@@ -840,10 +851,10 @@ describe("parseGateIdentities -- checks.excluded (zheref/nen#249)", () => {
 
   it("the base-only parser applies the same version guard before reading checks (Copilot on #359)", () => {
     const checks = { excluded: [entry()] };
-    expect(() => parseCheckExclusions(at, { checks })).toThrow(/version[\s\S]*is required/);
-    expect(() => parseCheckExclusions(at, { version: 2, checks })).toThrow(/understands version 1 only/);
-    expect(() => parseCheckExclusions(at, { version: "1", checks })).toThrow(/understands version 1 only/);
-    expect(parseCheckExclusions(at, { version: 1, checks })).toHaveLength(1);
+    expect(() => parseCheckExclusions(at, { $schema: "nen.gates/v1", checks })).toThrow(/version[\s\S]*is required/);
+    expect(() => parseCheckExclusions(at, { $schema: "nen.gates/v1", version: 2, checks })).toThrow(/understands version 1 only/);
+    expect(() => parseCheckExclusions(at, { $schema: "nen.gates/v1", version: "1", checks })).toThrow(/understands version 1 only/);
+    expect(parseCheckExclusions(at, { $schema: "nen.gates/v1", version: 1, checks })).toHaveLength(1);
   });
 
   it("refuses an entry key it does not define, $comment aside (N10)", () => {
@@ -875,7 +886,7 @@ describe("parseGateIdentities -- checks.excluded (zheref/nen#249)", () => {
 describe("unknown keys are refused, never ignored (zheref/nen#310)", () => {
   const at = "/fake/nen/gates.json";
   const minimal = {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     reviewers: [{ name: "a", login_pattern: { pattern: "a", ignoreCase: true } }],
     default_approvers: ["a"],
     base_reviewers: ["a"],
@@ -997,8 +1008,8 @@ describe("unknown keys are refused, never ignored (zheref/nen#310)", () => {
   });
 
   it("the base-only exclusions reader applies the same sweep", () => {
-    expect(() => parseCheckExclusions(at, { version: 1, round_quorom: {} })).toThrow(GatesUnknownKeyError);
-    expect(parseCheckExclusions(at, { version: 1, round_policy: { $note: 1 } })).toEqual([]);
+    expect(() => parseCheckExclusions(at, { $schema: "nen.gates/v1", version: 1, round_quorom: {} })).toThrow(GatesUnknownKeyError);
+    expect(parseCheckExclusions(at, { $schema: "nen.gates/v1", version: 1, round_policy: { $note: 1 } })).toEqual([]);
   });
 
   it("a file carrying only known keys is unchanged: both fixtures load", () => {
@@ -1138,7 +1149,7 @@ describe("reviewer wake (#440)", () => {
   });
   it.each(["timer", null, true, 1])("refuses unknown wake %s by pointer", (wake) => {
     expect(() => parseGateIdentities("gates.json", {
-      version: 1, reviewers: [{ name: "lane", wake }],
+      $schema: "nen.gates/v1", version: 1, reviewers: [{ name: "lane", wake }],
     })).toThrow(/reviewers\[0\]\.wake/);
   });
 });
@@ -1147,7 +1158,7 @@ describe("round_check_producer (zheref/nen#546) -- optional, refused by pointer 
   const at = "/fake/nen/gates.json";
   const roundCheck = { pattern: "^Cursor Bugbot$", ignoreCase: false };
   const file = (producer: unknown, reviewer: Record<string, unknown> = {}): unknown => ({
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     reviewers: [
       { name: "a", login_pattern: { pattern: "a", ignoreCase: true } },
       {

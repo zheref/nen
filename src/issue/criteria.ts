@@ -22,9 +22,9 @@
 import { LIST_LEAD, criterionCellPatterns, criterionGrammar, criterionId, DEFAULT_CRITERION_GRAMMAR, MAX_CRITERION_CELL, MAX_QUALIFIED_CELL, maskedLines, readIdRows, sectionLines, type CriterionGrammar, type IssueSectionsCatalogue } from "./shape.js";
 
 /** The `--json` contract of `nen issue criteria`. */
-export const ISSUE_CRITERIA_CONTRACT = "nen.issue.criteria/v0.1";
+export const ISSUE_CRITERIA_CONTRACT = "nen.issue.criteria/v1";
 /** The `--json` contract of `nen pr converge`. */
-export const PR_CONVERGE_CONTRACT = "nen.pr.converge/v0.1";
+export const PR_CONVERGE_CONTRACT = "nen.pr.converge/v1";
 
 // --- the issue side: `- AC-{n}: text` ----------------------------------------
 

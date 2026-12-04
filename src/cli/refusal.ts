@@ -17,7 +17,7 @@
 import type { Io } from "../index.js";
 import { escapeInvisibleJson, plainLine } from "./plain.js";
 
-export const REFUSAL_CONTRACT = "nen.refusal/v0.1";
+export const REFUSAL_CONTRACT = "nen.refusal/v1";
 
 export interface RefusalEnvelope {
   readonly contract: typeof REFUSAL_CONTRACT;

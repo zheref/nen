@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "TEST FIXTURE -- the DEPENDENCY-ONLY shape, the one a plugin repository carries: it declares what it needs FROM nen and no `project` block at all, because none of the stacks describes a tree of markdown, one shell script and one JSON contract. Adapted from the hatsu example in zheref/nen#91's proposal. Not shipped; see ../../README.md.",
 
   "dependency": {

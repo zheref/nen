@@ -1,6 +1,6 @@
 // src/run/import.ts -- `nen run import`: the consumer plane's futon run
 // manifest (the contracts ./imports.json lists) read into nen's own run
-// manifest (`nen.run/v0.1`), so ONE manifest owns a batch run (zheref/nen#486
+// manifest (`nen.run/v1`), so ONE manifest owns a batch run (zheref/nen#486
 // AC-5) and the consumer can retire its second one.
 //
 // WHERE IT READS. `<git-common-dir>/<imports.dir>/<imports.file>` -- the file

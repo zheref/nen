@@ -7,7 +7,7 @@ import { VerbUsageError } from "../cli/command.js";
 import { validatePlan, type RunnerPlan } from "./plan.js";
 
 export interface SummaryReport {
-  readonly contract: "nen.runner.summary/v0.1";
+  readonly contract: "nen.runner.summary/v1";
   readonly verdict: "read" | "none" | "unreadable" | "malformed";
   readonly after: string;
   readonly directory: string;
@@ -61,7 +61,7 @@ export function readSummary(plan: RunnerPlan, after: string, platform: NodeJS.Pl
   }
   const root = localSummaryRoot(plan);
   const directory = join(plan.projectDir, "_jusshin");
-  const empty: SummaryReport = { contract: "nen.runner.summary/v0.1", verdict: "none", after, directory, path: null, writtenAt: null, registered: null, skipped: null, failed: null, reason: null };
+  const empty: SummaryReport = { contract: "nen.runner.summary/v1", verdict: "none", after, directory, path: null, writtenAt: null, registered: null, skipped: null, failed: null, reason: null };
   let path: string | null = null;
   let writtenAt: string | null = null;
   try {

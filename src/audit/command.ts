@@ -45,7 +45,7 @@ import { loadRow, type AuditRow } from "./row.js";
 import { resolveSwift } from "./swift.js";
 import { NotScanned, notScanned, Wiring, type Evidence, type Pin, type Resolution } from "./verdict.js";
 
-export const AUDIT_DEPS_CONTRACT = "nen.audit.deps/v0.1";
+export const AUDIT_DEPS_CONTRACT = "nen.audit.deps/v1";
 export const EXIT_FINDINGS = 1;
 export const EXIT_WIRING = 2;
 export const EXIT_NOT_SCANNED = 3;

@@ -17,7 +17,7 @@ import { GIT, redactRemoteCredentials, type CommandResult, type Seams } from "..
 import { isTrunk } from "./publish.js";
 import { scrubbedGitEnv } from "./worktree.js";
 
-export const PRUNE_CONTRACT = "nen.wc.prune/v0.1";
+export const PRUNE_CONTRACT = "nen.wc.prune/v1";
 export type PruneItem =
   | { readonly kind: "worktree"; readonly path: string; readonly base: string }
   | { readonly kind: "local-branch"; readonly ref: string; readonly base: string }

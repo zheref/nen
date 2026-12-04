@@ -9,18 +9,18 @@ const row = (id: string, extra: Record<string, unknown> = {}): Record<string, un
 
 function inventoryFile(rows: readonly Record<string, unknown>[], extra: Record<string, unknown> = {}): string {
   const file = join(mkdtempSync(join(tmpdir(), "nen-spec-diff-")), "inventory.json");
-  writeFileSync(file, JSON.stringify({ contract: "nen.spec.inventory/v0.1", verdict: "read", origin: "fixture-owner/fixture-app", scenario: "react-uzf-v1", sha: "a".repeat(40), rows, ...extra }));
+  writeFileSync(file, JSON.stringify({ contract: "nen.spec.inventory/v1", verdict: "read", origin: "fixture-owner/fixture-app", scenario: "react-uzf-v1", sha: "a".repeat(40), rows, ...extra }));
   return file;
 }
 
 describe("nen spec diff", () => {
   it("answers an empty diff for identical inputs, and for inputs that differ only in their commit", async () => {
     const rows = [row("state:src/AFeature.ts"), row("screen:src/APage.tsx")];
-    const same = await spec(["diff", "--from", inventoryFile(rows), "--to", inventoryFile(rows)], null, defaultSeams(), true);
+    const same = await spec(["diff", "--from", inventoryFile(rows, { contract: "nen.spec.inventory/v0.1" }), "--to", inventoryFile(rows)], null, defaultSeams(), true);
     expect(same.code).toBe(0);
     const report = same.json();
     expect(Object.keys(report)).toEqual(["contract", "verdict", "from", "to", "origin", "added", "removed", "changed", "counts", "reason"]);
-    expect(report).toMatchObject({ contract: "nen.spec.diff/v0.1", verdict: "identical", added: [], removed: [], changed: [], counts: { added: 0, removed: 0, changed: 0, unchanged: 2 } });
+    expect(report).toMatchObject({ contract: "nen.spec.diff/v1", verdict: "identical", added: [], removed: [], changed: [], counts: { added: 0, removed: 0, changed: 0, unchanged: 2 } });
     const later = rows.map((entry) => ({ ...entry, sha: "b".repeat(40) }));
     const moved = await spec(["diff", "--from", inventoryFile(rows), "--to", inventoryFile(later, { sha: "b".repeat(40) })], null, defaultSeams(), true);
     expect(moved.json()).toMatchObject({ verdict: "identical", from: { sha: "a".repeat(40) }, to: { sha: "b".repeat(40) } });
@@ -48,9 +48,9 @@ describe("nen spec diff", () => {
   it("says could-not-read, exit 1, for an input that is not an inventory", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-spec-diff-"));
     writeFileSync(join(dir, "bad.json"), "{");
-    writeFileSync(join(dir, "other.json"), JSON.stringify({ contract: "nen.spec.check/v0.1" }));
+    writeFileSync(join(dir, "other.json"), JSON.stringify({ contract: "nen.spec.check/v1" }));
     const good = inventoryFile([row("state:src/AFeature.ts")]);
-    for (const [bad, why] of [[join(dir, "bad.json"), "as JSON"], [join(dir, "other.json"), "is not a nen.spec.inventory/v0.1 document"], [join(dir, "absent.json"), "could not read"], [inventoryFile([row("a:b"), row("a:b")]), "twice"], [inventoryFile([{ id: "x" }]), "rows[0]"], [inventoryFile([], { verdict: "could-not-read" }), "could not be read"]] as const) {
+    for (const [bad, why] of [[join(dir, "bad.json"), "as JSON"], [join(dir, "other.json"), "is not a nen.spec.inventory/v1 document"], [join(dir, "absent.json"), "could not read"], [inventoryFile([row("a:b"), row("a:b")]), "twice"], [inventoryFile([{ id: "x" }]), "rows[0]"], [inventoryFile([], { verdict: "could-not-read" }), "could not be read"]] as const) {
       const run = await spec(["diff", "--from", bad, "--to", good], null, defaultSeams(), true);
       expect(run.code, bad).toBe(1);
       expect(run.json()).toMatchObject({ verdict: "could-not-read" });

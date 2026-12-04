@@ -2,9 +2,9 @@
 // scenario`.
 
 import { emit, requireRepoFlag, requireSubcommand, VerbUsageError, type Command, type CommandContext, requireTargetFlag, parseCallerToken } from "../cli/command.js";
-import { ABSENT_FILE_MARKER, openTaxonomy } from "../schema/taxonomy.js";
+import { openTaxonomy } from "../schema/taxonomy.js";
 import { loadRepoRegistry, type RepoRegistry } from "../schema/repos.js";
-import { SchemaError } from "../schema/errors.js";
+import { SchemaFileAbsentError } from "../schema/errors.js";
 import { parseTarget, type Target , TargetError} from "../github/target.js";
 import { resolve, RepoResolutionError, type Resolution } from "./resolve.js";
 import { assertRepoRoot, resolveRepoRoot } from "./root.js";
@@ -26,7 +26,7 @@ function requireTarget(context: CommandContext): Target {
 
 /**
  * The registry, or a PRECONDITION refusal at exit 2 when `nen/repos.json` does
- * not exist on disk (../schema/taxonomy.ts's `ABSENT_FILE_MARKER`). `nen/` is
+ * not exist on disk (the schema reader's absence error). `nen/` is
  * the only location read. A legacy-only `schemas/repos.json` is refused, with
  * ../schema/source.ts's migration sentence appended to the absence message.
  *
@@ -51,7 +51,7 @@ function requireRegistry(load: () => RepoRegistry): RepoRegistry {
   try {
     return load();
   } catch (error) {
-    if (error instanceof SchemaError && error.message.includes(ABSENT_FILE_MARKER)) {
+    if (error instanceof SchemaFileAbsentError) {
       throw new VerbUsageError(error.message);
     }
     throw error;
@@ -154,7 +154,7 @@ family:
   case-insensitively. Exit 2 when the registry declares no families, or
   <name> is not one of them (the declared names are listed); exit 1 when a
   member's code cannot be resolved to an owner/name. --json prints
-  { contract: "nen.repo.family/v0.1", family, spec: { repo, role, gate },
+  { contract: "nen.repo.family/v1", family, spec: { repo, role, gate },
   members: [{ code, repo, platform }], source }.`;
 
 function render(resolution: Resolution): string[] {

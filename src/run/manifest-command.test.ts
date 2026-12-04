@@ -215,7 +215,7 @@ describe("nen run start", () => {
     expect(started.code).toBe(0);
     expect(started.out[0]).toBe(`started: run r1 -- ${join(common, ".nen", "runs", "r1.json")}`);
     const stored = JSON.parse(readFileSync(join(common, ".nen", "runs", "r1.json"), "utf8"));
-    expect(stored).toEqual({ contract: "nen.run/v0.1", id: "r1", repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: { "direct-mismatch": "default" }, prs: [], parked: [] });
+    expect(stored).toEqual({ contract: "nen.run/v1", id: "r1", repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: { "direct-mismatch": "default" }, prs: [], parked: [] });
   });
 
   it("is the resume on the same answers and refuses other answers at exit 1", async () => {
@@ -255,7 +255,7 @@ describe("nen run start", () => {
   it("moves a manifest an earlier build wrote at <common>/hatsu/runs/ to <common>/.nen/runs/ once", async () => {
     const { root, common } = repo();
     mkdirSync(join(common, "hatsu", "runs"), { recursive: true });
-    writeFileSync(join(common, "hatsu", "runs", "r1.json"), JSON.stringify({ contract: "nen.run/v0.1", id: "r1", repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: null, prs: [], parked: [] }));
+    writeFileSync(join(common, "hatsu", "runs", "r1.json"), JSON.stringify({ contract: "nen.run/v1", id: "r1", repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: null, prs: [], parked: [] }));
     const result = await capture(START, { common, repoFlag: root });
     expect(result.out[0]).toMatch(/^existing:/);
     expect(result.err.join("\n")).toMatch(/moved run manifest 'r1'/);
@@ -420,7 +420,7 @@ describe("nen run budget", () => {
   function ledger(root: string, effort: string, entries: readonly Record<string, unknown>[]): void {
     const dir = join(root, ".nen", "usage");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${encodeURIComponent(effort)}.json`), JSON.stringify({ contract: "nen.usage.ledger/v0.1", effort, entries }));
+    writeFileSync(join(dir, `${encodeURIComponent(effort)}.json`), JSON.stringify({ contract: "nen.usage.ledger/v1", effort, entries }));
   }
   const entry = (minutes: number, input: number, output: number, notReported = false): Record<string, unknown> => ({
     recordedAt: "2026-10-22T00:00:00Z", surface: "claude-code", model: "opus", input, output, cacheRead: 10, cacheWrite: 0, minutes, source: "test", note: null, notReported, dial: "medium",
@@ -559,7 +559,7 @@ describe("nen run import -- Hatsu's futon run manifest into nen's (zheref/nen#48
     hatsuRun(common);
     const legacy = join(common, "hatsu", "runs", `${HATSU_ID}.json`);
     mkdirSync(dirname(legacy), { recursive: true });
-    const seeded = JSON.stringify({ contract: "nen.run/v0.1", id: HATSU_ID, repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: { "direct-mismatch": "default", "publish-offer": "refuse" }, prs: [], parked: [] });
+    const seeded = JSON.stringify({ contract: "nen.run/v1", id: HATSU_ID, repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: { "direct-mismatch": "default", "publish-offer": "refuse" }, prs: [], parked: [] });
     writeFileSync(legacy, seeded);
     if (process.platform !== "win32") chmodSync(legacy, 0o644);
     const dry = await capture([...IMPORT, "--dry-run"], { common, repoFlag: root, prs: OPEN_ALL });
@@ -642,7 +642,7 @@ it("an import over rows nen holds in the code spelling dedupes them rather than 
   const { root, common } = repo();
   const id = "0123456789abcdef0123456789abcdef";
   mkdirSync(join(common, ".nen", "runs"), { recursive: true });
-  writeFileSync(join(common, ".nen", "runs", `${id}.json`), JSON.stringify({ contract: "nen.run/v0.1", id, repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: null, prs: [], parked: [{ issue: "NN#482", row: "direct-mismatch", at: "2026-10-22T00:30:00.000Z" }] }));
+  writeFileSync(join(common, ".nen", "runs", `${id}.json`), JSON.stringify({ contract: "nen.run/v1", id, repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: null, prs: [], parked: [{ issue: "NN#482", row: "direct-mismatch", at: "2026-10-22T00:30:00.000Z" }] }));
   mkdirSync(join(common, "hatsu", "futon"), { recursive: true });
   writeFileSync(join(common, "hatsu", "futon", `run-${id}.json`), JSON.stringify({ contract: "hatsu.futon.run/v0.2", id, repo: "zheref/nen", invocation: "x", selector: "x", startedAt: "2026-10-22T00:00:00.000Z", idle: null, prs: [], parked: [{ issue: 482, row: "direct-mismatch", at: "2026-10-22T00:30:00.000Z" }] }));
   const result = await capture(["run", "import", "--id", id, "--json"], { common, repoFlag: root });
@@ -654,7 +654,7 @@ it("an import over rows nen holds in the code spelling dedupes them rather than 
 describe("manifest modes and dry forms through the verbs (zheref/nen#522)", () => {
   const POSIX = process.platform !== "win32";
   const bits = (path: string): number => statSync(path).mode & 0o777;
-  const LEGACY = { contract: "nen.run/v0.1", id: "r1", repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: null, prs: [], parked: [] };
+  const LEGACY = { contract: "nen.run/v1", id: "r1", repo: "zheref/nen", startedAt: "2026-10-22T00:00:00.000Z", idleAnswers: null, prs: [], parked: [] };
   function legacy(common: string): string {
     const path = join(common, "hatsu", "runs", "r1.json");
     mkdirSync(join(common, "hatsu", "runs"), { recursive: true });

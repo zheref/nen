@@ -70,10 +70,10 @@ import {
 /** The flags only the prose verbs read; every other canon verb refuses them by name. */
 export const PROSE_FLAGS = ["root", "rules", "baseline", "base", "base-baseline", "skill-paths", "file", "prefix", "leaves", "body-from"] as const;
 
-export const GENERATE_CONTRACT = "nen.canon.mirror.generate/v0.1";
-export const CHECK_CONTRACT = "nen.canon.mirror.check/v0.1";
-export const PIN_CONTRACT = "nen.canon.pin/v0.1";
-export const PIN_WRITE_CONTRACT = "nen.canon.pin.write/v0.1";
+export const GENERATE_CONTRACT = "nen.canon.mirror.generate/v1";
+export const CHECK_CONTRACT = "nen.canon.mirror.check/v1";
+export const PIN_CONTRACT = "nen.canon.pin/v1";
+export const PIN_WRITE_CONTRACT = "nen.canon.pin.write/v1";
 
 /** Where a consumer records its canon pin: the `pinned` tag on the canonical repository's `maintained_tools` entry. */
 const PIN_FIELD = "maintained_tools[].pinned";
@@ -98,7 +98,7 @@ usage:
   nen canon lint --root <checkout> [--rules <contract>] [--baseline <file>]
                  [--base <ref> | --base-baseline <file>] [--skill-paths <globs>] [--json]
       A canon repository's Markdown held to the caller's rules contract
-      (nen.prose-lint/v0.1; nothing built in): each rule's class picks the
+      (nen.prose-lint/v1; nothing built in): each rule's class picks the
       check -- by-hand, stale-residue, stale-version, citation, bare-ref,
       unverified-claim, hedge, adjective, number-not-declared,
       residue-unfiled, open-question-shape, reading-cited-as-ruled. Fenced code
@@ -127,7 +127,7 @@ usage:
       'path:line · <rule> · text'; 2 wiring (an unreadable or invalid
       contract, baseline or file, a symlink leaving the root, a failed git
       read) or a usage error -- never green over a file it could not read.
-      --json: { contract: "nen.canon.lint/v0.1", root, rules, baseline, base,
+      --json: { contract: "nen.canon.lint/v1", root, rules, baseline, base,
       files, exit, counts, findings, advisory, staleBaseline, grownBaseline,
       notice }.
 
@@ -148,7 +148,7 @@ usage:
       'no-leaf-change: <reason>' line. Exit 2 on a tooling failure (an
       unreadable file or base, no definitions at all, a leaf pattern matching
       nothing, a failed git read) or a usage error.
-      --json: { contract: "nen.canon.clause-check/v0.1", repo, file, prefix,
+      --json: { contract: "nen.canon.clause-check/v1", repo, file, prefix,
       definitions, duplicates, mismatches, gaps, base, leaves, exit }.
 
   nen canon pin --repo <consumer> [--source <owner/name>] [--json]
@@ -212,7 +212,7 @@ usage:
       the POSIX shell command 'nen canon mirror generate --repo <consumer> --canon-values <path>
       (--stack-dir <dir> --leaf <name> | --rules-dir <dir>)', which now
       defaults to the new pin (the root printed shell-quoted).
-      --json: { contract: "nen.canon.pin.write/v0.1", ok: true, source,
+      --json: { contract: "nen.canon.pin.write/v1", ok: true, source,
       before, after, changed, dryRun, written, recordedIn, target,
       writtenTo (target when written, else null), row,
       line, tag: { commit, checkout, resolvedFrom }, mirror: { stale,

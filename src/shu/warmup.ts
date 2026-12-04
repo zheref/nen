@@ -86,7 +86,7 @@ import { renderArgv, resolveLane } from "./render.js";
 import { describePrecondition, runVerb, type ShuReport } from "./run.js";
 
 /** The one versioned contract string this verb publishes. */
-export const WARMUP_CONTRACT = "nen.shu.warmup/v0.1";
+export const WARMUP_CONTRACT = "nen.shu.warmup/v1";
 
 /**
  * The ONE remote this verb knows, deliberately.

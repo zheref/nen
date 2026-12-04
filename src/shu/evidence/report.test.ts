@@ -21,7 +21,7 @@ describe("buildEvidenceReport", () => {
   it("carries the published contract string, base and mechanism through untouched", () => {
     const report = buildEvidenceReport(evidence(), "main", []);
     expect(report.contract).toBe(EVIDENCE_CONTRACT);
-    expect(report.contract).toBe("nen.shu.evidence/v0.1");
+    expect(report.contract).toBe("nen.shu.evidence/v1");
     expect(report.base).toBe("main");
     expect(report.mechanism).toBe("public-mirror");
   });

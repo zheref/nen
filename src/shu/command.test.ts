@@ -242,7 +242,7 @@ describe("nen shu evidence", () => {
     expect(result.code).toBe(0);
     const document = JSON.parse(result.out.join("\n"));
     expect(document).toEqual({
-      contract: "nen.shu.evidence/v0.1",
+      contract: "nen.shu.evidence/v1",
       base: "main",
       mechanism: "public-mirror",
       rows: [{ suite: "DateTimeField", scene: "disabled", path, status: "added" }],

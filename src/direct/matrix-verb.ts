@@ -26,7 +26,7 @@ import { buildMatrix, type Matrix, type MatrixCell } from "./matrix.js";
 import { loadDirectRegistry } from "./registry.js";
 import { renderEffort } from "./resolve.js";
 
-export const MATRIX_CONTRACT = "nen.direct.matrix/v0.1";
+export const MATRIX_CONTRACT = "nen.direct.matrix/v1";
 
 function sideText(alias: string | null, substituted: string | null): string {
   if (alias === null) return "-";

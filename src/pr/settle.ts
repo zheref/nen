@@ -63,7 +63,7 @@ import {
   type ThreadsListing,
 } from "./threads.js";
 
-export const SETTLE_CONTRACT = "nen.pr.threads-settle/v0.1";
+export const SETTLE_CONTRACT = "nen.pr.threads-settle/v1";
 
 /** One validated entry of the `--from` file. */
 export interface SettleEntry {

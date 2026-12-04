@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "nen's own self-declaration: what `nen shu` runs when it is pointed at THIS repository. No `dependency` block -- nen does not pin itself to a released version of itself, and there is no bootstrap to re-fetch from inside the checkout that builds it. `stack` has no member for a Bun-native CLI among the seven this release's reference pack documents (compose-desktop, dotnet-winui, expo, gatsby, gradle-android, nextjs, xcode-ios); the field is a free string everywhere it is read (src/schema/contract.ts's `parseLanes` calls `requireString`, not `requireEnum`), so `bun-cli` is written as the honest name for this stack rather than borrowed from one of the seven.",
 
   "project": {

@@ -31,6 +31,11 @@ import {
   trailerRefusal,
 } from "./workflow.js";
 
+it("refuses a legacy workflow schema", () => {
+  expect(() => parseWorkflow("nen/workflow.json", { $schema: "nen.workflow/v0.1" }))
+    .toThrow(/\$schema.*nen\.workflow\/v1/);
+});
+
 function tempRoot(): string {
   return mkdtempSync(join(tmpdir(), "nen-workflow-"));
 }
@@ -148,8 +153,8 @@ describe("loadWorkflow -- a present file", () => {
   });
 
   it("surfaces a string $schema and ignores one of any other shape", () => {
-    expect(loadWorkflow(repoWith({ $schema: "nen.workflow/v0.1" })).workflow.schema).toBe(
-      "nen.workflow/v0.1",
+    expect(loadWorkflow(repoWith({ $schema: "nen.workflow/v1" })).workflow.schema).toBe(
+      "nen.workflow/v1",
     );
     expect(loadWorkflow(repoWith({ $schema: { id: 1 } })).workflow.schema).toBeNull();
   });

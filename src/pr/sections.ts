@@ -4,7 +4,7 @@ import { wrongCatalogueKind } from "../issue/cataloguekind.js";
 import type { ClassifyTaxonomy } from "../classify/taxonomy.js";
 import type { BodyRequirement } from "./bodycheck.js";
 
-export const SECTIONS_CONTRACT = "nen.pr.sections/v0.1";
+export const SECTIONS_CONTRACT = "nen.pr.sections/v1";
 export interface Section {
   readonly id: string;
   readonly title: string | Readonly<Record<string, string>>;

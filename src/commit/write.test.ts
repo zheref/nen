@@ -178,7 +178,7 @@ describe("nen commit write -- the write", () => {
     expect(gitCalls(result.seams)).toEqual(["git diff --cached --quiet"]);
   });
 
-  it("commits with git commit -F on the composed file, removes it, and reports nen.commit.write/v0.1", async () => {
+  it("commits with git commit -F on the composed file, removes it, and reports nen.commit.write/v1", async () => {
     const root = repo({ message: "feat(x): add a thing\n\nWhy.\n\nCloses: #4\n" });
     const both = "Closes: #4\nHatsu-Agent: kurapika\n";
     const result = await capture(root, ["--message-file", "message.txt", "--trailer", "Hatsu-Agent: kurapika"], [STAGED, GIT_DIR, COMMITTED, HEAD, ...readBackScript(both, both)], true);

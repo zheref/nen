@@ -72,7 +72,12 @@ function model(row: Declaration, root: string): string {
 
 /** The file's text with every `$` key removed: JSON re-serialised, YAML by its `$` lines. */
 function strippedText(row: Declaration, text: string): string {
-  if (row.format === "json") return `${JSON.stringify(stripMetadata(JSON.parse(text)), null, 2)}\n`;
+  if (row.format === "json") {
+    const value = JSON.parse(text) as Record<string, unknown>;
+    const stripped = stripMetadata(value) as Record<string, unknown>;
+    if (row.file === "nen/gates.json") stripped["$schema"] = value["$schema"];
+    return `${JSON.stringify(stripped, null, 2)}\n`;
+  }
   // A `$` line, and every line under it indented deeper (its mapping or list value).
   const kept: string[] = [];
   let dropping: number | null = null;
@@ -138,8 +143,8 @@ describe("the $-metadata guarantee -- one fixture per declaration file", () => {
   }
 
   it("nen/contract.json and nen/workflow.json echo a string $schema as metadata and nothing else", () => {
-    expect((declarationFor(CONTRACT_FILE)?.load(METADATA_REPO) as { schema: string | null }).schema).toBe("nen.contract/v0.1");
-    expect((declarationFor(WORKFLOW_FILE)?.load(METADATA_REPO) as { schema: string | null }).schema).toBe("nen.workflow/v0.1");
+    expect((declarationFor(CONTRACT_FILE)?.load(METADATA_REPO) as { schema: string | null }).schema).toBe("nen.contract/v1");
+    expect((declarationFor(WORKFLOW_FILE)?.load(METADATA_REPO) as { schema: string | null }).schema).toBe("nen.workflow/v1");
   });
 
   it("colour vocabulary: no $ key becomes a category, a value or an extra field", () => {
@@ -169,8 +174,9 @@ describe("the $-metadata guarantee -- injected into every other declaration nen 
       it(`${name} ${row.file}: a $ key in every object changes nothing`, () => {
         const original = tempRoot();
         const annotated = tempRoot();
-        const value = JSON.parse(readFileSync(path, "utf8")) as unknown;
-        writeFileSync(join(original, ...row.file.split("/")), `${JSON.stringify(stripMetadata(value), null, 2)}\n`);
+        const text = readFileSync(path, "utf8");
+        const value = JSON.parse(text) as unknown;
+        writeFileSync(join(original, ...row.file.split("/")), strippedText(row, text));
         writeFileSync(join(annotated, ...row.file.split("/")), `${JSON.stringify(inject(value), null, 2)}\n`);
         expect(model(row, annotated)).toBe(model(row, original));
       });

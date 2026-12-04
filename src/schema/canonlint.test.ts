@@ -52,10 +52,10 @@ describe("the nen/workflow.json#canon.lint schema-check row", () => {
     expect(row(repo({}))).toBeUndefined();
   });
 
-  it("validates the rules contract as nen.prose-lint/v0.1 and the baseline's shape", () => {
+  it("validates the rules contract as nen.prose-lint/v1 and the baseline's shape", () => {
     const check = row(repo(DECLARED));
     expect(check?.ok).toBe(true);
-    expect(check?.detail).toMatch(/rules contracts\/prose\.lint\.json \(nen\.prose-lint\/v0\.1\): 12 rules; baseline contracts\/prose\.lint\.baseline\.json: 0 rows/);
+    expect(check?.detail).toMatch(/rules contracts\/prose\.lint\.json \(nen\.prose-lint\/v1\): 12 rules; baseline contracts\/prose\.lint\.baseline\.json: 0 rows/);
   });
 
   it("fails, required, on an invalid contract, an unknown $schema, a malformed or growing-key baseline and a never-baselined rule", () => {

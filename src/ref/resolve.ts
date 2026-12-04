@@ -17,7 +17,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { scanClauses } from "../canon/clause.js";
 import { headingNumber, parseDoc, titleMatches, type Doc } from "../canon/markdown.js";
 
-export const REF_RESOLVE_CONTRACT = "nen.ref.resolve/v0.1";
+export const REF_RESOLVE_CONTRACT = "nen.ref.resolve/v1";
 
 /**
  * The files a clause prefix lives in when --in does not say: DOCUMENTED

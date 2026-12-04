@@ -295,7 +295,7 @@ describe("--accept-detected writes exactly detect's own proposal", () => {
   it("writes the declaration INTO ABSENCE ONLY, and never over a decision", async () => {
     const root = tempCopy(NEXTJS_SINGLE);
     mkdirSync(join(root, "nen"), { recursive: true });
-    const theirs = '{"$schema":"nen.contract/v0.1","project":{"lanes":{"a":{"stack":"nextjs","cwd":"."}},"defaultLane":"a","verbs":{"a":{}}}}\n';
+    const theirs = '{"$schema":"nen.contract/v1","project":{"lanes":{"a":{"stack":"nextjs","cwd":"."}},"defaultLane":"a","verbs":{"a":{}}}}\n';
     writeFileSync(join(root, "nen", "contract.json"), theirs, "utf8");
     const result = await capture(["scaffold", "init", "--accept-detected", ...TRAILERS], root);
     // THE MUTATION THIS CATCHES: the presence check dropped, so a hand-written
@@ -304,7 +304,7 @@ describe("--accept-detected writes exactly detect's own proposal", () => {
     expect(readFileSync(join(root, "nen", "contract.json"), "utf8")).toBe(theirs);
     expect(result.out.join("\n")).toMatch(/refused: nen\/contract\.json/);
     // And the block it would have written is still printed, to paste or diff.
-    expect(result.out.join("\n")).toMatch(/"nen\.contract\/v0\.1"/);
+    expect(result.out.join("\n")).toMatch(/"nen\.contract\/v1"/);
   });
 
   it("is idempotent: a second run changes nothing and says so per item", async () => {
@@ -580,7 +580,7 @@ function toolchainRepo(): string {
     join(root, "nen", "contract.json"),
     `${JSON.stringify(
       {
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         project: {
           lanes: { web: { stack: "nextjs", cwd: "." } },
           defaultLane: "web",
@@ -706,7 +706,7 @@ describe("--json", () => {
     const result = await capture(["scaffold", "init", "--stack", "nextjs", "--json", ...TRAILERS], root);
     const document = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
     expect(Object.keys(document)).toEqual(["contract", "writes", "migrated", "tools", "exitCode"]);
-    expect(document["contract"]).toBe("nen.scaffold.init/v0.1");
+    expect(document["contract"]).toBe("nen.scaffold.init/v1");
     const writes = document["writes"] as { path: string; action: string; why: string }[];
     expect(Object.keys(writes[0] ?? {})).toEqual(["path", "action", "why"]);
   });
@@ -719,7 +719,7 @@ describe("--json", () => {
     );
     const document = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
     expect(Object.keys(document)).toEqual(["contract", "path", "postSteps", "notes", "writes", "migrated", "tools", "exitCode"]);
-    expect(document["contract"]).toBe("nen.scaffold.new/v0.1");
+    expect(document["contract"]).toBe("nen.scaffold.new/v1");
     expect(document["tools"]).toBeNull();
     // Stdout is ONE document and nothing else; the post-steps -- prose the
     // shape has no field for -- are relayed to stderr rather than dropped.
@@ -1027,7 +1027,7 @@ describe("the CI workflow's NEN_REF is a ref that can actually run it", () => {
       join(root, "nen", "contract.json"),
       `${JSON.stringify(
         {
-          $schema: "nen.contract/v0.1",
+          $schema: "nen.contract/v1",
           dependency: { ...fixture.dependency, minimum: "0.1", pinned_ref: "v0.1.0" },
         },
         null,
@@ -1491,7 +1491,7 @@ describe("a proposal with more than one lane gets one CI job per lane", () => {
     const root = twoStacks();
     mkdirSync(join(root, "nen"), { recursive: true });
     const theirs = {
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       project: {
         lanes: {
           $comment: "metadata, never a lane",

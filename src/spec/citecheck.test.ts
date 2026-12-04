@@ -58,7 +58,7 @@ describe("nen spec cite-check", () => {
     expect(run.code).toBe(0);
     const report = run.json();
     expect(Object.keys(report)).toEqual(["contract", "repo", "folder", "checkouts", "at", "verifyExcerpt", "members", "citations", "counts"]);
-    expect(report["contract"]).toBe("nen.spec.cite-check/v0.1");
+    expect(report["contract"]).toBe("nen.spec.cite-check/v1");
     expect(report["members"]).toEqual([{ code: "FX", repo: MEMBER, path: w.member, verdict: "verified", reason: null, at: null }]);
     expect(report["counts"]).toEqual({ total: 2, resolves: 2, failing: 0, excerptMismatch: 0, stale: 0 });
   });

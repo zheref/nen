@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { makeTempDir } from "../testing/tempdir.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -91,6 +92,17 @@ describe("appendStepsToOpenPhase under contention (zheref/nen#231)", () => {
     expect(readFileSync(path, "utf8")).toBe(before);
     expect(existsSync(ledgerLockPath(path))).toBe(true);
     expect(warned).toEqual([]);
+  });
+
+  it("reads a 0.x ledger without rewriting it, then upgrades it on append", () => {
+    const root = makeTempDir("nen-phase-v1-");
+    const path = openLedgerAt(root, "legacy");
+    const old = readFileSync(path, "utf8").replace(PHASE_CONTRACT, "nen.phase.ledger/v0.1");
+    writeFileSync(path, old);
+    expect(readLedger(path, "legacy").phases).toHaveLength(1);
+    expect(readFileSync(path, "utf8")).toBe(old);
+    expect(appendStepsToOpenPhase(localEffortHome(root, "phases"), "legacy", [step(1, "legacy")])).toBe(true);
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ contract: PHASE_CONTRACT });
   });
 
   it("a stale lock (older than the threshold) is broken, said so on warn, and the append lands", () => {

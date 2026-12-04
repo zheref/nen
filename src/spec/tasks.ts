@@ -32,7 +32,7 @@
 
 import { markersIn, proseLines, qualifiedId, requirementOf, trailingAnnotation } from "./lines.js";
 
-export const SPEC_TASKS_CONTRACT = "nen.spec.tasks/v0.1";
+export const SPEC_TASKS_CONTRACT = "nen.spec.tasks/v1";
 
 export type GroupState = "open" | "clarifying" | "captured" | "delivered";
 export type TasksVerdict = "grouped" | "no-tasks" | "refused" | "could-not-read";

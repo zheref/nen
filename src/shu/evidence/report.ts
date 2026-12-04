@@ -12,7 +12,7 @@ import type { ChangedFile, EvidenceStatus } from "./diff.js";
 import { matchesAnyGlob } from "./glob.js";
 import { deriveSuiteAndScene } from "./scene.js";
 
-export const EVIDENCE_CONTRACT = "nen.shu.evidence/v0.1";
+export const EVIDENCE_CONTRACT = "nen.shu.evidence/v1";
 
 /** KEY ORDER IS THE CONTRACT, and ./report.test.ts pins it. */
 export interface EvidenceRow {

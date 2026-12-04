@@ -556,7 +556,7 @@ describe("ordinary-word names (zheref/nen#535)", () => {
   it("never matches an ordinary-word name used BARE: prose, a flag, a dotted identifier", () => {
     // `--mark` was never a hit: `-` is a word character, so the word there is `--mark`.
     expect(occurrences(LIST, "nen stop --mark")).toEqual({ hits: [], ruled: [] });
-    for (const body of ["Mark the gate", "`nen.stop.mark/v0.3`", "it landed.", "LANDED", "mark_it", "**Mark**"]) {
+    for (const body of ["Mark the gate", "`nen.stop.mark/v1`", "it landed.", "LANDED", "mark_it", "**Mark**"]) {
       const found = occurrences(LIST, body);
       expect(found.hits, body).toEqual([]);
       expect(found.ruled.length, body).toBe(1);
@@ -597,7 +597,7 @@ describe("ordinary-word names (zheref/nen#535)", () => {
 
   it("checkPrivateNames: a bare ordinary word is clean and reported; the shaped form refuses (exit 4)", () => {
     const script = (): ScriptedSeams => new ScriptedSeams([visibility({ visibility: "public" }), FULL_REACH_ROW, page(1, ["acme/Mark", "b/zeta"])]);
-    const clean = checkPrivateNames(script(), TARGET, [{ field: "notes", text: "- `nen.stop.mark/v0.3` keeps one marker per gate" }], false);
+    const clean = checkPrivateNames(script(), TARGET, [{ field: "notes", text: "- `nen.stop.mark/v1` keeps one marker per gate" }], false);
     expect(clean.result).toBe("clean");
     expect(clean.ruled).toEqual([{ field: "notes", line: 1, index: 1, normalised: false, form: "bare", class: "ordinary-word" }]);
     expect(privateNameLines(clean, TARGET, "release-publish")).toEqual([

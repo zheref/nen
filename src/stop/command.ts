@@ -75,11 +75,11 @@ import { ANSWER_BOOLEAN_FLAGS, ANSWER_LIST_FLAGS, ANSWER_VALUE_FLAGS, runAnswer 
 import type { GateId } from "../schema/decisions.js";
 
 import {
-  GATE_NAMES, MARKER_FILE, STOP_MARK_CONTRACT, STOP_MARK_CONTRACT_V2, STOP_MARK_CONTRACT_V3,
+  GATE_NAMES, MARKER_FILE, STOP_MARK_CONTRACT,
   parseMarker, parseOptions as validateOptions, parseProposedIssue as validateProposedIssue,
   type StopOption, type ProposedIssue,
 } from "./marker.js";
-export { MARKER_FILE, STOP_MARK_CONTRACT, STOP_MARK_CONTRACT_V2, STOP_MARK_CONTRACT_V3, parseMarker } from "./marker.js";
+export { MARKER_FILE, STOP_MARK_CONTRACT, parseMarker } from "./marker.js";
 export type { StopOption, ProposedIssue } from "./marker.js";
 
 const USAGE = `nen stop [--who <name>] [--gate G1|G1-M|G2|G3|G4|G5] [--notified] [--mark [--effort <id>]]
@@ -108,15 +108,16 @@ one renderer.
   --gate <g>          The human gate being asked for.
   --notified          The caller already fired the push-notification rung.
   --mark              Also write '${MARKER_FILE}' under --repo:
-                      { contract, who, gate, notified, at }, where 'contract'
+                      { contract, who, gate, notified, at, title, body,
+                        reportUrl, options, proposedIssue, effort }, where 'contract'
                       is '${STOP_MARK_CONTRACT}' -- the marker's own versioned
                       shape, so a hook can tell a future change from a
                       compatible one. The banner form's only writes;
                       'stop answer' is the stop-answer ledger's writer.
                       ALSO writes the PER-GATE marker
                       '<git-common-dir>/.nen/marks/<effort>/<gate>.json'
-                      (zheref/nen#513), contract '${STOP_MARK_CONTRACT_V3}':
-                      the v0.2 keys plus 'effort'. One file per gate per
+                      (zheref/nen#513), contract '${STOP_MARK_CONTRACT}':
+                      the same full marker. One file per gate per
                       effort, so marks for several gates in one run never
                       replace each other; '<effort>' is the percent-encoded
                       --effort or '_', '<gate>' the gate or 'none'. The
@@ -148,10 +149,9 @@ one renderer.
                       waited on, so no signal line is printed.
 
 show:
-  Read '${MARKER_FILE}' back and VALIDATE it: a v0.1 marker must carry exactly
-  its five keys with the right types, a v0.2 marker the same plus title, body,
-  reportUrl, options[] (each executable, one starred, none naming the report)
-  and proposedIssue. Exit 0 and print it; exit 1 naming the first defect; a
+  Read '${MARKER_FILE}' back and validate its keys and types. Older
+  Nen-written markers are read without changing the file. Exit 0 and print
+  the marker in the current shape, or exit 1 naming the first defect. A
   missing marker is exit 0 with 'no marker'. This is the validator a hook or a
   report can rely on; schema check --ledger uses the same validator.
 
@@ -387,7 +387,7 @@ export const stopCommand: Command = {
       : null;
     if (marker !== null) {
       lines.push(`marked: ${marker.path} (${marker.contract}) -- a host hook may ring rungs 2-3 off it.`);
-      lines.push(`marked gate: ${marker.gatePath} (${STOP_MARK_CONTRACT_V3}) -- kept until 'nen stop clear --gate ${gate ?? "<g>"}${effort === null ? "" : ` --effort ${effort}`}'.`);
+      lines.push(`marked gate: ${marker.gatePath} (${STOP_MARK_CONTRACT}) -- kept until 'nen stop clear --gate ${gate ?? "<g>"}${effort === null ? "" : ` --effort ${effort}`}'.`);
       if (marker.proposedPath !== null) lines.push(`proposed issue written: ${marker.proposedPath}`);
     }
 
@@ -623,12 +623,9 @@ function writeMarker(
   // the single file is rewritten and the evidence is gone (./marks.ts).
   const rung = rungTwins(marksHome);
   const at = context.seams.now().toISOString();
-  const rich =
-    stop.title !== null || stop.body !== null || stop.reportUrl !== null || stop.options !== null || stop.proposedIssue !== null;
   const proposedPath = stop.proposedIssue === null ? null : join(root, ".nen", "proposed", `${at.replace(/[:.]/g, "-")}.json`);
-  const marker: StopMarker = {
-    path,
-    contract: rich ? STOP_MARK_CONTRACT_V2 : STOP_MARK_CONTRACT,
+  const document = {
+    contract: STOP_MARK_CONTRACT,
     who: stop.who,
     gate: stop.gate,
     notified: stop.notified,
@@ -638,61 +635,20 @@ function writeMarker(
     reportUrl: stop.reportUrl,
     options: stop.options,
     proposedIssue: stop.proposedIssue,
-    proposedPath,
     effort: stop.effort,
-    gatePath,
   };
   try {
     mkdirSync(dirname(path), { recursive: true });
-    // The written document is the marker WITHOUT its own absolute path: a file
-    // that names where it is is a file that is wrong the moment a checkout
-    // moves, and the hook reading it already knows. It is BUILT here rather
-    // than stripped from the marker, so a field added to StopMarker is a
-    // decision about this file rather than a leak into it. THE v0.1 SHAPE IS
-    // WRITTEN BYTE-COMPATIBLY when nothing new was said (zheref/nen#216).
-    const document = rich
-      ? {
-          contract: marker.contract,
-          who: marker.who,
-          gate: marker.gate,
-          notified: marker.notified,
-          at: marker.at,
-          title: marker.title,
-          body: marker.body,
-          reportUrl: marker.reportUrl,
-          options: marker.options,
-          proposedIssue: marker.proposedIssue,
-        }
-      : {
-          contract: marker.contract,
-          who: marker.who,
-          gate: marker.gate,
-          notified: marker.notified,
-          at: marker.at,
-        };
+    // Both locations carry the full v1 marker, including explicit nulls.
     writeFileSync(path, `${JSON.stringify(document, null, 2)}\n`, "utf8");
-    // THE PER-GATE MARKER (zheref/nen#513): always the full v0.3 shape, every
-    // v0.2 key present (null where the stop said nothing) plus `effort`.
     for (const twin of rung) removeIfPresent(twin);
-    writeGateMark(gatePath, {
-      contract: STOP_MARK_CONTRACT_V3,
-      who: marker.who,
-      gate: marker.gate,
-      notified: marker.notified,
-      at: marker.at,
-      title: marker.title,
-      body: marker.body,
-      reportUrl: marker.reportUrl,
-      options: marker.options,
-      proposedIssue: marker.proposedIssue,
-      effort: marker.effort,
-    });
+    writeGateMark(gatePath, document);
     writeLatest(marksHome, gatePath, at, path);
     if (proposedPath !== null && stop.proposedIssue !== null) {
       mkdirSync(dirname(proposedPath), { recursive: true });
       writeFileSync(
         proposedPath,
-        `${JSON.stringify({ contract: "nen.stop.proposed-issue/v0.1", at, gate: stop.gate, who: stop.who, ...stop.proposedIssue }, null, 2)}\n`,
+        `${JSON.stringify({ contract: "nen.stop.proposed-issue/v1", at, gate: stop.gate, who: stop.who, ...stop.proposedIssue }, null, 2)}\n`,
         "utf8",
       );
     }
@@ -701,7 +657,7 @@ function writeMarker(
       `--mark could not write '${path}' (${(error as NodeJS.ErrnoException).code ?? String(error)}). The banner above rendered; the marker did not, so no host hook will ring for this stop.`,
     );
   }
-  return marker;
+  return { path, ...document, proposedPath, gatePath };
 }
 
 /**

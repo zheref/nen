@@ -55,7 +55,7 @@ import {
 } from "./pr_ready.js";
 
 /** The frozen machine contract. Adding a field is compatible; removing or renaming one bumps it. */
-export const VERSION_COLLISION_CONTRACT = "nen.pr.version-collision/v0.1";
+export const VERSION_COLLISION_CONTRACT = "nen.pr.version-collision/v1";
 
 /** The flags this verb reads, beside `--target`/`--pr` and the global `--json`. */
 export const PR_VERSION_COLLISION_FLAGS = {
@@ -63,7 +63,7 @@ export const PR_VERSION_COLLISION_FLAGS = {
   booleans: ["explain"],
 } as const;
 
-/** `nen.pr.version-collision/v0.1`: the evaluator's result, addressed and attributed. */
+/** `nen.pr.version-collision/v1`: the evaluator's result, addressed and attributed. */
 export interface VersionCollisionReport extends VersionCollisionResult {
   readonly contract: typeof VERSION_COLLISION_CONTRACT;
   readonly ref: string;

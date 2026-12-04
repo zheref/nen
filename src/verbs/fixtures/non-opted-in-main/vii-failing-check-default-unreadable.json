@@ -1,5 +1,5 @@
 {
-  "contract": "nen.pr.ready/v0.1",
+  "contract": "nen.pr.ready/v1",
   "verdict": "not-ready",
   "gateLine": "not-ready: required checks reported but are not all green (CON-32a) — failing: ci / build (FAILURE)",
   "firstFailing": "checks-green",

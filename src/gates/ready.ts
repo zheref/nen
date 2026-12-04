@@ -158,7 +158,7 @@
 //     `minimum` of the named reviewers HAVE a round, counted by
 //     ./predicates.ts's `roundQuorum` through the very function that clears
 //     one reviewer. It is on ROW 4 rather than a row of its own because
-//     `conjuncts` is a closed set of six in the frozen `nen.pr.ready/v0.1`
+//     `conjuncts` is a closed set of six in the frozen `nen.pr.ready/v1`
 //     contract -- a seventh row changes what the table MEANS, which bumps the
 //     contract and every consumer with it -- and because in substance it IS
 //     CON-32(b)'s owed limb: "a round is owed at the current head", asked of a
@@ -487,7 +487,7 @@ export type ConjunctId =
  * (no head SHA was read; the rollup or the reviews could not be parsed; GitHub
  * could not be read at all) -- and the row's `missing` field names that fact.
  * The value itself is KEPT rather than renamed to `unknown`, so the frozen
- * `nen.pr.ready/v0.1` contract's closed set does not change; `--explain` renders
+ * `nen.pr.ready/v1` contract's closed set does not change; `--explain` renders
  * it as `unknown`. It is still never a pass: "the gate could not tell" and "the
  * gate checked and was satisfied" are different facts and only one of them is
  * evidence.
@@ -521,7 +521,7 @@ export interface Conjunct {
    * renders one as the other reports a satisfied row as a problem. CON-30 asks
    * for the opposite of silence here -- a reader must see WHY a review-round row
    * passed on a pull request nobody reviewed -- and a row that says nothing is
-   * exactly the silent exemption it forbids. Additive to `nen.pr.ready/v0.1`.
+   * exactly the silent exemption it forbids. Additive to `nen.pr.ready/v1`.
    */
   readonly note: string | null;
   /**
@@ -529,7 +529,7 @@ export interface Conjunct {
    * -- "no head SHA was read", "the reviews could not be read", "GitHub could
    * not be read (...)". `null` on every `ready` and `failed` row. A blanket
    * "unevaluated" told a caller nothing it could act on; the missing fact is
-   * what it acts on. Additive to `nen.pr.ready/v0.1`.
+   * what it acts on. Additive to `nen.pr.ready/v1`.
    */
   readonly missing: string | null;
   /**
@@ -540,7 +540,7 @@ export interface Conjunct {
    * quorum, on a row the CON-30 carve-out satisfied, and on a row that could
    * not be computed. Absent rather than `null` so that a repository which
    * declares no quorum gets a `--json` report byte-identical to the one it got
-   * before the key existed. Additive to `nen.pr.ready/v0.1`, so the contract
+   * before the key existed. Additive to `nen.pr.ready/v1`, so the contract
    * string does not move.
    */
   readonly roundQuorum?: QuorumResult;

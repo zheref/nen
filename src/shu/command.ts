@@ -42,10 +42,11 @@ import { assertRepoRoot, resolveRepoRoot } from "../repo/root.js";
 import { emit, requireRepoFlag, requireSubcommand, requireValue, VerbUsageError, type Command, type CommandContext } from "../cli/command.js";
 import type { FlagSpec } from "../cli/args.js";
 import { commaList } from "../cli/comma.js";
-import { INSTALLERS, VERSION_FROM, type ProjectBlock } from "../schema/contract.js";
+import { INSTALLERS, VERSION_FROM, type ProjectBlock, type RepositoryContract } from "../schema/contract.js";
 import { PROGRAM } from "../version.js";
-import { openDeclaration } from "./declaration.js";
-import { EXIT_UNSUPPORTED_HOST, ShuRefusal } from "./exit.js";
+import { openDeclaration, readDeclaration, requireProject } from "./declaration.js";
+import { SchemaIdError, type DependencyPin } from "../schema/schema-id.js";
+import { EXIT_TOOL_NOT_INSTALLED, EXIT_UNSUPPORTED_HOST, ShuRefusal } from "./exit.js";
 import { coverageAdvisories } from "./coverage-defaults.js";
 import { recordCapture } from "./capture-provenance.js";
 import { runCoverage } from "./coverage.js";
@@ -70,6 +71,7 @@ import {
   renderAdvice,
   renderToolsReport,
   toolsExitCode,
+  v1PinRefusal,
   type AssessedTool,
   type ToolPlan,
   type ToolsMode,
@@ -493,7 +495,7 @@ flags:
                    committed '<base>...HEAD' diff onto each lane's
                    project.lanes.<name>.paths globs and report selected
                    lanes, uncovered paths and lanes with no paths
-                   (nen.shu.changed/v0.1, executed: false). Takes only
+                   (nen.shu.changed/v1, executed: false). Takes only
                    --repo, --base, --dry-run and --json; exit 1 when Git
                    cannot be read faithfully.
   --effort <id>    On every executing verb: the 'nen phase' effort whose OPEN
@@ -890,7 +892,7 @@ flags:
                    nulls: it is the exit-1 'install it, or put it on PATH'
                    refusal, with no document at all.
                    On 'tools' it is a different contract
-                   ('nen.shu.tools/v0.1'), keys in order:
+                   ('nen.shu.tools/v1'), keys in order:
                    { contract, lane, stack, mode, compatibleMinorFloor,
                      summary, tools, exitCode },
                    where compatibleMinorFloor is MAJOR.MINOR -- the lowest
@@ -940,7 +942,7 @@ flags:
                    on stderr and an empty stdout, so a --json reader never has
                    to tell a report from an error object on one stream.
                    On 'coverage' it is a FOURTH contract
-                   ('nen.shu.coverage/v0.1'), keys in order:
+                   ('nen.shu.coverage/v1'), keys in order:
                    { contract, lane, stack, total, targets, threshold, report,
                      exitCode, touched, ladder }, where 'total' is
                    { lines: { covered, total, percent } } plus a 'branches'
@@ -977,7 +979,7 @@ flags:
                    --touched, or a --threshold that replaced it), never that
                    the repository has none. STILL NEVER GATES.
                    On 'test-report' it is a FIFTH contract
-                   ('nen.shu.test-report/v0.1'), keys in order:
+                   ('nen.shu.test-report/v1'), keys in order:
                    { contract, lane, stack, report, tests, passed, failed,
                      skipped, total, exitCode }, where each tests[] row is
                    { name, suite, status, durationMs } and 'status' is
@@ -1006,7 +1008,7 @@ flags:
                    not a document. '--dry-run --json' is their machine-readable
                    pre-flight.
                    On 'evidence' it is a FIFTH contract entirely
-                   ('nen.shu.evidence/v0.1'), keys in order:
+                   ('nen.shu.evidence/v1'), keys in order:
                    { contract, base, mechanism, rows, suites }. There is no
                    'lane', 'stack', 'steps', 'cwd', 'env' or 'host' -- this verb
                    runs no declared invocation, so none of those questions
@@ -1413,7 +1415,25 @@ function performInstalls(
 }
 
 function runTools(context: CommandContext, repoRoot: string, options: ToolsOptions): number {
-  const opened = openDeclaration(repoRoot);
+  const mode: ToolsMode = options.dryRun ? "dry-run" : options.install ? "install" : "check";
+  const reportPinRefusal = (dependency: DependencyPin, schemaError?: string): boolean => {
+    const report = v1PinRefusal(dependency, mode, schemaError);
+    if (report === null) return false;
+    emit(context.io, context.json, report, renderToolsReport(report));
+    return true;
+  };
+
+  let contract: RepositoryContract;
+  try {
+    contract = readDeclaration(repoRoot);
+  } catch (error) {
+    if (error instanceof SchemaIdError && error.oldPin !== null && reportPinRefusal(error.oldPin, error.message)) {
+      return EXIT_TOOL_NOT_INSTALLED;
+    }
+    throw error;
+  }
+  if (contract.dependency !== null && reportPinRefusal(contract.dependency)) return EXIT_TOOL_NOT_INSTALLED;
+  const opened = requireProject(contract, repoRoot);
   refuseUnsupportedHost(opened.project, context.seams.platform);
 
   const lane = resolveToolsLane(opened.project, options.lane);
@@ -1432,7 +1452,6 @@ function runTools(context: CommandContext, repoRoot: string, options: ToolsOptio
     buildPlans(opened.contract, opened.project, cwd, context.seams.platform),
     options.only,
   );
-  const mode: ToolsMode = options.dryRun ? "dry-run" : options.install ? "install" : "check";
   // BEFORE THE FIRST PROBE: a narrowed install that can install nothing is a
   // line whose claim is wrong, and nothing about that depends on the host.
   if (mode === "install") refuseUnactionableNarrowing(plans, options.only);

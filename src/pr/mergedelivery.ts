@@ -72,7 +72,7 @@ import { DEFAULT_COVERAGE_POLICY, type CoveragePolicy } from "../issue/criteria.
 import type { IssueSectionsCatalogue } from "../issue/shape.js";
 import { plainLine } from "../cli/plain.js";
 
-export const MERGE_DELIVERY_CONTRACT = "nen.pr.merge-delivery/v0.1";
+export const MERGE_DELIVERY_CONTRACT = "nen.pr.merge-delivery/v1";
 
 /** Refused by ruling: the base is a protected name. Shares 2 with usage, told apart by the transcript's own line and `refused: true`. */
 export const EXIT_REFUSED_BY_RULING = 2;

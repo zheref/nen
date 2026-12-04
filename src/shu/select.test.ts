@@ -41,7 +41,7 @@ async function shu(
   const dir = mkdtempSync(join(tmpdir(), "nen-shu-select-"));
   try {
     mkdirSync(join(dir, "nen"));
-    writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project }));
+    writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project }));
     seed?.(dir);
     const out: string[] = [];
     const err: string[] = [];

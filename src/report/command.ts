@@ -249,7 +249,7 @@ render    Fills a template with a data document and writes the result. The whole
                      variant is refused at exit 2 naming the declared ones; a
                      --data document whose own 'variant' key disagrees is
                      refused too. Without the flag nothing is injected.
-  --graph <file>     A '{ contract: "nen.report.graph/v0.1", caption, nodes[],
+  --graph <file>     A '{ contract: "nen.report.graph/v1", caption, nodes[],
                      edges[] }' document. Validated (every edge endpoint must
                      name a declared node) and injected as 'graphJson' (the
                      re-serialised document, for a raw

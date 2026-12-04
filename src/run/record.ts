@@ -20,7 +20,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, 
 import { dirname, isAbsolute, join } from "node:path";
 import specRun from "./schemas/spec-run.v0.1.json";
 
-export const RUN_RECORD_CONTRACT = "nen.run.record/v0.1";
+export const RUN_RECORD_CONTRACT = "nen.run.record/v1";
 
 export type RecordVerdict = "valid" | "written" | "would-write" | "absent" | "invalid" | "could-not-read";
 

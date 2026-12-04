@@ -83,7 +83,7 @@ function repo(results: string): string {
       },
     },
   };
-  writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project }));
+  writeFileSync(join(dir, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project }));
   git(dir, ["add", "-A"]);
   git(dir, ["commit", "-q", "-m", "init"]);
   return dir;

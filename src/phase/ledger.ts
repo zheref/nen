@@ -4,6 +4,7 @@
 // a verb (review finding on zheref/nen#216; the executor's need arrived with
 // zheref/nen#227).
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { encodeEffortId } from "../ledger/effort.js";
@@ -28,7 +29,7 @@ export const PHASE_LEDGER_DIR = ".nen/phases";
  * changed meaning. A contract bump is for a reader that would misread the
  * old shape, and none does.
  */
-export const PHASE_CONTRACT = "nen.phase.ledger/v0.1";
+export const PHASE_CONTRACT = "nen.phase.ledger/v1";
 
 /** The ONE effort-id grammar (../ledger/effort.ts, zheref/nen#509), re-exported for this ledger's callers. */
 export { EFFORT_ID } from "../ledger/effort.js";
@@ -162,7 +163,9 @@ export function readLedger(path: string, effort: string): PhaseLedger {
   } catch (error) {
     throw new Error(`'${path}' is not readable JSON (${error instanceof Error ? error.message : String(error)}). A phase ledger nen cannot read is not rewritten over; move it aside.`);
   }
-  if (typeof parsed !== "object" || parsed === null || (parsed as { contract?: unknown }).contract !== PHASE_CONTRACT) {
+  const contract = (parsed as { contract?: unknown } | null)?.contract;
+  // Legacy ledger reads preserve the file. A normal append serializes the current id.
+  if (contract !== PHASE_CONTRACT && contract !== LEGACY_STATE_IDS.phase) {
     throw new Error(`'${path}' does not carry contract '${PHASE_CONTRACT}'. A ledger written by something else is not appended to.`);
   }
   const phases = (parsed as { phases?: unknown }).phases;

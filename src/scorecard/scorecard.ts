@@ -19,8 +19,8 @@
 import { createHash } from "node:crypto";
 import { requireArray, requireRecord, requireString, SchemaError } from "../schema/errors.js";
 
-export const SCORECARD_TREND_CONTRACT = "nen.scorecard.trend/v0.1";
-export const SCORECARD_SNAPSHOT_CONTRACT = "nen.scorecard.snapshot/v0.1";
+export const SCORECARD_TREND_CONTRACT = "nen.scorecard.trend/v1";
+export const SCORECARD_SNAPSHOT_CONTRACT = "nen.scorecard.snapshot/v1";
 
 export type Delta = "improves" | "unchanged" | "regresses";
 /** What one merged PR said about one aspect. */

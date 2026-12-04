@@ -17,7 +17,7 @@
 // because a declaration that exists to be refused would make every reader of
 // the shared fixture wonder which entry was the real one.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,6 +44,7 @@ import {
   truncate,
   type Build,
 } from "./toolchain.js";
+import * as toolchain from "./toolchain.js";
 import { COMPATIBLE_MINOR_FLOOR, VERSION } from "../version.js";
 
 /**
@@ -263,7 +264,7 @@ async function withDeclaration(
 /** A one-tool contract, for the cases that need exactly one row. */
 function oneTool(entry: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
   return {
-    $schema: "nen.contract/v0.1",
+    $schema: "nen.contract/v1",
     project: {
       lanes: { only: { stack: "nextjs", cwd: "." } },
       defaultLane: "only",
@@ -594,7 +595,7 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
   it("refuses a three-component dependency.minimum end to end, before any probe", async () => {
     const result = await withDeclaration(
       {
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         dependency: {
           minimum: "0.3.5",
           pinned_ref: "v0.3.0",
@@ -680,6 +681,96 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
     // A pin AT or ABOVE the floor is not a refusal at all, so it gets no
     // sentence: a way out printed on a row that has nowhere to go is noise.
     expect(minimumBelowFloor(parseMinimum("0.7", "dependency.minimum"), build)).toBeNull();
+  });
+
+  it.each(["0.31", "0.7"])("names the same-PR repin and schema migration for a 1.x build with pin %s", (pin) => {
+    const build = buildAt("1.4.2", "1.0");
+    const floor = parseMinimum(pin, "dependency.minimum");
+    expect(satisfiesMinimum(floor, "1.4.2", build)).toBe(false);
+    expect(satisfiesMinimum(floor, `${pin}.0`, build)).toBe(false);
+    expect(minimumBelowFloor(floor, build)).toContain("Repin to '1.0'");
+    expect(minimumBelowFloor(floor, build)).toMatch(/v1\.0\.0.*same PR.*\$schema.*\/v1.*nen\.gates\/v1/);
+  });
+
+  it("prints the v1 repin instruction on the WRONG nen row", async () => {
+    const build = vi.spyOn(toolchain, "thisBuild").mockReturnValue(buildAt("1.0.0", "1.0"));
+    try {
+      const args = ["shu", "tools", "--only", "nen"];
+      const options = { repo: SHU_TOOLS_REPO, script: withProbe("nen --version", { stdout: "1.0.0\n" }) };
+      const json = await capture([...args, "--json"], options);
+      expect(json.code).toBe(5);
+      expect(row(json, "nen")).toMatchObject({
+        state: "present-but-wrong-version", remedy: expect.stringContaining("Repin to '1.0'"),
+      });
+      const table = await capture(args, options);
+      expect(table.out.join("\n")).toMatch(/WRONG[\s\S]*Repin to '1\.0'[\s\S]*nen\.gates\/v1/);
+    } finally {
+      build.mockRestore();
+    }
+  });
+
+  it.each(["nen.contract/v0.1", "nen.contract/v1"])("rejects a legacy pin before probing tools under %s", async ($schema) => {
+    const build = vi.spyOn(toolchain, "thisBuild").mockReturnValue(buildAt("1.0.0", "1.0"));
+    try {
+      const dependency = {
+        minimum: "0.31", pinned_ref: "v0.31.0", version_probe: ["nen", "--version"],
+        bootstrap: { url: "https://example.invalid/nen.sh", script_path_in_source: "bootstrap/nen.sh" },
+      };
+      const result = await withDeclaration({
+        ...oneTool({ $name: "nen", probe: ["nen", "--version"], version: "1.0.0", versionFrom: "first-semver-on-stdout", installer: "verify-only" }),
+        $schema, dependency,
+      }, ["shu", "tools", "--json"], { script: [{ match: "nen --version", result: { stdout: "1.0.0" } }] });
+      expect(result.code).toBe(5);
+      expect(result.seams.calls).toEqual([]);
+      expect(row(result, "nen")).toMatchObject({
+        found: "1.0.0", state: "present-but-wrong-version",
+        remedy: expect.stringMatching(/Repin to '1\.0'[\s\S]*nen\.gates\/v1/),
+      });
+      if ($schema === "nen.contract/v0.1") expect(row(result, "nen").remedy).toContain("nen.contract/v1");
+    } finally {
+      build.mockRestore();
+    }
+  });
+
+  it.each(["nen.contract/v0.1", "nen.contract/v1"])("rejects a renamed dependency with a legacy pin before probing tools under %s", async ($schema) => {
+    const build = vi.spyOn(toolchain, "thisBuild").mockReturnValue(buildAt("1.0.0", "1.0"));
+    try {
+      const dependency = {
+        name: "nenx", minimum: "0.31", pinned_ref: "v0.31.0", version_probe: ["nenx", "--version"],
+        bootstrap: { url: "https://example.invalid/nen.sh", script_path_in_source: "bootstrap/nen.sh" },
+      };
+      const result = await withDeclaration({
+        ...oneTool({ $name: "nenx", probe: ["nenx", "--version"], version: "1.0.0", versionFrom: "first-semver-on-stdout", installer: "verify-only" }),
+        $schema, dependency,
+      }, ["shu", "tools", "--only", "nenx", "--json"], { script: [{ match: "nenx --version", result: { stdout: "1.0.0" } }] });
+      expect(result.code).toBe(5);
+      expect(result.seams.calls).toEqual([]);
+      expect(row(result, "nenx")).toMatchObject({
+        found: "1.0.0", probe: "nenx --version", pinnedRef: "v0.31.0", state: "present-but-wrong-version",
+        remedy: expect.stringMatching(/Repin to '1\.0'[\s\S]*nen\.gates\/v1/),
+      });
+      if ($schema === "nen.contract/v0.1") expect(row(result, "nenx").remedy).toContain("nen.contract/v1");
+    } finally {
+      build.mockRestore();
+    }
+  });
+
+  it.each([" 0.31 ", "0.31+local"])("recognizes an accepted pin %j when refusing a legacy schema", async (minimum) => {
+    const build = vi.spyOn(toolchain, "thisBuild").mockReturnValue(buildAt("1.0.0", "1.0"));
+    try {
+      const result = await withDeclaration({
+        $schema: "nen.contract/v0.1",
+        dependency: { minimum, pinned_ref: "v0.31.0", version_probe: ["nen", "--version"] },
+      }, ["shu", "tools", "--json"]);
+      expect(result.code).toBe(5);
+      expect(result.seams.calls).toEqual([]);
+      expect(row(result, "nen")).toMatchObject({
+        pinned: ">=0.31.0 <0.32.0",
+        remedy: expect.stringMatching(/nen\.contract\/v1.*Repin to '1\.0'/),
+      });
+    } finally {
+      build.mockRestore();
+    }
   });
 
   it("refuses a pin ABOVE this build's own minor, floor or no floor", () => {
@@ -831,7 +922,7 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
     // and installs the version they already have.
     const result = await withDeclaration(
       {
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         dependency: {
           minimum: "0.1",
           pinned_ref: "v0.1.0",
@@ -891,7 +982,7 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
     tool: string,
   ): Readonly<Record<string, unknown>> {
     return {
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       dependency: {
         name,
         minimum: "0.3",
@@ -997,9 +1088,9 @@ describe("the nen row -- behind dependency.pinned_ref, inside the minimum (#327)
       },
       verbs: { only: { build: { exe: "placeholder-tool", argv: ["go"] } } },
     };
-    if (pinnedRef === null) return { $schema: "nen.contract/v0.1", project };
+    if (pinnedRef === null) return { $schema: "nen.contract/v1", project };
     return {
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       dependency: {
         name: "nen",
         source: "zheref/nen",
@@ -1555,7 +1646,7 @@ describe("--json -- one object, in one key order", () => {
       "tools",
       "exitCode",
     ]);
-    expect(report(result).contract).toBe("nen.shu.tools/v0.1");
+    expect(report(result).contract).toBe("nen.shu.tools/v1");
     // A FACT ABOUT THE BINARY, carried on every report -- including one whose
     // declaration has no `dependency` block at all, because "do I owe a repin"
     // is a question about nen and not about the declaration that asked.
@@ -1880,7 +1971,7 @@ describe("packMinimum -- advisory, and never able to move the exit code", () => 
     // advisory column that could refuse a check would be an authority.
     const result = await withDeclaration(
       {
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         project: {
           lanes: { only: { stack: "a-stack-nobody-catalogued", cwd: "." } },
           defaultLane: "only",
@@ -1909,7 +2000,7 @@ describe("packMinimum -- advisory, and never able to move the exit code", () => 
     // catalogue, and a catalogue that failed a build would be an authority.
     const result = await withDeclaration(
       {
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         project: {
           lanes: { only: { stack: "nextjs", cwd: "." } },
           defaultLane: "only",
@@ -2000,7 +2091,7 @@ describe("the refusals", () => {
   it("refuses an unsupported host at 3, before any probe", async () => {
     const result = await withDeclaration(
       {
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         project: {
           lanes: { only: { stack: "nextjs", cwd: "." } },
           defaultLane: "only",
@@ -2032,7 +2123,7 @@ describe("the refusals", () => {
     // was named.
     const result = await withDeclaration(
       {
-        $schema: "nen.contract/v0.1",
+        $schema: "nen.contract/v1",
         project: {
           lanes: { a: { stack: "nextjs", cwd: "." }, b: { stack: "gatsby", cwd: "." } },
           defaultLane: null,
