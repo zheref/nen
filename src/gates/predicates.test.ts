@@ -1396,6 +1396,19 @@ describe("pendingRounds (CON-32b owed limb)", () => {
     expect(owed).toEqual([]);
   });
 
+  it("#728: still credits a review check's SUCCESS after a newer cancellation", () => {
+    const inputs = rounds({
+      checks: [
+        checkRun({ name: "bisky / review", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-08-22T10:00:00Z" }),
+        checkRun({ name: "bisky / review", status: "COMPLETED", conclusion: "CANCELLED", startedAt: "2026-08-22T11:00:00Z" }),
+      ],
+    });
+
+    expect(checksAllGreen(inputs.checks)).toBe(false);
+    expect(pendingRounds(BANKAI, inputs, "h", ["bisky"], "strict")).toEqual([]);
+    expect(roundsAtHead(BANKAI, inputs, "h", ["bisky"])).toEqual([{ reviewer: "bisky", via: "round-check" }]);
+  });
+
   it("a still-running 'bisky / review' check does NOT satisfy bisky's round", () => {
     const owed = pendingRounds(BANKAI,
       rounds({
