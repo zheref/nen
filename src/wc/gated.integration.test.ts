@@ -38,7 +38,9 @@ async function run(w: ReturnType<typeof world>, extra: string[] = [], seams: Sea
   const code = await runFamily(wcCommand, ["wc", "publish", "--gated", "--base", "main", "--proved", w.proved, "--persona", "builder", "--json", ...extra], w.repo, false, { out: (line) => void out.push(line), err: (line) => void err.push(line) }, seams);
   return { code, report: out.length === 0 ? { gates: [], pushed: false } : JSON.parse(out.join("\n")), err };
 }
-describe("gated published update", () => {
+// A case can create two repositories and run several real Git and check processes.
+// The shared Windows runner exceeded Vitest's five-second default for that work.
+describe("gated published update", { timeout: 15_000 }, () => {
   it("previews with checks but no push, then publishes only the exact proved head", async () => {
     const w = world(); const preview = await run(w, ["--dry-run"]);
     expect(preview.code, preview.err.join("\n")).toBe(0); expect(preview.report.pushed).toBe(false); expect(git(w.remote, "rev-parse", "refs/heads/feature")).toBe(w.published);
