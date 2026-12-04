@@ -148,6 +148,21 @@ describe("required checks at head (#659)", () => {
     expect(evaluateReady(IDENTITIES, state, { ...OPTIONS, excludeCheckNames: ["ci / build"] }).ready).toBe(false);
   });
 
+  it("blocks a newer pending jobless attempt of a linked required workflow", () => {
+    const run = { head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "delivery",
+      conclusion: "success", run_started_at: "2025-06-01T10:00:00Z" };
+    const state = readyState({
+      required_check_contexts: [{ name: "ci / build", appId: 10 }],
+      checks: [{ ...greenCheck(), checkSuite: { databaseId: 22, app: { databaseId: 10 } } }],
+      required_workflow_runs: [run, { ...run, id: 8, check_suite_id: 23, conclusion: null,
+        run_started_at: "2025-06-01T11:00:00Z" }],
+    });
+    const evaluation = evaluateReady(IDENTITIES, state, OPTIONS);
+    expect(evaluation.line).toContain("ci / build (PENDING)");
+    expect(evaluation.context.settlement.checksSettled).toBe(false);
+    expect(evaluateReady(IDENTITIES, { ...state, exclude_run_id: "8" }, OPTIONS).ready).toBe(true);
+  });
+
   it("does not admit a required App's missing context using another producer's success", () => {
     const evaluation = evaluateReady(IDENTITIES, readyState({
       required_check_contexts: [{ name: "ci / build", appId: 10 }],
@@ -176,6 +191,50 @@ describe("required checks at head (#659)", () => {
     }), OPTIONS);
     expect(evaluation.ready).toBe(false);
     expect(evaluation.line).toContain("package (MISSING)");
+  });
+});
+
+describe("reviewer deadline findings from PR #718", () => {
+  const pattern = (text: string): { pattern: string; ignoreCase: boolean } => ({ pattern: text, ignoreCase: false });
+  const isolated = parseGateIdentities("/fake/nen/gates.json", {
+    version: 1,
+    reviewers: [
+      { name: "observer", login_pattern: pattern("observer"), review_check_pattern: pattern("^audit$") },
+      { name: "witness", login_pattern: pattern("^witness$"), round_check_pattern: pattern("^round$") },
+    ],
+    approval_policy: "review-round-only",
+    default_approvers: [],
+    base_reviewers: ["observer", "witness"],
+    delivery: { author_pattern: pattern("^maintainer$"), head_ref_prefixes: ["deliver/"] },
+  });
+  const oldHead = "2025-06-01T11:00:00Z";
+  const recent = "2025-06-01T11:55:00Z";
+  const running = (name: string): { name: string; status: string; startedAt: string } => ({ name, status: "IN_PROGRESS", startedAt: recent });
+
+  it("counts a running review-check towards a reviewer's stall deadline", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer", reviews: [],
+      checks: [greenCheck(), running("audit")],
+    }), OPTIONS);
+    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason)
+      .toContain("check pending, round still owed. Next action: wait up to 25 min");
+  });
+
+  it("a request for another login does not reset a reviewer's deadline", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer", reviews: [],
+      review_requests: [{ login: "observer" }],
+      review_request_events: [{ reviewer: "observer", createdAt: oldHead }, { reviewer: "not-observer", createdAt: recent }],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("Next action: stop for the maintainer");
+  });
+
+  it("another running reviewer cannot extend an expired mandatory enrolment grace", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer,witness", reviews: [],
+      checks: [greenCheck(), running("round")],
+    }), OPTIONS);
+    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason).toContain("Next action: stop for the maintainer");
   });
 });
 
@@ -1593,6 +1652,8 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
       reviews: [{ author: "copilot-pull-request-reviewer", state: "COMMENTED", commit_id: HEAD, submitted_at: NOW }],
     }), OPTIONS);
     expect(rowOf(evaluation, "rounds-owed").reason).toMatch(/bugbot: check pending, round still owed[.] Next action: wait up to 25 min/);
+    expect(evaluation.line).toMatch(/bugbot: check pending, round still owed[.] Next action: wait up to 25 min/);
+    expect(evaluation.line.split("Next action:")).toHaveLength(2);
   });
 
   it("NOBODY reviewed: the line is the quorum's, word for word, and it is the only failing row", () => {

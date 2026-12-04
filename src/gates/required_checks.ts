@@ -76,12 +76,14 @@ export function requiredChecks(
     const suites = new Set(matches.flatMap((check) =>
       check.kind === "check_run" && check.checkSuiteId != null ? [check.checkSuiteId] : []));
     const matchingWorkflows = new Set((runs ?? []).filter((run) => suites.has(run.suiteId)).map((run) => run.workflowId));
-    const terminalRun = [...latestRuns.values()].find((run) =>
+    const blockingRun = [...latestRuns.values()].find((run) =>
       (matchingWorkflows.has(run.workflowId) || (matches.length === 0 && appId === null && run.name === name)) &&
-      incomplete(run));
-    if (terminalRun !== undefined && String(terminalRun.id) !== excludedRun) {
-      linkedRuns.add(terminalRun.id);
-      failures.push({ name, conclusion: terminalRun.conclusion?.toUpperCase() ?? "MISSING", runId: terminalRun.id });
+      (incomplete(run) || (run.conclusion === null && !matches.some((check) =>
+        check.kind === "check_run" && check.checkSuiteId === run.suiteId &&
+        Date.parse(check.startedAt ?? check.completedAt ?? "") >= run.time))));
+    if (blockingRun !== undefined && String(blockingRun.id) !== excludedRun) {
+      linkedRuns.add(blockingRun.id);
+      failures.push({ name, conclusion: blockingRun.conclusion?.toUpperCase() ?? "PENDING", runId: blockingRun.id });
       continue;
     }
     // Required statuses and check runs can share a name. A green result
@@ -93,7 +95,7 @@ export function requiredChecks(
       group.push(check);
       byProducer.set(producer, group);
     }
-    if (matches.length === 0 && terminalRun === undefined) failures.push({ name, conclusion: "MISSING" });
+    if (matches.length === 0 && blockingRun === undefined) failures.push({ name, conclusion: "MISSING" });
     for (const group of byProducer.values()) {
       const latest = latestChecks(group, "judge-latest")[0];
       if (latest !== undefined && !checkAdmissible(latest)) {
