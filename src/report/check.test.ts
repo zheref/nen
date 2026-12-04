@@ -65,5 +65,17 @@ describe("report template conformance", () => {
     expect(result.code).toBe(1);
     expect(result.out).toContain("escaping shows literally in a Markdown code cell");
   });
+  it.each([
+    (text: string): string => ["```md", text, "```"].join("\n"),
+    (text: string): string => text.split("\n").map(line => `    ${line}`).join("\n"),
+  ])("requires report structure outside Markdown code examples", async (asCode) => {
+    const result = await check(asCode(markdown), html);
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("block sequence");
+  });
+  it("does not count fenced ask examples inside a real desk", async () => {
+    const example = "```md\n<!-- sample:ask -->\n- **B** · sample ⭐\n```";
+    expect((await check(`${markdown}\n\n${example}`, html)).code).toBe(0);
+  });
   it("returns wiring for a missing template", async () => { expect((await check(markdown, html, "hello", true)).code).toBe(2); });
 });

@@ -115,25 +115,24 @@ export function isFragmentPath(path: string, dir: string): boolean {
 const OPT_OUT = /no CHANGELOG entry:[ \t]*[^ \t\r\n]/i;
 export function bodyHasOptOut(body: string | null): boolean {
   if (body === null) return false;
-  const source = body.replace(/\r\n?/g, "\n");
-  const fenceEnds = new Map<number, number>();
-  for (const token of parseMarkdown(source)) {
-    if (token.type === "fence" && token.map !== null) {
-      const [start, end] = token.map;
-      fenceEnds.set(start, end);
+  for (const token of parseMarkdown(body)) {
+    if (token.type === "inline") {
+      const visible = token.children?.map(child => {
+        if (child.type === "html_inline" && child.content.startsWith("<!--")) return child.content.includes("\n") ? "\n" : "";
+        if (child.type === "softbreak" || child.type === "hardbreak") return "\n";
+        return child.content;
+      }).join("") ?? "";
+      if (OPT_OUT.test(visible)) return true;
     }
-  }
-  let comment = false;
-  const lines = source.split("\n");
-  for (let index = 0; index < lines.length; index++) {
-    const end = fenceEnds.get(index);
-    if (end !== undefined) {
-      index = end - 1;
-      continue;
+    if (token.type === "html_block") {
+      // A comment can close partway through a raw HTML line, leaving visible text.
+      let comment = false;
+      for (const line of token.content.split("\n")) {
+        const visible = stripComments(line, comment);
+        comment = visible.open;
+        if (OPT_OUT.test(visible.text)) return true;
+      }
     }
-    const visible = stripComments(lines[index]!, comment);
-    comment = visible.open;
-    if (OPT_OUT.test(visible.text)) return true;
   }
   return false;
 }

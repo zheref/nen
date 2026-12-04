@@ -266,4 +266,9 @@ describe("opt-out is visible prose, never an example or hidden instruction", () 
       expect(bodyHasOptOut(`${example}\n\nno CHANGELOG entry: review-only change`)).toBe(true);
     }
   });
+  it("treats comment markers in code spans as literals and actual comments as comments", () => {
+    expect(bodyHasOptOut("The spelling `<!--` starts a comment.\n\nno CHANGELOG entry: documentation only")).toBe(true);
+    expect(bodyHasOptOut("Some prose <!-- no CHANGELOG entry: sample --> continues here.")).toBe(false);
+    expect(bodyHasOptOut("Some prose <!-- hidden --> no CHANGELOG entry: documentation only")).toBe(true);
+  });
 });

@@ -58,7 +58,15 @@ export function runReportCheck(context: CommandContext): number {
     const md = rendered["markdown"], html = rendered["html"];
     if (md === undefined || html === undefined) continue;
     for (const [path, text] of [[mdPath, md], [htmlPath, html]]) if (text!.includes("{{")) finding(path!, "unfilled token survives");
-    const blocks = [...md.matchAll(/^<!-- [A-Za-z0-9_-]+:block ([A-Za-z0-9_-]+) -->$/gm)].map(match => match[1]!);
+    const markdownTokens = parseMarkdown(md);
+    const structureLines = md.split(/\r\n?|\n/);
+    for (const token of markdownTokens) {
+      if ((token.type === "fence" || token.type === "code_block") && token.map !== null) {
+        structureLines.fill("", token.map[0], token.map[1]);
+      }
+    }
+    const markdownStructure = structureLines.join("\n");
+    const blocks = [...markdownStructure.matchAll(/^<!-- [A-Za-z0-9_-]+:block ([A-Za-z0-9_-]+) -->$/gm)].map(match => match[1]!);
     if (!same(blocks, section.blocks)) finding(mdPath, `block sequence ${JSON.stringify(blocks)} differs from declared ${JSON.stringify(section.blocks)}`);
     const document = parse(html, {
       onParseError(error) {
@@ -81,16 +89,16 @@ export function runReportCheck(context: CommandContext): number {
     if (section.blocks.includes("desk")) {
       expectedAsks = gates.length ? gates.reduce((n, gate) => n + (Array.isArray(gate.asks) ? gate.asks.length : 0), 0) : data["ask"] ? 1 : 0;
     }
-    const deskStart = /^<!-- [A-Za-z0-9_-]+:block desk -->$/m.exec(md);
-    const deskTail = deskStart ? md.slice(deskStart.index + deskStart[0].length) : "";
+    const deskStart = /^<!-- [A-Za-z0-9_-]+:block desk -->$/m.exec(markdownStructure);
+    const deskTail = deskStart ? markdownStructure.slice(deskStart.index + deskStart[0].length) : "";
     const desk = deskTail.split(/^<!-- [A-Za-z0-9_-]+:block [A-Za-z0-9_-]+ -->$/m)[0]!;
-    const asks = desk.split(/<!-- [A-Za-z0-9_-]+:ask -->/).slice(1);
+    const asks = desk.split(/^<!-- [A-Za-z0-9_-]+:ask -->$/m).slice(1);
     if (asks.length !== expectedAsks) finding(mdPath, `desk renders ${asks.length} asks; data declares ${expectedAsks}`);
     asks.forEach((ask, index) => { const stars = ask.split("\n").filter(line => /^- \*\*[A-Z]\*\* · /.test(line) && line.includes("⭐")).length; if (stars !== 1) finding(mdPath, `ask ${index + 1} has ${stars} starred options, expected one`); });
     for (const line of md.split("\n")) {
       if (line.startsWith("|") && /&(?:amp|lt|gt|quot|#39);/.test(line)) finding(mdPath, "HTML escaping shows in a Markdown cell");
     }
-    for (const block of parseMarkdown(md)) {
+    for (const block of markdownTokens) {
       if (block.children?.some(token => token.type === "code_inline" && MARKDOWN_ESCAPE.test(token.content))) {
         finding(mdPath, "escaping shows literally in a Markdown code cell");
       }

@@ -178,6 +178,13 @@ it("coalesces headings after an inline backtick span at the start of a line", ()
   expect(result).toContain("### Fixed\n- one\n- two");
 });
 
+it("keeps commented headings in place with surrounding prose", () => {
+  const example = "<!--\n### Fixed\n- example\n-->";
+  const content = `${example}\n\n### Added\n- visible entry\n`;
+  const result = collateIntoChangelog("## v1.0.0 — prior\n", "v1.1.0", "new", [{ name: "1.md", content }]);
+  expect(result).toContain(`${example}\n\n### Added\n- visible entry`);
+});
+
 it("retains meaningful indentation in grouped subsection bodies", () => {
   const output = collateIntoChangelog("## v1.0.0 — prior\n", "v1.1.0", "new", [{ name: "1.md", content: "### Fixed\n    indented code\n" }]);
   expect(output).toContain("### Fixed\n    indented code");
