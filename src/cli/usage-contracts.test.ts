@@ -207,6 +207,14 @@ describe("docs/USAGE.md's contract list is the binary's", () => {
     expect(listed).toContain("nen.profile/v1");
   });
 
+  it("has no Nen writer ids ending in /v0.x", () => {
+    const preV1 = [...emitted]
+      .filter(([id]): boolean => /\/v0\.\d+$/.test(id))
+      .map(([id, location]): string => `${id} <- ${location}`)
+      .sort();
+    expect(preV1, "Nen writer ids must use /v1 or later").toEqual([]);
+  });
+
   it("lists every id the binary carries", () => {
     const missing = [...emitted.keys()].filter((id): boolean => !listed.includes(id)).sort();
     expect(
