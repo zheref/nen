@@ -1,2 +1,0 @@
-- Checks settlement and report CHECK counts use the latest attempt per check name, including cancellations. A cancelled rerun after a success can move an open PR from In Flight to Blockers or from Ready to Blockers. The row can still quote the earlier `ready` verdict while it sits in Blockers (#728).
-- The runner-availability diagnosis in `nen pr ready` also uses the latest attempt, so a cancelled check stops appearing as queued (#728).

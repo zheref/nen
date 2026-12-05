@@ -1,2 +1,0 @@
-- `nen pr ready` distinguishes pending review work from reviewers that never enrolled at head, applies the declared enrolment grace, and names one next action when a reviewer is missing. An accepted review request with no confirmation remains exit 9 and is described as unconfirmed (#605).
-- `nen pr ready` names newer cancellations, startup failures, action-required runs and missing required contexts on the judged head. `nen wake verify --pr <number> --run-id <id>` previews cancellation recovery for a selected PR run and redrives it with `--run` (#659).
