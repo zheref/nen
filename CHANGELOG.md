@@ -8,7 +8,7 @@ Release unit for `v0.31.0..v1.0.0`: [#616](https://github.com/zheref/nen/pull/61
 
 ### Breaking / consumer notes
 
-- **Nen 1.0 refuses `/v0.x` consumer configuration IDs and 0.x pins.** Repin to minimum `1.0` and release `v1.0.0`. Legacy readers accept older IDs for persisted state and write the current format on update.
+- **Repin: the compatibility floor moves to `1.0` in `v1.0.0`.** Nen 1.0 refuses 0.x pins and `/v0.x` consumer configuration IDs. Legacy readers accept older IDs for persisted state and write the current format on update.
 - **All current Nen contract and schema IDs use `/v1`.** Rename the remaining Nen `$schema` values in the repin PR. The retired `issue.edit-body` IDs (v0.1 and v0.2) and `wc.catch-up` ID (v0.1) have no aliases.
 - **Add `"$schema": "nen.gates/v1"` beside `"version": 1` in `nen/gates.json`.** Land the schema key on the existing 0.x pin first. Use that base for the repin and remaining schema changes.
 - **Tag cutting requires Git 2.45 or later.** This also applies to `nen release preflight --expect-tag-at`.
