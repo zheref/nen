@@ -11,8 +11,9 @@ Release unit for `v0.31.0..v1.0.0`: [#616](https://github.com/zheref/nen/pull/61
 - **Repin: the compatibility floor moves to `1.0` in `v1.0.0`.** Nen 1.0 refuses 0.x pins and `/v0.x` consumer configuration IDs. Legacy readers accept older IDs for persisted state and write the current format on update.
 - **All current Nen contract and schema IDs use `/v1`.** Rename the remaining Nen `$schema` values in the repin PR. The retired `issue.edit-body` IDs (v0.1 and v0.2) and `wc.catch-up` ID (v0.1) have no aliases.
 - **Add `"$schema": "nen.gates/v1"` beside `"version": 1` in `nen/gates.json`.** Land the schema key on the existing 0.x pin first. Use that base for the repin and remaining schema changes.
-- **Tag cutting requires Git 2.45 or later.** This also applies to `nen release preflight --expect-tag-at`.
+- **Git version requirements.** `nen tag cut` and `nen release preflight --expect-tag-at` require Git 2.45 or later. `nen release compare`, `nen wc ahead`, and PR worktree dry runs require Git 2.44 or later.
 - **Breaking verbs.** `nen wc catch-up` requires `--trailer "Key: alias"` for merges. An empty `--line` against an unbracketed leading literal exits 2. `nen direct` validates the registry when it loads it.
+- **Tag cut requires the previous tag.** Pass `--previous-tag <vPrev>` to `nen tag cut` in both marker and release modes. Omitting the flag exits 2.
 - **Stability.** Starting with 1.0, a breaking change ships only in a major release.
 
 - Nen 1.0 emits the current schema and JSON contract ids with `/v1`. Update consumers to read those ids. Repin to `1.0` and rename Nen `$schema` values in the same PR. Add `"$schema": "nen.gates/v1"` to every existing `nen/gates.json` and retain `"version": 1`.
@@ -103,7 +104,6 @@ Release unit for `v0.31.0..v1.0.0`: [#616](https://github.com/zheref/nen/pull/61
 
 - Add explicit `pr merge --child` authority with live base/default policy checks, exact-head Ready and durable merge ledger; default and human-gated bases remain refused. ([#570](https://github.com/zheref/nen/issues/570))
 - Add `tag cut --mode marker|release` with immutable target preconditions, refreshed trunk reachability, HOLD checks, marker fragment annotations and release reconciliation. ([#524](https://github.com/zheref/nen/issues/524))
-- Breaking: pass `--previous-tag <vPrev>` to both modes of `nen tag cut`. Existing callers that already know the previous release tag must supply it explicitly.
 
 - `nen spec converge` now reads acceptance-scenario citations, reports scenario lines read and cited, and retains ticked tasks naming scenario gaps as claims rather than evidence (#525).
 
