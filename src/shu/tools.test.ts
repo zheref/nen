@@ -725,7 +725,8 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
   });
 
   it.each(["nen.contract/v0.1", "nen.contract/v1"])("rejects a legacy pin before probing on a 1.x build only under %s", async ($schema) => {
-    const dependency = { minimum: "0.31", name: null, pinnedRef: "v0.31.0", versionProbe: ["nen", "--version"] };
+    const dependency = { minimum: "0.3", name: null, pinnedRef: "v0.3.0", versionProbe: ["nen", "--version"] };
+    // The pin is below the fixture floor, so the major gate must return before the floor check.
     expect(v1PinRefusal(dependency, "check")).toBeNull();
 
     vi.mocked(toolchain.thisBuild).mockReturnValue(buildAt("1.0.0", "1.0"));
