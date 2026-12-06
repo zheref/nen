@@ -40,6 +40,7 @@ import { sixthStopQuorum, unprovenReviewer, type SixthStopRead, type SixthStopRe
 // its effort OCCUPYING a slot -- the conservative count -- and is named under
 // `unread`, so a reader can tell "held" from "held because unknown".
 
+import { type LocalMergeRead } from "./integration.js";
 import { type Seams } from "../seam/exec.js";
 
 import { readClaims, type RunManifest } from "../run/manifest.js";
@@ -51,6 +52,7 @@ export type ReadinessRead = { readonly ok: true; readonly ready: boolean; readon
 export type MarkerRead = { readonly ok: true; readonly present: boolean; readonly where: string | null } | { readonly ok: false; readonly reason: string };
 
 export interface FromRunDeps {
+  readonly localMerge?: (branch: string, fork: string, integration: string) => LocalMergeRead;
   readonly readPr: (pr: number) => LiveRead;
   readonly readiness: (pr: number, head: string) => Promise<ReadinessRead>;
   readonly marker: (headBranch: string, identity?: PromptIdentity) => MarkerRead;
@@ -69,7 +71,7 @@ export interface FromRunReport {
   readonly notEfforts: readonly number[];
   /** Delivery PRs closed without a merge: no longer an effort, so no slot. */
   readonly closedUnmerged: readonly number[];
-  readonly unread: readonly { readonly pr: number; readonly reason: string }[];
+  readonly unread: readonly ({ readonly pr: number; readonly reason: string } | { readonly pr: null; readonly issue: string; readonly reason: string })[];
   /**
    * Whether the manifest records claims at all: `read`, `not-recorded` (no
    * `claims` key -- only PRs are counted, and that is said), or `unread`.
@@ -120,7 +122,7 @@ export async function effortsFromRun(manifest: RunManifest, deps: FromRunDeps): 
   const efforts: FromRunReport["efforts"][number][] = [];
   const notEfforts: number[] = [];
   const closedUnmerged: number[] = [];
-  const unread: { pr: number; reason: string }[] = [];
+  const unread: FromRunReport["unread"][number][] = [];
   for (const row of manifest.prs) {
     if (row.kind !== "delivery") {
       notEfforts.push(row.pr);
@@ -167,12 +169,12 @@ export async function effortsFromRun(manifest: RunManifest, deps: FromRunDeps): 
   if (!claimRead.ok) return { run: manifest.id, efforts, notEfforts, closedUnmerged, unread, claims: "unread", parkedClaims, claimsUnread: claimRead.reason };
   // The LATEST claim per issue decides: a park recorded before a re-claim does
   // not free the re-claimed effort.
-  const latest: { issue: string; branch: string | null; at: number }[] = [];
+  const latest: { issue: string; branch: string | null; fork: string | null; at: number }[] = [];
   for (const claim of claimRead.claims) {
     const at = Date.parse(claim.at);
     const seen = latest.find((entry): boolean => same(entry.issue, claim.issue));
-    if (seen === undefined) latest.push({ issue: claim.issue, branch: claim.branch, at });
-    else if (at >= seen.at) Object.assign(seen, { issue: claim.issue, branch: claim.branch, at });
+    if (seen === undefined) latest.push({ issue: claim.issue, branch: claim.branch, fork: claim.fork ?? null, at });
+    else if (at >= seen.at) Object.assign(seen, { issue: claim.issue, branch: claim.branch, fork: claim.fork ?? null, at });
   }
   for (const claim of latest) {
     const hasPr = manifest.prs.some((row): boolean => row.kind === "delivery" && ((row.issue !== null && same(row.issue, claim.issue)) || (claim.branch !== null && row.branch === claim.branch)));
@@ -182,6 +184,14 @@ export async function effortsFromRun(manifest: RunManifest, deps: FromRunDeps): 
       parkedClaims.push(claim.issue);
       continue;
     }
+    const integrations = [...new Set(manifest.prs.filter((row) => row.kind === "integration").map((row) => row.branch))];
+    const integration = integrations.length === 1 ? integrations[0] : undefined;
+    const proof: LocalMergeRead = claim.fork === null ? { ok: false, reason: "claim has no recorded fork commit" }
+      : claim.branch === null ? { ok: false, reason: "claim has no recorded branch" }
+      : integration === undefined ? { ok: false, reason: "run has no unique recorded integration branch" }
+      : deps.localMerge === undefined ? { ok: false, reason: "local integration ancestry reader unavailable" }
+      : deps.localMerge(claim.branch, claim.fork, integration);
+    if (!proof.ok) unread.push({ pr: null, issue: claim.issue, reason: proof.reason });
     efforts.push({
       id: `${claim.issue} (claimed)`,
       pr: null,
@@ -190,9 +200,9 @@ export async function effortsFromRun(manifest: RunManifest, deps: FromRunDeps): 
       prOpen: false,
       ready: false,
       prompted: false,
-      merged: false,
+      merged: proof.ok && proof.merged,
       stacked: false,
-      facts: `claimed ${new Date(claim.at).toISOString()}, no PR yet${claim.branch === null ? "" : ` (branch ${claim.branch})`}`,
+      facts: `claimed ${new Date(claim.at).toISOString()}, no PR yet${claim.branch === null ? "" : ` (branch ${claim.branch})`}; ${proof.ok ? proof.facts : `unread: ${proof.reason}`}`,
     });
   }
   return { run: manifest.id, efforts, notEfforts, closedUnmerged, unread, claims: claimRead.recorded ? "read" : "not-recorded", parkedClaims, claimsUnread: null };

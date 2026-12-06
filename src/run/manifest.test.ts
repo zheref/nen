@@ -192,6 +192,15 @@ describe("parseRunManifest / readRunManifest", () => {
     expect(readClaims(parseRunManifest("m.json", { ...good, claims: [{ issue: "NN#1", at: "1" }] }))).toEqual({ ok: false, reason: "claims[0].at is not an ISO-8601 instant" });
   });
 
+  it("reads an optional full fork commit and refuses malformed fork facts (zheref/nen#565)", () => {
+    const fork = "A".repeat(40);
+    const claim = { issue: "NN#565", branch: "effort", at: NOW, fork };
+    expect(readClaims({ ...good, claims: [claim] })).toMatchObject({ ok: true, claims: [{ fork: fork.toLowerCase() }] });
+    for (const invalid of ["HEAD", "abc", "a".repeat(41), 7, {}]) {
+      expect(readClaims({ ...good, claims: [{ ...claim, fork: invalid }] })).toEqual({ ok: false, reason: "claims[0].fork is not a full commit id" });
+    }
+  });
+
   it("reads a missing file as no run, and an unreadable one as a refusal", () => {
     const dir = mkdtempSync(join(tmpdir(), "nen-run-"));
     expect(readRunManifest(join(dir, "none.json"))).toBeNull();
