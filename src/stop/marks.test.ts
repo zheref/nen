@@ -1,13 +1,14 @@
 // One stop marker per gate (zheref/nen#513): seven marks keep seven markers,
 // a clear removes one gate's only, list reads every unrung marker and an older
 // single one, and a worktree removal loses none. Real git, real temp repos.
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { run, type Io } from "../index.js";
-import { parseMarker, STOP_MARK_CONTRACT, STOP_MARK_CONTRACT_V3 } from "./marker.js";
+import { parseMarker, STOP_MARK_CONTRACT } from "./marker.js";
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -45,11 +46,11 @@ describe("nen stop --mark keeps one marker per gate (zheref/nen#513)", () => {
     expect(listed.marks.every((mark): boolean => mark.effort === "HA/1" && mark.source === "gate")).toBe(true);
     expect(existsSync(join(marks, "HA%2F1", "G1-M.json"))).toBe(true);
     const document = JSON.parse(readFileSync(join(marks, "HA%2F1", "G2.json"), "utf8")) as Record<string, unknown>;
-    expect(document["contract"]).toBe(STOP_MARK_CONTRACT_V3);
+    expect(document["contract"]).toBe(STOP_MARK_CONTRACT);
     expect(parseMarker(document).ok).toBe(true);
-    // backward compatible: the single file is still the latest stop, v0.1, unchanged in shape
+    // Both locations write the same marker format.
     const single = JSON.parse(readFileSync(join(tree, ".nen", "last-stop.json"), "utf8")) as Record<string, unknown>;
-    expect(Object.keys(single)).toEqual(["contract", "who", "gate", "notified", "at"]);
+    expect(Object.keys(single)).toEqual(Object.keys(document));
     expect(single["contract"]).toBe(STOP_MARK_CONTRACT);
   });
 
@@ -81,9 +82,12 @@ describe("nen stop --mark keeps one marker per gate (zheref/nen#513)", () => {
   it("AC-3: an older single marker with no per-gate twin still lists, as legacy", async () => {
     const { tree } = repoWithWorktree();
     mkdirSync(join(tree, ".nen"), { recursive: true });
-    writeFileSync(join(tree, ".nen", "last-stop.json"), JSON.stringify({ contract: STOP_MARK_CONTRACT, who: "old", gate: "G3", notified: false, at: "2026-01-01T00:00:00Z" }));
+    const path = join(tree, ".nen", "last-stop.json");
+    const legacy = JSON.stringify({ contract: LEGACY_STATE_IDS.stopMarker, who: "old", gate: "G3", notified: false, at: "2026-01-01T00:00:00Z" });
+    writeFileSync(path, legacy);
     const listed = await list(tree);
-    expect(listed.marks).toEqual([expect.objectContaining({ source: "legacy", gate: "G3", effort: null, at: "2026-01-01T00:00:00Z" })]);
+    expect(listed.marks).toEqual([expect.objectContaining({ source: "legacy", contract: STOP_MARK_CONTRACT, gate: "G3", effort: null, at: "2026-01-01T00:00:00Z" })]);
+    expect(readFileSync(path, "utf8")).toBe(legacy);
   });
 
   it("lists a marker it cannot read as unreadable at exit 1, never as no marker", async () => {

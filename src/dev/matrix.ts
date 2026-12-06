@@ -338,9 +338,15 @@ function renderProfileSection(pack: ProfilesPack, profile: StackProfile): string
   // and this one's is "and only where the tree shows this". A stack with none
   // gets no heading, which is most of them.
   for (const check of profile.crossChecks) {
+    const heading = `### Cross-checks for ${check.verbs.map(code).join(", ")}`;
+    if (check.dependencies !== null) {
+      const packages = check.dependencies.map(code).join(", ");
+      lines.push(heading, "", `${check.why} The lane's own ${code("package.json")} must declare every package in this list: ${packages}.`, "");
+      continue;
+    }
     const rule = check.plugin;
     lines.push(
-      `### Cross-checks for ${check.verbs.map(code).join(", ")}`,
+      heading,
       "",
       rule === null
         ? `${check.why} Any ONE of the following matching in the lane's tree is the evidence; without it the row is withheld with this reason${
@@ -482,9 +488,9 @@ export function renderStackMatrix(pack: ProfilesPack): string {
     "",
     "**Anonymized provenance.** Source-snapshot aliases preserve the inventory’s original observations and file/line references; they do not name live public repositories or assert new live verification.",
     "",
-    "**What it is.** For each stack the pack knows, the reference command each verb has *in the product repositories the inventory read*, cited to a file and a line. It is a CATALOGUE, not an authority: the only thing nen ever executes is the target repository's own `nen/contract.json`, and this page exists so that whoever writes one has somewhere honest to start. For the question *\"what does THIS checkout support\"*, ask `nen shu detect --repo <path>`; this page answers *\"what does the pack know\"*.",
+    "**What it is.** For each stack the pack knows, reference commands observed in product repositories or explicitly recommended with a reproducible fixture, each with its source and adoption status stated. It is a CATALOGUE, not an authority: the only thing nen ever executes is the target repository's own `nen/contract.json`, and this page exists so that whoever writes one has somewhere honest to start. For the question *\"what does THIS checkout support\"*, ask `nen shu detect --repo <path>`; this page answers *\"what does the pack know\"*.",
     "",
-    "**Empty cells are first-class.** A verb no repository in the inventory implements is `unsupported` with the reason it is, never a plausible command nobody has run.",
+    "**Empty cells are first-class.** A verb with neither observed implementation nor a validated adoption recipe is `unsupported` with its reason, never a plausible command nobody has run.",
     "",
     ...placeholderSection(),
     "## Legend",
@@ -502,7 +508,7 @@ export function renderStackMatrix(pack: ProfilesPack): string {
     "",
     ...table(gridHeader, gridRows),
     "",
-    `**Read it honestly, and over the right cells.** ${commandVerbs.length} of the ${pack.verbs.length} verbs name a command a repository RUNS; the other ${otherVerbs.length} describe what nen does *around* a build -- a marker match, a toolchain report, a delegation to two of these same rows -- and counting them in flatters the ratio in both directions at once. Over the **${commandTotal}** stack × verb cells the ${commandVerbs.length} command verbs make: **${commands.no} are unsupported**, ${commands.declared} are declared-only, and ${commands.yes} carry a command. That is what the ecosystem actually looks like today; a full grid would be a grid of aspirations.`,
+    `**Read it honestly, and over the right cells.** ${commandVerbs.length} of the ${pack.verbs.length} verbs name a command a repository RUNS; the other ${otherVerbs.length} describe what nen does *around* a build -- a marker match, a toolchain report, a delegation to two of these same rows -- and counting them in flatters the ratio in both directions at once. Over the **${commandTotal}** stack × verb cells the ${commandVerbs.length} command verbs make: **${commands.no} are unsupported**, ${commands.declared} are declared-only, and ${commands.yes} carry a command. These counts describe the catalogue, including explicitly identified adoption recommendations; they do not say a consumer has adopted or verified every command.`,
     "",
     `The remaining ${otherTotal} cells are those ${otherVerbs.length} rows: ${others.yes} carry something to run, ${others.declared} are declared-only and ${others.no} are unsupported. They are worth reading and they are not builds.`,
     "",

@@ -21,7 +21,7 @@ describe("nen classify labels", () => {
     expect(result.code).toBe(0);
     const json = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
     expect(json).toEqual({
-      contract: "nen.classify.labels/v0.1",
+      contract: "nen.classify.labels/v1",
       taxonomy: MINI,
       axes: { lang: { prefix: "lang/", count: 2 }, job: { prefix: "job/", count: 2 } },
       families: {},

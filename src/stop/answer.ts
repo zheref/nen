@@ -35,6 +35,7 @@
 // directory, a record that is not JSON or not this contract's, is exit 1 naming
 // it. Only an absent effort directory is an empty ledger.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { linkSync, lstatSync, mkdirSync, openSync, closeSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { emit, VerbUsageError, type CommandContext } from "../cli/command.js";
@@ -46,7 +47,7 @@ import { GATES, loadDecisions } from "../schema/decisions.js";
 import { STOP_IDS_COMMON_SEGMENTS, STOPS_COMMON_SEGMENTS } from "../ledger/roots.js";
 
 /** The record's own versioned contract string. */
-export const STOP_ANSWER_CONTRACT = "nen.stop.answer/v0.1";
+export const STOP_ANSWER_CONTRACT = "nen.stop.answer/v1";
 /** Under the git common directory: one subdirectory per effort (../ledger/roots.json, nen's one common-dir root). */
 export const STOPS_DIR: readonly string[] = STOPS_COMMON_SEGMENTS;
 /** Under the git common directory: one empty file per reserved id. */
@@ -410,7 +411,8 @@ function firstLine(text: string): string {
 export function recordDefect(document: unknown, effort: string, n: number): string | null {
   if (typeof document !== "object" || document === null || Array.isArray(document)) return "is not a JSON object";
   const r = document as Record<string, unknown>;
-  if (r["contract"] !== STOP_ANSWER_CONTRACT) return `is not a ${STOP_ANSWER_CONTRACT} record (contract: ${JSON.stringify(r["contract"] ?? null)})`;
+  // Legacy answered stops stay in the ledger and are read without modifying the record.
+  if (r["contract"] !== STOP_ANSWER_CONTRACT && r["contract"] !== LEGACY_STATE_IDS.stopAnswer) return `is not a ${STOP_ANSWER_CONTRACT} record (contract: ${JSON.stringify(r["contract"] ?? null)})`;
   if (r["effortId"] !== effort) return `records the effort ${JSON.stringify(r["effortId"] ?? null)}, not '${effort}'`;
   if (r["n"] !== n) return `records n ${JSON.stringify(r["n"] ?? null)} but is named ${n}.json`;
   if (typeof r["id"] !== "string" || !/^R-\d{4}-\d{2}-\d{2}-\d{2,}$/.test(r["id"])) return "has no R-YYYY-MM-DD-nn id";
@@ -466,7 +468,7 @@ function showAnswers(context: CommandContext): number {
     }
     const defect = recordDefect(document, effort, n);
     if (defect !== null) throw new StopAnswerError(`'${path}' ${defect}; the ledger is not reported as shorter than it is.`);
-    records.push(document as StopAnswerRecord);
+    records.push({ ...(document as StopAnswerRecord), contract: STOP_ANSWER_CONTRACT });
   }
   const lines = records.length === 0
     ? [`no stop answers recorded for '${effort}' (${directory}).`]

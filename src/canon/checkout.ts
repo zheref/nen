@@ -52,7 +52,7 @@ import { ENV_NAME_RE, type ToolCheckout } from "../schema/repos.js";
 import { REPOS_FILE } from "../schema/source.js";
 import { GIT, outputLines, readRemoteAuthority, redactRemoteUrl, type Seams } from "../seam/exec.js";
 
-export const CHECKOUT_CONTRACT = "nen.canon.checkout/v0.1";
+export const CHECKOUT_CONTRACT = "nen.canon.checkout/v1";
 
 /** Where a resolution's path came from. */
 export type CheckoutSourceKind = "flag" | "env" | "declared-path";

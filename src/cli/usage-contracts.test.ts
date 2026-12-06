@@ -3,8 +3,8 @@
 //
 // WHY THIS FILE EXISTS. At 02c76be USAGE said "Thirty-three shapes ... (thirty-
 // five ids ...)" and the list beside it matched the sentence and not the
-// binary: 39 of the 73 ids the code carries (`nen.pr.open/v0.1`,
-// `nen.wc.publish/v0.1`, ...) were missing, and `nen.issue.edit-body` was listed
+// binary: 39 of the 73 ids the code carries (`nen.pr.open/v1`,
+// `nen.wc.publish/v1`, ...) were missing, and `nen.issue.edit-body` was listed
 // at v0.2 where the code says v0.3. A number that agrees with the list beside
 // it and with nothing else is a number nobody can tell is wrong, so this reads
 // the two sides it must agree with.
@@ -15,7 +15,7 @@
 //
 // HOW IT DISCOVERS THE IDS. There is no registry of contract ids to read, and
 // adding one would be a second list to keep in step with the first, which is
-// the defect. So the code is the registry. It walks `src/` and `templates/`,
+// the defect. So the code is the registry. It walks `src/`, `templates/` and `profiles/`,
 // skipping every `*.test.ts`, every `*.testkit.ts` (test support) and every
 // directory named `fixtures` (a fixture is a test's input), and in each
 // remaining file, with `//` and `/* */` comments blanked first:
@@ -26,7 +26,7 @@
 //     constant, a `contract:`/`$schema:`/`schema:` value and an id quoted whole
 //     inside a help text all count: quoted whole is the test;
 //   * collects every TEMPLATE literal with an interpolation anywhere in the
-//     name (`nen.shu.${verb}/v0.1`, `nen.${family}/v0.1`), spelling each
+//     name (`nen.shu.${verb}/v1`, `nen.${family}/v0.1`), spelling each
 //     `${x}` as `<x>` so the one id that stands for a family of strings has one
 //     stable spelling in the doc;
 //   * SWEEPS what is left: any other `nen.<...>/v<digit>` text, in code or in
@@ -109,7 +109,9 @@ function scan(raw: string, isCode: boolean): Scan {
 function discover(): { readonly ids: ReadonlyMap<string, string>; readonly unrecognised: readonly string[] } {
   const ids = new Map<string, string>();
   const mentions: { file: string; text: string; line: number }[] = [];
-  for (const file of [...sourceFiles("src"), ...sourceFiles("templates")]) {
+  for (const file of [...sourceFiles("src"), ...sourceFiles("templates"), ...sourceFiles("profiles")]) {
+    // This module names only reader-side compatibility ids, never writer ids.
+    if (file === "src/schema/legacy-state-ids.ts") continue;
     const found = scan(read(file), file.endsWith(".ts"));
     for (const [id, line] of found.ids) if (!ids.has(id)) ids.set(id, `${file}:${line}`);
     for (const mention of found.mentions) mentions.push({ file, ...mention });
@@ -147,7 +149,7 @@ describe("the id scan understands every spelling it claims to", () => {
   });
 
   it("collects a template with an interpolation anywhere, spelled with <placeholders>", () => {
-    expect(ids("x = `nen.shu.${verb}/v0.1`")).toEqual(["nen.shu.<verb>/v0.1"]);
+    expect(ids("x = `nen.shu.${verb}/v1`")).toEqual(["nen.shu.<verb>/v1"]);
     expect(ids("x = `nen.${family}/v0.1`")).toEqual(["nen.<family>/v0.1"]);
     expect(ids("x = `nen.${family}.${verb}/v2`")).toEqual(["nen.<family>.<verb>/v2"]);
   });
@@ -159,7 +161,7 @@ describe("the id scan understands every spelling it claims to", () => {
   });
 
   it("collects an id quoted whole inside a help string", () => {
-    expect(ids("const HELP = `--json: '{ contract: \"nen.pr.threads/v0.1\", target }'`;")).toEqual(["nen.pr.threads/v0.1"]);
+    expect(ids("const HELP = `--json: '{ contract: \"nen.pr.threads/v1\", target }'`;")).toEqual(["nen.pr.threads/v1"]);
   });
 
   it("reports, with its line, an id-shaped mention no rule collects, rather than skipping it", () => {
@@ -179,9 +181,9 @@ describe("docs/USAGE.md's contract list is the binary's", () => {
 
   it("finds the ids at all, so an empty walk cannot pass for an empty list", () => {
     expect(emitted.size).toBeGreaterThan(50);
-    expect(emitted.get("nen.pr.ready/v0.1")).toMatch(/^src\/verbs\/pr_ready\.ts:\d+$/);
-    expect(emitted.get("nen.shu.<verb>/v0.1")).toMatch(/^src\/shu\/run\.ts:\d+$/);
-    expect(emitted.get("nen.workflow/v0.1")).toMatch(/^templates\/workflow\.json:\d+$/);
+    expect(emitted.get("nen.pr.ready/v1")).toMatch(/^src\/verbs\/pr_ready\.ts:\d+$/);
+    expect(emitted.get("nen.shu.<verb>/v1")).toMatch(/^src\/shu\/run\.ts:\d+$/);
+    expect(emitted.get("nen.workflow/v1")).toMatch(/^src\/schema\/workflow\.ts:\d+$/);
   });
 
   it("leaves no id-shaped text that no rule understood", () => {
@@ -200,6 +202,19 @@ describe("docs/USAGE.md's contract list is the binary's", () => {
     }
   });
 
+  it("includes the bundled profile schema in the published contract list", () => {
+    expect(emitted.get("nen.profile/v1")).toMatch(/^profiles\//);
+    expect(listed).toContain("nen.profile/v1");
+  });
+
+  it("has no Nen writer ids ending in /v0.x", () => {
+    const preV1 = [...emitted]
+      .filter(([id]): boolean => /\/v0\.\d+$/.test(id))
+      .map(([id, location]): string => `${id} <- ${location}`)
+      .sort();
+    expect(preV1, "Nen writer ids must use /v1 or later").toEqual([]);
+  });
+
   it("lists every id the binary carries", () => {
     const missing = [...emitted.keys()].filter((id): boolean => !listed.includes(id)).sort();
     expect(
@@ -212,7 +227,7 @@ describe("docs/USAGE.md's contract list is the binary's", () => {
 
   it("lists no id the binary does not carry", () => {
     const stale = listed.filter((id): boolean => !emitted.has(id)).sort();
-    expect(stale, "docs/USAGE.md lists id(s) no file under src/ or templates/ carries any more; remove or rename them").toEqual([]);
+    expect(stale, "docs/USAGE.md lists id(s) no file under src/, templates/ or profiles/ carries any more; remove or rename them").toEqual([]);
   });
 
   it("lists each id once", () => {

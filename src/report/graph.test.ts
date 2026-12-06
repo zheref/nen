@@ -82,8 +82,9 @@ describe("parseGraph", () => {
   });
 
   it("refuses a document that does not name the contract, rather than guessing a shape", () => {
-    expect(() => parseGraph(graph({ contract: "nen.report.graph/v0.2" }), "g.json")).toThrow(
-      /states contract 'nen\.report\.graph\/v0\.2'/,
+    expect(() => parseGraph(graph({ contract: "nen.report.graph/v0.1" }), "g.json")).toThrow(/nen\.report\.graph\/v1/);
+    expect(() => parseGraph(graph({ contract: "nen.report.graph/v0.1" }), "g.json")).toThrow(
+      /states contract 'nen\.report\.graph\/v0\.1'/,
     );
   });
 

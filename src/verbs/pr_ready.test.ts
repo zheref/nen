@@ -293,7 +293,7 @@ describe("resolveIdentities", () => {
     writeFileSync(
       join(decoy, "nen", "gates.json"),
       JSON.stringify({
-        version: 1,
+        $schema: "nen.gates/v1", version: 1,
         reviewers: [{ name: "decoy", login_pattern: { pattern: "decoy", ignoreCase: true } }],
         default_approvers: ["decoy"],
         base_reviewers: ["decoy"],
@@ -962,7 +962,8 @@ describe("prReady -- the checks-rollup distinction (zheref/nen#14, empty vs. unr
           headRefOid: "cafebabe",
           headRefName: "feature/x",
           baseRefName: "main",
-      baseRefOid: "basebase",
+          baseRef: { branchProtectionRule: null, rules: { nodes: [], pageInfo: { hasNextPage: false } } },
+          baseRefOid: "basebase",
           author: { login: "someone" },
           labels: { nodes: [] },
           reviewRequests: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
@@ -1312,7 +1313,7 @@ describe("prReady -- the happy path and the frozen --json contract", () => {
     const code = await prReady(input(), io, stubDeps(stubSource()));
     expect(code).toBe(0);
     const report = JSON.parse(out.join("\n")) as ReadyReport;
-    expect(report.contract).toBe("nen.pr.ready/v0.1");
+    expect(report.contract).toBe("nen.pr.ready/v1");
     expect(
       report.conjuncts.map(({ id, order, clause, title }) => ({ id, order, clause, title })),
     ).toEqual([
@@ -2297,7 +2298,7 @@ describe("prReady -- every nen/gates.json input is read at the PR's base (zheref
   // A delivery author nobody here is, so the CON-40 carve-out never fires.
   const DELIVERY = { author_pattern: { pattern: "^delivery-bot\\[bot\\]$", ignoreCase: false }, head_ref_prefixes: ["integration/"], labels: [] };
   const STRICT = {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     delivery: DELIVERY,
     reviewers: [{ name: "rev", login_pattern: { pattern: "^rev-bot\\[bot\\]$", ignoreCase: false } }],
     approval_policy: "review-round-only",
@@ -2312,7 +2313,7 @@ describe("prReady -- every nen/gates.json input is read at the PR's base (zheref
   };
   // A quorum of two over two bots, where only one has a round.
   const QUORUM_OF_TWO = {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     delivery: DELIVERY,
     reviewers: [
       { name: "alpha", login_pattern: { pattern: "^alpha\\[bot\\]$", ignoreCase: false } },
@@ -2429,7 +2430,7 @@ describe("prReady -- every nen/gates.json input is read at the PR's base (zheref
     for (const [label, text] of [
       ["unread key", JSON.stringify({ ...STRICT, future_stricter_rule: {} })],
       ["not JSON", "{ not json"],
-      ["unsupported version", JSON.stringify({ ...STRICT, version: 2 })],
+      ["unsupported version", JSON.stringify({ ...STRICT, $schema: "nen.gates/v1", version: 2 })],
     ] as const) {
       const { code, report } = await run(root, source(["intruder"], async (): Promise<string | null> => text));
       expect(code, label).toBe(1);
@@ -2514,7 +2515,7 @@ describe("prReady -- every nen/gates.json input is read at the PR's base (zheref
     // judged at 2025-01-01T00:00Z -- 60 minutes. The head declares a 120-minute
     // bound (not stalled); the base 30 (stalled).
     const exempt = (stallMinutes: number): Record<string, unknown> => ({
-      version: 1,
+      $schema: "nen.gates/v1", version: 1,
       delivery: DELIVERY,
       reviewers: [{ name: "bot", login_pattern: { pattern: "^bot\\[bot\\]$", ignoreCase: false }, bounded_policy_exempt: true }],
       approval_policy: "review-round-only",
@@ -2872,6 +2873,52 @@ describe("prReady -- review rounds counted against round_policy (zheref/nen#240)
     expect(text).toContain("timeline could not be read, so the review rounds requested of each reviewer are not counted");
   });
 
+  it.each([
+    { label: "capped, no event", capped: true, events: [], count: "0", blocker: true },
+    { label: "capped, out-of-verb event", capped: true, events: [requested("Copilot", "2024-12-31T23:50:00Z")], count: "1", blocker: false },
+    { label: "capped, unreadable history", capped: true, events: null, count: "?", blocker: false },
+    { label: "uncapped, no pending request", capped: false, events: [], count: null, blocker: false },
+  ])("reports request evidence for an owed Copilot round ($label) (#722)", async ({ capped, events, count, blocker }) => {
+    const base = stubSource();
+    let timelineReads = 0;
+    const source: PrStateSource = {
+      ...base,
+      pullRequestSnapshot: async (repo, pr): Promise<PullRequestSnapshot> => ({
+        ...(await base.pullRequestSnapshot(repo, pr)),
+        headObservedAt: "2024-12-31T23:55:00Z",
+      }),
+      timeline: async (): Promise<unknown[]> => {
+        timelineReads += 1;
+        if (events === null) throw new Error("HTTP 502");
+        return events;
+      },
+    };
+    const gates = gatesWith({
+      base_reviewers: ["copilot"],
+      round_quorum: { any_of: ["copilot"], minimum: 1 },
+      round_policy: capped ? CAPS.round_policy : {},
+    });
+    const { io, out } = capture();
+    const code = await prReady(
+      input({ values: { ...input().values, gates }, booleans: new Set(["explain"]) }),
+      io,
+      stubDeps(source),
+    );
+    expect(code).toBe(1);
+    expect(timelineReads).toBe(capped ? 1 : 0);
+    const text = out.join("\n");
+    expect(text).toMatch(/4 +FAILED +CON-32\(b\) +No configured reviewer's round owed/);
+    expect(text).toContain("cannot distinguish a delayed listing from an unrecorded request");
+    expect(text.includes("copilot: no request ever recorded, round owed")).toBe(blocker);
+    expect(text.includes("wait up to 25 min")).toBe(!blocker);
+    if (count === null) {
+      expect(text).toContain("pr ready skipped request history because neither round_policy.minRounds nor maxRounds is declared and no request is pending.");
+    } else {
+      expect(text).toContain(`copilot: requested ${count} of max 3`);
+      expect(text).not.toContain("pr ready skipped request history");
+    }
+  });
+
   it("N11: the stall bound, the round counts and the own-request reading share ONE timeline read", async () => {
     let timelineReads = 0;
     const base = threeRounds();
@@ -2907,7 +2954,10 @@ describe("prReady -- review rounds counted against round_policy (zheref/nen#240)
     expect("roundCounts" in report.meta).toBe(false);
     expect(timelineReads).toBe(0);
     const explained = capture();
-    await prReady(input({ booleans: new Set(["explain"]) }), explained.io, stubDeps(stubSource()));
+    const code = await prReady(input({ booleans: new Set(["explain"]) }), explained.io, stubDeps(source));
+    expect(code).toBe(0);
+    expect(timelineReads).toBe(0);
+    expect(explained.out.join("\n")).toContain("pr ready skipped request history");
     expect(explained.out.join("\n")).not.toContain("review rounds");
   });
 });
@@ -2943,7 +2993,8 @@ describe("prReady -- the rounds-owed row's own-request reading (zheref/nen#240)"
     expect(report.gateLine).toBe(
       "caller-supplied judgement (not an authoritative verdict): not-ready: a configured reviewer's round is still owed at the current head (CON-32b): sasuke (review requested, not yet posted)" +
         " — pending request only: no owed reviewer lacks a round at any head; each is owed because a review request for it is still pending (zheref/nen#240)" +
-        "; own-request: every pending request was made by zheref, the identity running this gate",
+        "; own-request: every pending request was made by zheref, the identity running this gate" +
+        " — reviewer evidence: sasuke: request registered, round pending and still owed. Next action: stop for the maintainer to restore a reviewer that can post the required round.",
     );
   });
 
@@ -2962,7 +3013,7 @@ describe("prReady -- the rounds-owed row's own-request reading (zheref/nen#240)"
       ),
     );
     const report = JSON.parse(out.join("\n")) as ReadyReport;
-    expect(report.gateLine).toMatch(/pending request only: .*\(zheref\/nen#240\)$/);
+    expect(report.gateLine).toMatch(/pending request only: .*\(zheref\/nen#240\) — reviewer evidence: sasuke: request registered/);
     expect(report.gateLine).not.toContain("own-request");
   });
 
@@ -3039,7 +3090,8 @@ describe("prReady -- the pending-request reading reads earlier-head round checks
     expect(row?.status).toBe("failed");
     expect(row?.reason).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): bisky (review requested, not yet posted)" +
-        " — pending request only: no owed reviewer lacks a round at any head; each is owed because a review request for it is still pending (zheref/nen#240)",
+        " — pending request only: no owed reviewer lacks a round at any head; each is owed because a review request for it is still pending (zheref/nen#240)" +
+        " — reviewer evidence: bisky: request registered, round pending and still owed. Next action: stop for the maintainer to restore a reviewer that can post the required round.",
     );
   });
 
@@ -3063,7 +3115,7 @@ describe("pr ready trusted aiReviewers policy (#408)", () => {
   const roots: string[] = [];
   afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
   const gates = (kind: "bot" | "human" | null = "bot", pattern = "^robot$"): Record<string, unknown> => ({
-    version: 1, reviewers: [{ name: "robot", ...(kind === null ? {} : { kind }), login_pattern: { pattern, ignoreCase: false } }],
+    $schema: "nen.gates/v1", version: 1, reviewers: [{ name: "robot", ...(kind === null ? {} : { kind }), login_pattern: { pattern, ignoreCase: false } }],
     base_reviewers: ["robot"], default_approvers: [], approval_policy: "review-round-only",
     round_quorum: { any_of: ["robot"], minimum: 1 },
     delivery: { author_pattern: { pattern: "^delivery$", ignoreCase: false }, head_ref_prefixes: ["delivery/"] },

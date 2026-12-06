@@ -48,7 +48,7 @@ function declare(script: string, extra: Readonly<Record<string, unknown>> = {}, 
   writeFileSync(
     join(repo, "nen", "contract.json"),
     JSON.stringify({
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       project: {
         lanes: { only: { stack: "placeholder-stack", cwd: "." } },
         defaultLane: "only",

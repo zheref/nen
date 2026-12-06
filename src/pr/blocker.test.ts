@@ -66,6 +66,16 @@ describe("nextBlocker -- the FIRST condition, fixed order, and nothing past it",
     expect(result.kind).toBe("red-check");
   });
 
+  it("names the latest cancellation when an older run succeeded", () => {
+    const check = { kind: "check_run" as const, name: "ci", status: "COMPLETED" as const, completedAt: null, detailsUrl: null };
+    const result = nextBlocker(IDENTITIES, snapshot({ checks: [
+      { ...check, conclusion: "SUCCESS", startedAt: "2026-01-01T10:00:00Z" },
+      { ...check, conclusion: "CANCELLED", startedAt: "2026-01-01T11:00:00Z" },
+    ] }));
+    expect(result.kind).toBe("red-check");
+    expect(result.detail).toContain("ci=CANCELLED");
+  });
+
   it("a draft is a blocker of its own, ahead of the checks (zheref/nen#331)", () => {
     const base = snapshot();
     const result = nextBlocker(IDENTITIES, { ...base, pr: { ...base.pr, isDraft: true } });

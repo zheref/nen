@@ -26,6 +26,7 @@
 // `core.autocrlf=false`, `protocol.file.allow=always`, git >= 2.31, and a loud
 // SKIP where no usable git is on PATH.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
@@ -38,7 +39,7 @@ import { samePath } from "../canon/paths.js";
 import { defaultSeams } from "../seam/exec.js";
 import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
-import { KEY_FILE, MANIFEST_CONTRACT, MANIFEST_CONTRACT_V1, MANIFEST_FILE, WORKTREE_CONTRACT } from "./worktree.js";
+import { KEY_FILE, MANIFEST_CONTRACT, MANIFEST_FILE, WORKTREE_CONTRACT } from "./worktree.js";
 
 const PINNED = ["-c", "core.autocrlf=false", "-c", "protocol.file.allow=always"];
 
@@ -771,7 +772,7 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
     expect(back.out).toContain("recreated");
   });
 
-  it("--json is the nen.wc.worktree/v0.1 contract, in its key order", async () => {
+  it("--json is the nen.wc.worktree/v1 contract, in its key order", async () => {
     const w = await worldWithWorktree();
     const run = await wc([...KG, ...COPY], w.C, true);
     expect(run.code, run.err).toBe(0);
@@ -890,7 +891,7 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
   it("a v0.1 record's entries are kept as unverifiable, and the record is rewritten as v0.2 (N3)", async () => {
     const w = await worldWithWorktree();
     const sha256 = createHash("sha256").update(readFileSync(join(w.W, SECRET))).digest("hex");
-    writeFileSync(join(w.gitDir, MANIFEST_FILE), JSON.stringify({ contract: MANIFEST_CONTRACT_V1, copies: [{ path: SECRET, sha256 }] }));
+    writeFileSync(join(w.gitDir, MANIFEST_FILE), JSON.stringify({ contract: LEGACY_STATE_IDS.worktreeCopiesSha, copies: [{ path: SECRET, sha256 }] }));
     const run = await wc(KG, w.C, true);
     expect(run.code, run.err).toBe(0);
     expect(run.doc["kept"]).toEqual([{ path: SECRET, reason: "unverifiable record" }]);

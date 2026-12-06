@@ -131,6 +131,141 @@ describe("nen wake verify", () => {
     expect(result.out.join("\n")).toMatch(/redrive/);
   });
 
+  it.each([
+    { write: false, active: false, moved: false, reruns: 0 },
+    { write: true, active: false, moved: false, reruns: 1 },
+    { write: true, active: true, moved: false, reruns: 0 },
+    { write: true, active: false, moved: true, reruns: 0 },
+    { write: true, active: false, moved: false, wrongPr: true, reruns: 0 },
+    { write: true, active: false, moved: false, lateSibling: true, reruns: 0 },
+  ])("scopes cancellation recovery to one current-head run (%j)", async ({ write, active, moved, wrongPr, lateSibling, reruns }) => {
+    const head = "a".repeat(40);
+    const fixturePr = { ...JSON.parse(openPr)[0], state: "open" };
+    const candidate = {
+      ...JSON.parse(runsWithSwallow).workflow_runs[0], conclusion: "cancelled",
+      head_sha: head, head_branch: "feature/x", head_repository: { id: 1 },
+      pull_requests: [{ number: wrongPr ? 8 : 7 }],
+    };
+    let reads = 0;
+    let runReads = 0;
+    const mutations: string[][] = [];
+    const result = await capture(
+      ["wake", "verify", "--repo-slug", "o/r", "--now", "2026-01-01T00:00:00Z", "--author-pattern", "bankai", "--pr", "7", "--run-id", "100", ...(write ? ["--run"] : [])],
+      (command, args): CommandResult => {
+        const joined = args.join(" ");
+        if (joined.includes("/pulls/7")) {
+          reads += 1;
+          return ok(JSON.stringify({ ...fixturePr, head: { ...fixturePr.head, sha: moved && reads > 1 ? "b".repeat(40) : head } }));
+        }
+        if (joined.includes("/actions/runs/100")) return ok(JSON.stringify(candidate));
+        if (joined.includes("/actions/workflows/5/runs")) {
+          runReads += 1;
+          const siblings = active || (lateSibling && runReads > 1)
+            ? [{ ...candidate, id: 200, conclusion: null, status: "queued" }] : [];
+          return ok(JSON.stringify([{ workflow_runs: siblings }]));
+        }
+        if (joined.includes("/comments") && !args.includes("-f")) return ok("[[]]");
+        mutations.push([command, ...args]);
+        return ok("");
+      },
+    );
+    expect(result.code).toBe(0);
+    expect(mutations.filter((call) => call.join(" ").startsWith("gh run rerun")).length).toBe(reruns);
+    if (!write) {
+      expect(mutations).toEqual([]);
+      expect(result.out.join("\n")).toContain("redrive");
+    }
+  });
+
+  const verifyArgs = ["wake", "verify", "--repo-slug", "o/r", "--now", "2026-01-01T00:00:00Z", "--author-pattern", "bankai"];
+  const selectedArgs = [...verifyArgs, "--pr", "7", "--run-id", "100", "--run", "--json"];
+  const selectedPr = {
+    ...JSON.parse(openPr)[0],
+    state: "open",
+    head: { ref: "feature/x", sha: "a".repeat(40), repo: { id: 1 } },
+  };
+  const cancelledRun = {
+    ...JSON.parse(runsWithSwallow).workflow_runs[0],
+    conclusion: "cancelled",
+    head_sha: selectedPr.head.sha,
+    head_branch: selectedPr.head.ref,
+    head_repository: { id: 1 },
+    pull_requests: [{ number: 7 }],
+  };
+
+  it.each([
+    { selection: ["--pr", "7"] },
+    { selection: ["--run-id", "100"] },
+    { selection: ["--pr", "0", "--run-id", "100"] },
+    { selection: ["--pr", "7", "--run-id", "1.5"] },
+  ])("rejects an invalid PR and run selection $selection before reading GitHub", async ({ selection }) => {
+    const result = await capture([...verifyArgs, ...selection], (command, args) => {
+      throw new Error(`unexpected call: ${command} ${args.join(" ")}`);
+    }, "scripted");
+
+    expect(result.code).toBe(2);
+    expect(result.err.join("\n")).toContain("--pr and --run-id must be supplied together as positive integers.");
+  });
+
+  it.each([
+    { label: "closed", overrides: { state: "closed" } },
+    { label: "a draft", overrides: { draft: true } },
+    { label: "from a fork", overrides: { head: { ...selectedPr.head, repo: { id: 2 } } } },
+    { label: "by an unmatched author", overrides: { user: { login: "someone-else" } } },
+  ])("takes no action when the selected PR is $label", async ({ overrides }) => {
+    const result = await capture(selectedArgs, (command, args) => {
+      if (command === "gh" && args.at(-1) === "repos/o/r/pulls/7") {
+        return ok(JSON.stringify({ ...selectedPr, ...overrides }));
+      }
+      throw new Error(`unexpected call: ${command} ${args.join(" ")}`);
+    });
+
+    expect(result.code).toBe(0);
+    expect(result.out).toHaveLength(1);
+    expect(JSON.parse(result.out[0]!)).toMatchObject({ dryRun: false, scanned: 0, results: [], warnings: [] });
+  });
+
+  it.each([
+    { label: "completed successfully", overrides: { conclusion: "success" }, history: null,
+      warning: "#7: run 100 is not a cancelled or never-executed run on the current head." },
+    { label: "belongs to a previous head", overrides: { head_sha: "b".repeat(40) }, history: null,
+      warning: "#7: run 100 is not a cancelled or never-executed run on the current head." },
+    { label: "has a capped workflow history", overrides: {}, history: 1000,
+      warning: "#7: GitHub capped the workflow history. Active siblings could not be ruled out." },
+  ])("warns and takes no action when the selected run $label", async ({ overrides, history, warning }) => {
+    const result = await capture(selectedArgs, (command, args) => {
+      const path = args.at(-1);
+      if (path === "repos/o/r/pulls/7") return ok(JSON.stringify(selectedPr));
+      if (path === "repos/o/r/actions/runs/100") return ok(JSON.stringify({ ...cancelledRun, ...overrides }));
+      if (history !== null && path === "repos/o/r/actions/workflows/5/runs?branch=feature%2Fx&per_page=100") {
+        return ok(JSON.stringify(Array.from({ length: history / 100 }, (_, page) => ({
+          workflow_runs: Array.from({ length: 100 }, (_, offset) => ({ ...cancelledRun, id: page * 100 + offset + 200 })),
+        }))));
+      }
+      throw new Error(`unexpected call: ${command} ${args.join(" ")}`);
+    });
+
+    expect(result.code).toBe(0);
+    expect(result.out).toHaveLength(1);
+    expect(JSON.parse(result.out[0]!)).toMatchObject({ dryRun: false, scanned: 1, results: [], warnings: [warning] });
+  });
+
+  it.each([
+    { label: "only cancellations", response: { workflow_runs: [cancelledRun] } },
+    { label: "no workflow runs field", response: {} },
+  ])("the default sweep skips a PR with $label", async ({ response }) => {
+    const result = await capture([...verifyArgs, "--run", "--json"], (command, args) => {
+      const path = args.at(-1);
+      if (path === "repos/o/r/pulls?state=open&per_page=100") return ok(openPr);
+      if (path === "repos/o/r/actions/runs?branch=feature%2Fx&per_page=50") return ok(JSON.stringify(response));
+      throw new Error(`unexpected call: ${command} ${args.join(" ")}`);
+    });
+
+    expect(result.code).toBe(0);
+    expect(result.out).toHaveLength(1);
+    expect(JSON.parse(result.out[0]!)).toMatchObject({ dryRun: false, scanned: 1, results: [], warnings: [] });
+  });
+
   it("redrives a swallowed run and posts the FULL, conclusion-selected body when --run is given", async () => {
     const calls: string[][] = [];
     const result = await capture(

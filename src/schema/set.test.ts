@@ -65,7 +65,7 @@ describe("nen schema set -- the write", () => {
     expect(result.code).toBe(0);
     expect(read(root)).toBe(WORKFLOW.replace('"monitor": { "maxCycles": 20, "pollSeconds": 300 }', '"monitor": { "maxCycles": 20, "pollSeconds": 300, "note": "kept" }'));
     const doc = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
-    expect(doc).toMatchObject({ contract: "nen.schema.set/v0.1", ok: true, file: "nen/workflow.json", pointer: "/monitor/note", op: "add", before: null, after: "kept", changed: true, dryRun: false, written: true, failure: null });
+    expect(doc).toMatchObject({ contract: "nen.schema.set/v1", ok: true, file: "nen/workflow.json", pointer: "/monitor/note", op: "add", before: null, after: "kept", changed: true, dryRun: false, written: true, failure: null });
   });
 
   it("--json carries { file, pointer, before, after, written } on a replace", async () => {

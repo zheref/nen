@@ -5,7 +5,7 @@ import { delimiter, isAbsolute, join, resolve } from "node:path";
 import type { Seams } from "../seam/exec.js";
 import { archiveBinary } from "./archive.js";
 export type Download = (url:URL, maxBytes:number)=>Promise<Buffer>;
-export const TOOL_INSTALL_CONTRACT="nen.tool.install/v0.1";
+export const TOOL_INSTALL_CONTRACT="nen.tool.install/v1";
 export interface ToolInstallResult {readonly contract:typeof TOOL_INSTALL_CONTRACT;readonly host:string;readonly tool:string|null;readonly version:string|null;readonly verdict:"installed"|"unchanged"|"not-scanned"|"refused";readonly exit:0|1|2|3;readonly path:string|null;readonly check:string;readonly detail:string;readonly cleanupWarning?:string}
 interface Declaration {tool:string;version:string;checksumsUrl:string;assetUrlTemplate:string;assets:Record<string,string>;versionArgv:string[]}
 function record(value:unknown):Record<string,unknown>{if(value===null || typeof value!=="object" || Array.isArray(value))throw new Error("declaration must be an object");return value as Record<string,unknown>;}

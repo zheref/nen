@@ -20,7 +20,7 @@
 // THE DRIFT IS GUARDED, NOT TRUSTED. version.test.ts reads package.json from the
 // repo root and asserts the two agree, so the duplication costs one test and can
 // never ship out of step. Bump BOTH in the same commit.
-export const VERSION = "0.31.0";
+export const VERSION = "1.0.0";
 
 // THE LOWEST `dependency.minimum` PIN THIS BUILD SATISFIES -- `MAJOR.MINOR`,
 // spelled the way a declaration spells the pin it is compared against.
@@ -53,9 +53,12 @@ export const VERSION = "0.31.0";
 // release that declares breaking notes has not moved this to its own minor, so
 // the duplication costs one test and can never ship out of step with the prose
 // it summarises. Set it in the SAME commit as `VERSION` whenever it moves.
-export const COMPATIBLE_MINOR_FLOOR = "0.31";
+export const COMPATIBLE_MINOR_FLOOR = "1.0";
 
 // The binary's own name, used in usage text, error prefixes and the octokit
 // user-agent. Not a persona and not taxonomy: it is this executable's identity,
 // which is the one name a binary is allowed to know.
 export const PROGRAM = "nen";
+
+// Shared guidance for schema and toolchain refusals at the 1.0 cut.
+export const V1_REPIN = "Repin to '1.0' (dependency.minimum) and 'v1.0.0' (dependency.pinned_ref). In the same PR, rename Nen $schema values to /v1 and add '$schema': 'nen.gates/v1' wherever nen/gates.json exists, keeping its integer version at 1.";

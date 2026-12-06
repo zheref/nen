@@ -45,7 +45,7 @@ import {
   type ResolvedSide,
 } from "./resolve.js";
 
-export const RESOLVE_CONTRACT = "nen.direct.resolve/v0.1";
+export const RESOLVE_CONTRACT = "nen.direct.resolve/v1";
 
 function sideRow(label: string, side: ResolvedSide): string[] {
   const where = side.surface === null ? "-" : `${side.surface}${side.tier === null ? "" : `/${side.tier}`}`;

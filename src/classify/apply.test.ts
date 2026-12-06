@@ -344,7 +344,7 @@ describe("nen classify apply --run", () => {
     );
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out.join("\n"))).toEqual({
-      contract: "nen.classify.apply/v0.1",
+      contract: "nen.classify.apply/v1",
       target: SLUG,
       run: true,
       ledger: join(repo, ".nen", "label-ledger.jsonl"),

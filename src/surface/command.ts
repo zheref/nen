@@ -66,10 +66,10 @@ import { findSurface, SURFACES, surfaceNames, type SurfaceRow } from "./rules.js
 import { CAPABILITIES, capabilityNames, findCapabilities, renderCapabilities } from "./capabilities.js";
 import { runMarker } from "./marker.js";
 
-export const GENERATE_CONTRACT = "nen.surface.mirror.generate/v0.1";
-export const CHECK_CONTRACT = "nen.surface.mirror.check/v0.1";
-export const CHECK_INSTALLED_CONTRACT = "nen.surface.mirror.check-installed/v0.1";
-export const CHECK_PLUGIN_CONTRACT = "nen.surface.mirror.check-plugin/v0.1";
+export const GENERATE_CONTRACT = "nen.surface.mirror.generate/v1";
+export const CHECK_CONTRACT = "nen.surface.mirror.check/v1";
+export const CHECK_INSTALLED_CONTRACT = "nen.surface.mirror.check-installed/v1";
+export const CHECK_PLUGIN_CONTRACT = "nen.surface.mirror.check-plugin/v1";
 
 /**
  * The surface whose aliases the SOURCE personas carry in `model:` when the
@@ -793,13 +793,13 @@ function runCapabilities(context: CommandContext): number {
   const name = context.args.values["surface"] ?? null;
   if (name === null) {
     const lines = CAPABILITIES.flatMap((row): string[] => [...renderCapabilities(row), ""]);
-    emit(context.io, context.json, { contract: "nen.surface.capabilities/v0.1", surfaces: CAPABILITIES }, lines);
+    emit(context.io, context.json, { contract: "nen.surface.capabilities/v1", surfaces: CAPABILITIES }, lines);
     return 0;
   }
   const row = findCapabilities(name);
   if (row === undefined) {
     throw new VerbUsageError(`unknown surface '${name}'. This build knows: ${capabilityNames().join(", ")}.`);
   }
-  emit(context.io, context.json, { contract: "nen.surface.capabilities/v0.1", ...row }, renderCapabilities(row));
+  emit(context.io, context.json, { contract: "nen.surface.capabilities/v1", ...row }, renderCapabilities(row));
   return 0;
 }

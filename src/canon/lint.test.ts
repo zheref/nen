@@ -17,6 +17,12 @@ import { exemptQuoted, MAX_LINT_FILE_BYTES, parseLintContract, readingClauses, w
 import { parseDoc } from "./markdown.js";
 
 const CONTRACT = join(process.cwd(), "src", "canon", "fixtures", "prose.lint.json");
+it("refuses a legacy prose lint schema and names nen.prose-lint/v1", () => {
+  const current = JSON.parse(readFileSync(CONTRACT, "utf8")) as Record<string, unknown>;
+  expect(() => parseLintContract({ ...current, $schema: "nen.prose-lint/v0.1" }, "prose.lint.json"))
+    .toThrow(/\$schema.*nen\.prose-lint\/v1/);
+});
+
 const scratch = mkdtempSync(join(tmpdir(), "nen-canon-lint-"));
 afterAll((): void => rmSync(scratch, { recursive: true, force: true }));
 let n = 0;
@@ -304,7 +310,7 @@ describe("nen canon lint -- advisory rules", () => {
     const r = await lint(root, [], true);
     expect(r.code, r.stderr).toBe(0);
     const j = JSON.parse(r.stdout) as { contract: string; advisory: { rule: string }[]; counts: Record<string, { new: number }> };
-    expect(j.contract).toBe("nen.canon.lint/v0.1");
+    expect(j.contract).toBe("nen.canon.lint/v1");
     expect(Object.keys(j)).toEqual(["contract", "root", "rules", "baseline", "base", "files", "exit", "counts", "findings", "advisory", "staleBaseline", "grownBaseline", "notice"]);
     for (const rule of ["PL-07", "PL-08", "PL-09", "PL-10"]) expect(j.advisory.some((f): boolean => f.rule === rule), rule).toBe(true);
     expect(j.counts["PL-09"]?.new).toBe(0);

@@ -4,7 +4,7 @@
 // network, no gh, no git: the seam this module is built around exists
 // precisely so this file can drive it with plain objects.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -643,6 +643,69 @@ describe("fetchPrState -- check-rollup pagination is wired in, and fails closed"
   });
 });
 
+describe("fetchPrState -- Actions history for required checks", () => {
+  const contexts = [{ name: "ci / build", appId: null }];
+
+  it("reads the judged head and carries its workflow runs and required contexts in state", async () => {
+    const runs = [{ id: 42, head_sha: "deadbeef", conclusion: "cancelled" }];
+    const headWorkflowRuns = vi.fn(async () => runs);
+    const headObservedAt = "2025-06-01T11:00:00Z";
+    const source = stubSource({
+      pullRequestSnapshot: async () => snapshot({ requiredCheckContexts: contexts, headObservedAt }),
+      headWorkflowRuns,
+    });
+
+    const result = await fetchPrState(source, REPO, 7, baseOptions());
+
+    expect(headWorkflowRuns).toHaveBeenCalledExactlyOnceWith(REPO, "deadbeef");
+    expect(result).toMatchObject({
+      ok: true,
+      state: { head_observed_at: headObservedAt, required_check_contexts: contexts, required_workflow_runs: runs },
+    });
+  });
+
+  it.each([
+    { label: "throws", headWorkflowRuns: async (): Promise<never> => { throw new Error("403 actions:read"); } },
+    { label: "is absent" },
+  ])("reports null workflow history when the source method $label", async ({ headWorkflowRuns }) => {
+    const source = stubSource({
+      pullRequestSnapshot: async () => snapshot({ requiredCheckContexts: contexts }),
+      ...(headWorkflowRuns === undefined ? {} : { headWorkflowRuns }),
+    });
+
+    const result = await fetchPrState(source, REPO, 7, baseOptions());
+
+    expect(result).toMatchObject({
+      ok: true,
+      state: { required_check_contexts: contexts, required_workflow_runs: null },
+    });
+  });
+
+  it.each([
+    { label: "empty", required: [] },
+    { label: "unreadable", required: null },
+    { label: "omitted", required: undefined },
+  ])("skips the Actions read when required contexts are $label", async ({ required }) => {
+    const headWorkflowRuns = vi.fn(async () => []);
+    const source = stubSource({
+      pullRequestSnapshot: async () => snapshot(required === undefined ? {} : { requiredCheckContexts: required }),
+      headWorkflowRuns,
+    });
+
+    const result = await fetchPrState(source, REPO, 7, baseOptions());
+
+    expect(headWorkflowRuns).not.toHaveBeenCalled();
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.reason);
+    if (required === undefined) {
+      expect(result.state).not.toHaveProperty("required_check_contexts");
+      expect(result.state).not.toHaveProperty("required_workflow_runs");
+    } else {
+      expect(result.state).toMatchObject({ required_check_contexts: required, required_workflow_runs: [] });
+    }
+  });
+});
+
 describe("fetchPrState -- the draft flag (zheref/nen#331)", () => {
   it("carries GraphQL's isDraft into the state as is_draft, which row 1 refuses", async () => {
     const base = snapshot();
@@ -1187,7 +1250,7 @@ describe("earlierRoundCheckWanted -- the narrowing that keeps the walk at zero c
 
   it("wants nothing when no declared reviewer has a round_check_pattern", () => {
     const plain = parseGateIdentities("/f/nen/gates.json", {
-      version: 1,
+      $schema: "nen.gates/v1", version: 1,
       reviewers: [{ name: "a", login_pattern: { pattern: "^a$", ignoreCase: true } }],
       default_approvers: ["a"],
       base_reviewers: ["a"],

@@ -150,6 +150,27 @@ const DELIVERY_REVIEWS: Review[] = [
 // --- latestChecks ------------------------------------------------------------
 
 describe("latestChecks", () => {
+  it.each([false, true])("judges a cancellation ahead of a success with either input order (equal times: %s)", (equalTimes) => {
+    const success = checkRun({
+      name: "ci / build",
+      status: "COMPLETED",
+      conclusion: "SUCCESS",
+      startedAt: "2025-06-01T10:00:00Z",
+      completedAt: "2025-06-01T10:01:00Z",
+    });
+    const cancelled = checkRun({
+      ...success,
+      conclusion: "CANCELLED",
+      startedAt: equalTimes ? success.startedAt : null,
+      completedAt: equalTimes ? success.completedAt : null,
+    });
+
+    expect(latestChecks([success, cancelled], "judge-latest")).toEqual([cancelled]);
+    expect(latestChecks([cancelled, success], "judge-latest")).toEqual([cancelled]);
+    expect(latestChecks([success, cancelled])).toEqual([success]);
+    expect(latestChecks([cancelled, success])).toEqual([success]);
+  });
+
   it("discards a CANCELLED attempt that started AFTER the SUCCESS -- concurrency retires the superseded run, it is not a verdict", () => {
     // The live shape observed on bankai-core#577's own head: five overlapping
     // runs inside 90s, so `kisuke / probe / probe` has a SUCCESS started
@@ -444,7 +465,7 @@ describe("checksAllGreen (CON-32a)", () => {
     ).toBe(false);
   });
 
-  it("is true when a check name has any non-CANCELLED attempt at the head, whichever started last (regression)", () => {
+  it("blocks when cancellation is the latest attempt at head (#659)", () => {
     expect(
       checksAllGreen([
         checkRun({
@@ -458,7 +479,7 @@ describe("checksAllGreen (CON-32a)", () => {
           startedAt: "2026-08-22T23:03:19Z",
         }),
       ]),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("is false when every attempt for a name was CANCELLED -- a cancellation carries no verdict (bankai-core#698)", () => {
@@ -1375,6 +1396,19 @@ describe("pendingRounds (CON-32b owed limb)", () => {
     expect(owed).toEqual([]);
   });
 
+  it("#728: still credits a review check's SUCCESS after a newer cancellation", () => {
+    const inputs = rounds({
+      checks: [
+        checkRun({ name: "bisky / review", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-08-22T10:00:00Z" }),
+        checkRun({ name: "bisky / review", status: "COMPLETED", conclusion: "CANCELLED", startedAt: "2026-08-22T11:00:00Z" }),
+      ],
+    });
+
+    expect(checksAllGreen(inputs.checks)).toBe(false);
+    expect(pendingRounds(BANKAI, inputs, "h", ["bisky"], "strict")).toEqual([]);
+    expect(roundsAtHead(BANKAI, inputs, "h", ["bisky"])).toEqual([{ reviewer: "bisky", via: "round-check" }]);
+  });
+
   it("a still-running 'bisky / review' check does NOT satisfy bisky's round", () => {
     const owed = pendingRounds(BANKAI,
       rounds({
@@ -2240,7 +2274,7 @@ describe("names are data -- the same predicates against a different vocabulary",
       checkRun({ name: "anything", conclusion: "CANCELLED", startedAt: "2026-01-01T00:00:01Z" }),
     ];
     expect(latestChecks(entries).length).toBe(1);
-    expect(checksAllGreen(entries)).toBe(true);
+    expect(checksAllGreen(entries)).toBe(false);
     expect(cancelledLatestReport(latestChecks(entries))).toEqual({
       cancelled: [],
       failing: [],

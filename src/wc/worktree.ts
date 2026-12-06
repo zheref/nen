@@ -80,6 +80,7 @@
 // (or, under --dry-run, the plan); 2 a refusal, its reason on stderr; 1 a git
 // step or a write that FAILED part-way, the message saying where.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { createHmac, randomBytes } from "node:crypto";
 import {
   closeSync,
@@ -105,10 +106,9 @@ import { plainLine } from "../cli/plain.js";
 import { GIT, outputLines, redactRemoteCredentials, type Seams } from "../seam/exec.js";
 import { rawLines } from "../seam/lines.js";
 
-export const WORKTREE_CONTRACT = "nen.wc.worktree/v0.1";
-export const MANIFEST_CONTRACT = "nen.wc.worktree.copies/v0.2";
+export const WORKTREE_CONTRACT = "nen.wc.worktree/v1";
+export const MANIFEST_CONTRACT = "nen.wc.worktree.copies/v1";
 /** The plain-sha256 record v0.1 wrote; its entries cannot be verified and are kept. */
-export const MANIFEST_CONTRACT_V1 = "nen.wc.worktree.copies/v0.1";
 
 /** Where every managed worktree lives, relative to core. */
 export const WORKTREES_DIR = ".nen/worktrees";
@@ -507,7 +507,7 @@ export interface RecordEntry {
 
 interface Manifest {
   readonly copies: readonly RecordEntry[];
-  /** True when the record on disk was v0.1: it is rewritten as v0.2. */
+  /** True when the record on disk was v0.1: a normal rewrite uses v1. */
   readonly legacy: boolean;
 }
 
@@ -520,8 +520,9 @@ export function parseManifest(text: string, where: string): Manifest {
     throw new WorktreeStepError(`the copy record '${where}' is not JSON (${(error as Error).message}); nen will not decide what to remove from a record it cannot read`);
   }
   const record = doc as { contract?: unknown; copies?: unknown };
-  const legacy = typeof doc === "object" && doc !== null && record.contract === MANIFEST_CONTRACT_V1;
-  if (typeof doc !== "object" || doc === null || (record.contract !== MANIFEST_CONTRACT && !legacy) || !Array.isArray(record.copies)) {
+  // Legacy copy manifests are read as before. Normal writes use the v1 id.
+  const legacy = typeof doc === "object" && doc !== null && record.contract === LEGACY_STATE_IDS.worktreeCopiesSha;
+  if (typeof doc !== "object" || doc === null || (record.contract !== MANIFEST_CONTRACT && record.contract !== LEGACY_STATE_IDS.worktreeCopiesHmac && !legacy) || !Array.isArray(record.copies)) {
     throw new WorktreeStepError(`the copy record '${where}' is not a ${MANIFEST_CONTRACT} document`);
   }
   const copies: RecordEntry[] = [];

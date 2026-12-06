@@ -1,4 +1,5 @@
 {
+  "$schema": "nen.gates/v1",
   "$comment": "TEST FIXTURE (zheref/nen#338) -- the $-metadata guarantee. Every object in this file carries a $-prefixed key named after its own first key and a $note of a different JSON type, so each loader is proved to ignore them as data; declarations.test.ts loads it beside a copy with every $ key stripped and requires the same model. Derived from bankai-repo/nen/gates.json.",
   "$version": "metadata named after 'version'",
   "version": 1,

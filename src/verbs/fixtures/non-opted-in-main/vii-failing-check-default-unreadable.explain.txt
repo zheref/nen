@@ -4,9 +4,10 @@ aiReviewers required; base basebase: required (workflow file absent); default ti
 
   head cafebabe · reviewers sasuke,tenma,copilot · approvers sasuke,tenma
   policy bounded · delivery PR no · identities <GATES> (--gates, the caller's file)
-  decided by nen 0.31.0 (/opt/nen/nen-linux-x64) at 2025-01-01T00:00:00Z
+  decided by nen 1.0.0 (/opt/nen/nen-linux-x64) at 2025-01-01T00:00:00Z
   note: could not confirm the pull request's base declares no exclusion: the pull request's base could not be read (HTTP 502: upstream) at acme/widget@basebase:nen/gates.json. No declared exclusion was applied; every check counts on CON-32(a).
   note: could not confirm the default-branch tip declares no exclusion: the default-branch tip could not be read (HTTP 502: upstream) at acme/widget@basebase:nen/gates.json. No declared exclusion was applied; every check counts on CON-32(a).
+  pr ready skipped request history because neither round_policy.minRounds nor maxRounds is declared and no request is pending.
   CHECK ci / build: FAILURE
 
   The gate is a CONJUNCTION. Every row is evaluated; the verdict is ready only
