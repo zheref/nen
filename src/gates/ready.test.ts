@@ -1735,6 +1735,16 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     expect(evaluation.line.split("Next action:")[1]).toMatch(next);
   });
 
+  it("identifies a failed reviewer when no separate reviewer fact is available", () => {
+    const evaluation = evaluateReady(DECLARATION_ALONE, readyState({
+      reviewers: "bugbot",
+      checks: [greenCheck(), { name: "Cursor Bugbot", status: "COMPLETED", conclusion: "CANCELLED" }],
+      reviews: [],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("reviewer: bugbot");
+    expect(evaluation.line.split("Next action:")).toHaveLength(2);
+  });
+
   it.each(["CANCELLED", "ACTION_REQUIRED"])("prints one next action for a terminal %s reviewer check", (conclusion) => {
     const evaluation = evaluateReady(OWN, readyState({
       head_observed_at: "2025-06-01T11:15:00Z",
