@@ -12,7 +12,7 @@ placement; remote-head verification remains pending, and when the commit or a re
 local, destination/overwrite checks remain pending too. The displayed state is
 conditional on those checks passing on the real run.
 
-PR dry runs require Git 2.44 or newer and disable lazy fetch for all reads.
+PR dry runs require Git 2.45 or newer and disable lazy fetch for all reads.
 PR reads and placement ignore local replacement objects. Fetches suppress
 configured ref mappings, tag following, pruning, recursive submodule fetching
 and automatic maintenance; the scratch ref is removed before placement.
