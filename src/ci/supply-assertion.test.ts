@@ -1,6 +1,6 @@
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { makeTempDir } from "../testing/tempdir.js";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -16,7 +16,7 @@ const hasBash = spawnSync("bash", ["--version"], { stdio: "ignore" }).status ===
 // Execute the real workflow shell with only the test runner replaced. Bun still
 // reads the actual report, so missing and malformed artifacts exercise that boundary.
 function run(report: string | undefined, testExit = 0): SpawnSyncReturns<string> {
-  const cwd = mkdtempSync(join(tmpdir(), "nen-supply-assertion-"));
+  const cwd = makeTempDir("nen-supply-assertion-");
   try {
     if (report !== undefined) writeFileSync(join(cwd, "vitest-supply.json"), report);
     return spawnSync("bash", ["-c", `
