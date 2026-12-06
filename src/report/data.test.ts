@@ -259,7 +259,7 @@ describe("nen report data refuses rather than reporting an empty answer", () => 
   it("refuses a subcommand it has not got, naming the ones it has", async () => {
     const captured = await capture(["report", "publish"], []);
     expect(captured.code).toBe(2);
-    expect(captured.err.join("\n")).toMatch(/unknown 'report' subcommand 'publish'\. Known: data, render, mermaid, check\./);
+    expect(captured.err.join("\n")).toMatch(/unknown 'report' subcommand 'publish'\. Known: data, render, mermaid, check, desk\./);
   });
 });
 
