@@ -94,7 +94,7 @@ export function aheadGitEnv(seams: Seams): Readonly<Record<string, string | unde
 
 /**
  * The argv of every git call this verb makes. `--no-lazy-fetch` is passed as
- * well as GIT_NO_LAZY_FETCH because git honours the variable only from 2.44
+ * well as GIT_NO_LAZY_FETCH because git honours the variable only from 2.45
  * (the option arrived in the same release): an older git would ignore the
  * variable and fetch, but it REFUSES the option -- so it fails closed, and
  * {@link gitFloorRefusal} names the floor (hanten round 2).
@@ -104,7 +104,7 @@ export function aheadGitArgv(root: string, args: readonly string[]): readonly st
 }
 
 /** The git version this verb needs: the first that honours --no-lazy-fetch. */
-export const AHEAD_GIT_FLOOR = "2.44";
+export const AHEAD_GIT_FLOOR = "2.45";
 
 /** The reason an older git refused `--no-lazy-fetch`, or null when it did not. */
 export function gitFloorRefusal(result: CommandResult): string | null {

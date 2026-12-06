@@ -2187,6 +2187,10 @@ describe("izanami's read-only row for wc ahead is tied to doAhead's refusals (zh
   });
 });
 
+it("classifies the desk starter as read-only", () => {
+  expect(classifyCommand("nen report desk --row pr#1").classification).toBe("read-only");
+});
+
 describe("goal commands are read-only only without local writes", () => {
   it("permits ordinary checks but refuses freeze and hook state writes", () => {
     expect(classifyCommand("nen goal check --spec goal.json").classification).toBe("read-only");

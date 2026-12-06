@@ -12,7 +12,7 @@ repository — the two are the same program, and every example below is written
 with the `nen` spelling. This document covers the binary this repository
 builds — `nen --version` names it, and [CHANGELOG.md](../CHANGELOG.md) says
 what each version changed: 52 command
-families, 195 verbs, every flag checked against that binary.
+families, 196 verbs, every flag checked against that binary.
 
 ## Conventions
 
@@ -1089,7 +1089,7 @@ job that already has one `nen` and wants a pinned second one.
 
 [Goal freeze](#nen-goal-freeze) captures a session scope; [goal check](#nen-goal-check) evaluates it.
 
-All 195 verbs, grouped as the README groups them. **Reads** is what a
+All 196 verbs, grouped as the README groups them. **Reads** is what a
 verb actually opens — a taxonomy file under `--repo`, a caller-supplied
 file, `git`, or GitHub through `gh`; it is the fastest way to tell which
 verbs need a token and which run offline. Every verb accepts the global
@@ -1186,6 +1186,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`tag`](#family-tag) | [`nen tag cut`](#nen-tag-cut) | cut an annotated git tag pinned at an explicit SHA, never auto-pushed | git (tag/ls-remote/merge-base; --push also reaches origin) | yes |
 | [`fanout`](#family-fanout) | [`nen fanout compute`](#nen-fanout-compute) | which registered consumers (nen/repos.json) are affected by workflows changed in a release range | nen/repos.json, git diff, .github/workflows/ | yes |
 | [`fanout`](#family-fanout) | [`nen fanout record`](#nen-fanout-record) | the same computation, appended to an audit ledger file | nen/repos.json, git diff, .github/workflows/, ledger file | yes |
+| [`report`](#family-report) | [`nen report desk`](#nen-report-desk) | print a valid starting desk with typed optional fields and example judgement | no reads or writes | yes |
 | [`report`](#family-report) | [`nen report data`](#nen-report-data) | one document describing a branch against a base: commits, changed files (with a caller-supplied tier), the evidence seam, the lane's coverage report if it is on disk, the build proof, the last recorded stop, and -- only when one of the five register flags is given -- the issues and pull requests the effort is about; then where the effort is (worktree, stage, gate, turn, local clock), derived | git (rev-parse/symbolic-ref/remote get-url/log/diff), the zoneinfo file the zone names, nen/repos.json for the gate, nen/contract.json for the lane, .nen/proof/&lt;lane&gt;.json, .nen/last-stop.json, the declared coverage artifact, a caller-supplied --tiers file; under --target/--prs/--issues/--backlog also github (gh api, gh pr view) and nen's own in-process readiness gate; under --objects-from a caller-supplied file instead | yes |
 | [`report`](#family-report) | [`nen report render`](#nen-report-render) | fill a template with a data document and write the result: {{token}}, {{{token}}}, {{#each}}, {{#if}} and nothing else, refusing an unknown token by name; --variant injects a declared variant's section flags and --graph injects a validated architecture-delta graph | caller-named --template + --data (+ --graph) files, nen/workflow.json's reports.sections under --variant; writes --out, inside --repo, unless --dry-run | yes |
 | [`report`](#family-report) | [`nen report mermaid`](#nen-report-mermaid) | print the mermaid text for a graph document and nothing else | a caller-named --graph file; writes nothing; no git/gh | no |
@@ -6037,7 +6038,7 @@ refused here, and `--name` and `--copy-from-core` are refused on every other
 The [pinned PR guide](WC-PR-WORKTREES.md) covers the selector, caller-owned
 metadata/trust checks and conditional dry-run plans. PR JSON adds `pr` and
 `pinnedHead`, sets `base: null`, and includes `verificationPending` on dry runs.
-PR dry runs require Git 2.44 or newer and disable lazy fetch; all PR reads and
+PR dry runs require Git 2.45 or newer and disable lazy fetch; all PR reads and
 placement disable replacement objects. A pin mismatch refuses as `head-mismatch`;
 an absent PR ref refuses as `pr`. Neither creates or moves a worktree.
 
@@ -6266,7 +6267,7 @@ nen wc ahead --repo <path> --of <reviewed-head> [--head <ref>] [--json]
 
 | Flag | Required | Meaning | Notes |
 |---|---|---|---|
-| `--repo <path>` | yes | The clone whose commits are counted. | Listed unbracketed: omitted, exits 2 by name. Not a git checkout exits 2 with no verdict. Needs **git >= 2.44** (`--no-lazy-fetch`): an older git refuses the option and the verdict is `unreadable`, naming the floor. |
+| `--repo <path>` | yes | The clone whose commits are counted. | Listed unbracketed: omitted, exits 2 by name. Not a git checkout exits 2 with no verdict. Needs **git >= 2.45** (`--no-lazy-fetch`): an older git refuses the option and the verdict is `unreadable`, naming the floor. |
 | `--of <reviewed-head>` | yes | The commit the last review read -- a full or short id, or any ref the clone holds. | Missing, empty, or starting with `-` (git would read it as an option) exits 2. |
 | `--head <ref>` | no | The tip to count up to. | Default `HEAD`. Empty or starting with `-` exits 2. |
 
@@ -6296,7 +6297,7 @@ repository redirects (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, the object d
 scrubs them, so an ambient `GIT_DIR` never wins over `--repo` (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and
 `GIT_CONFIG_NOSYSTEM` are kept, as there: they are the user's own choice of config files, `safe.directory`
 included); and with both `--no-lazy-fetch` and `GIT_NO_LAZY_FETCH=1` (the variable is the precedent
-[`schema check`](#nen-schema-check)'s canon-mirror row sets). **The git floor is 2.44**, the first release
+[`schema check`](#nen-schema-check)'s canon-mirror row sets). **The git floor is 2.45**, the first release
 that honours either: an older git would ignore the variable and fetch, but it refuses the option, so the
 verb fails closed at `unreadable` with the floor in `reason` rather than reading online. So a **partial clone** answers from what it
 holds and never fetches a missing object from its promisor remote: a `--head` it does not hold is
@@ -9844,8 +9845,8 @@ report equality: every reachable object is re-hashed (`git rev-list --objects
 --verify-objects --missing=print --no-walk <sha>`), and any error that call
 prints, even on exit 0, reads `unreadable`. Ambient repository/objects/config-injection environment
 redirects are scrubbed; replacement objects and lazy fetch are disabled.
-Requires **git 2.44 or later**: every Git call passes `--no-lazy-fetch` (added
-in 2.44), so a partial clone never fetches a missing object mid-comparison; an
+Requires **git 2.45 or later**: every Git call passes `--no-lazy-fetch` (added
+in 2.45), so a partial clone never fetches a missing object mid-comparison; an
 older git rejects the flag and the comparison reports `unreadable`.
 
 `--json`: `{ contract: "nen.release.compare/v1", outcome:
@@ -18977,7 +18978,41 @@ no coverage bar is applied, no readiness is computed, nothing is published.
 
 **`nen report`**
 
-`data` gathers what is on a branch against a base — commits, changed files, the artifacts a run left under `.nen/`, the coverage report the lane's declaration names — into one document; `render` fills a template with that document and writes the result. They are two verbs and not one for the same reason [`board build`](#nen-board-build) and [`board render`](#nen-board-render) are: a verb that gathered AND filled would be a verb whose facts exist only inside the rendering that consumed them, so you could neither diff them, store them beside the report, nor re-render from them. `render` takes any JSON, so a caller who assembles their own facts is not locked out of the templating. [`check`](#nen-report-check) renders every variant `reports.sections` declares, in Markdown and HTML, from the example data, and refuses when the two renders do not hold the declared blocks, the desk or the escaping.
+`data` gathers what is on a branch against a base — commits, changed files, the artifacts a run left under `.nen/`, the coverage report the lane's declaration names — into one document; `render` fills a template with that document and writes the result. They are two verbs and not one for the same reason [`board build`](#nen-board-build) and [`board render`](#nen-board-render) are: a verb that gathered AND filled would be a verb whose facts exist only inside the rendering that consumed them, so you could neither diff them, store them beside the report, nor re-render from them. `render` takes any JSON, so a caller who assembles their own facts is not locked out of the templating. [`check`](#nen-report-check) renders every variant `reports.sections` declares, in Markdown and HTML, from the example data, and refuses when the two renders do not hold the declared blocks, the desk or the escaping. [`desk`](#nen-report-desk) prints a valid starting desk -- the judgement half of a register -- to save, edit and pass to `data --register`.
+
+### `nen report desk`
+
+```sh
+nen report desk > desk.json
+```
+
+Print a schema-valid judgement document as JSON (also with `--json`). No repository,
+network or filesystem reads; the global `--repo` is accepted and ignored. Optional top-level fields are present; the example
+ask includes `pr: null`, an object with `label` and `url`, and a boolean `star`.
+`rows` and `spendNotes` start as empty objects, so the starter does not name an
+object or ledger effort that might not exist. `generatedAtLocal` and `efforts` start
+as `null`: `null` (or the key left out) keeps nen's own clock and every recorded
+effort, while a string or a list of effort names overrides them, so an unmodified
+starter renders the report's timestamp and full spend block. Row notes,
+when added under an actual object reference, accept the optional string fields
+`marks`, `gate`, `gateClass`, `needs`, `session`, `lane` and `thought`.
+Use `nen report desk --row NN-IS-#638` to include all seven fields as strings
+for that object; include the same object in the subsequent report data read.
+Desk references require a positive safe integer as the object number.
+
+Use the saved document with `report data --register desk.json`, then render that
+document with `report render`. The unmodified starter assembles even with no
+objects in scope. Replace its example judgement before sharing it. Every reachable
+field error in a malformed desk is reported in one refusal at exit 2; an invalid
+container is named once, without guessing the fields it might have contained. As
+a flood guard, one refusal lists the first 50 errors and then counts the rest
+(`…and N more.`), and one unknown-keys error names the first 20 keys the same way.
+Long labels are shortened in diagnostics. Validation and lookup use the full labels.
+Readiness and other facts still come only from the report's object reads.
+
+Exit 0 prints the starter; exit 2 refuses extra arguments, unsupported flags, a
+`--row` that is not an object reference, and a `--row` carrying terminal control
+or invisible characters.
 
 ### `nen report data`
 
