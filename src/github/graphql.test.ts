@@ -77,6 +77,65 @@ it("reads check requirements from classic protection and rulesets and pins the r
   expect(read().headObservedAt).toBe("2025-06-01T10:00:00Z");
 });
 
+describe("required check contexts", () => {
+  const classic = {
+    requiresStatusChecks: true,
+    requiredStatusCheckContexts: ["ci"],
+    requiredStatusChecks: [{ context: "ci", app: { databaseId: 42 } }],
+  };
+  const rules = { nodes: [], pageInfo: { hasNextPage: false } };
+
+  function statusRule(requiredStatusChecks: unknown): unknown {
+    return { type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks } };
+  }
+
+  function readRequired(baseRef: unknown): ReturnType<typeof normalizePullRequestResponse>["requiredCheckContexts"] {
+    return normalizePullRequestResponse({ repository: { pullRequest: { baseRef } } }).requiredCheckContexts;
+  }
+
+  it.each([
+    { label: "rules nodes are not an array", overrides: { nodes: {} } },
+    { label: "rules pagination is unknown", overrides: { pageInfo: { hasNextPage: null } } },
+    { label: "a rule type is not a string", overrides: { nodes: [{ type: 7 }] } },
+    { label: "a status rule has no checks array", overrides: { nodes: [statusRule(null)] } },
+    { label: "a ruleset context is empty", overrides: { nodes: [statusRule([{ context: "", integrationId: null }])] } },
+    { label: "a ruleset context is not a string", overrides: { nodes: [statusRule([{ context: 7, integrationId: null }])] } },
+    { label: "a ruleset integration ID is malformed", overrides: { nodes: [statusRule([{ context: "package", integrationId: "42" }])] } },
+  ])("refuses the entire requirements read when $label", ({ overrides }) => {
+    expect(readRequired({ branchProtectionRule: classic, rules: { ...rules, ...overrides } })).toBeNull();
+  });
+
+  it.each([
+    { label: "the classic requirement flag is not a boolean", overrides: { requiresStatusChecks: "true" } },
+    { label: "classic context names are not an array", overrides: { requiredStatusCheckContexts: null } },
+    { label: "classic checks are not an array", overrides: { requiredStatusChecks: {} } },
+    { label: "a classic context is empty", overrides: { requiredStatusCheckContexts: [""] } },
+    { label: "a classic context is not a string", overrides: { requiredStatusCheckContexts: [7] } },
+    { label: "a classic app has no numeric database ID", overrides: { requiredStatusChecks: [{ context: "ci", app: {} }] } },
+  ])("refuses the requirements read when $label", ({ overrides }) => {
+    expect(readRequired({ branchProtectionRule: { ...classic, ...overrides }, rules })).toBeNull();
+  });
+
+  it("keeps positive integration IDs, maps nonpositive IDs to null, and skips unrelated rules", () => {
+    expect(readRequired({
+      branchProtectionRule: { ...classic, requiredStatusChecks: [{ context: "ci", app: null }] },
+      rules: {
+        ...rules,
+        nodes: [{ type: "REQUIRED_SIGNATURES" }, statusRule([
+          { context: "package", integrationId: 42 },
+          { context: "lint", integrationId: 0 },
+          { context: "format", integrationId: -1 },
+        ])],
+      },
+    })).toEqual([
+      { name: "ci", appId: null },
+      { name: "package", appId: 42 },
+      { name: "lint", appId: null },
+      { name: "format", appId: null },
+    ]);
+  });
+});
+
 function queryResponse(): unknown {
   return {
     repository: {

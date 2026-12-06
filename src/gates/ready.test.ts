@@ -157,6 +157,31 @@ describe("required checks at head (#659)", () => {
     expect(evaluation.line).toContain("ci / build (CANCELLED)");
   });
 
+  it("reports a required rollup failure only once in the checks payload", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      checks: [{ ...greenCheck(), conclusion: "CANCELLED" }],
+    }), OPTIONS);
+
+    expect(evaluation.firstFailing).toBe("checks-green");
+    expect(evaluation.conjuncts.find((row) => row.id === "checks-green")?.checks).toEqual([
+      { name: "ci / build", conclusion: "CANCELLED", excluded: false },
+    ]);
+  });
+
+  it("reports a known missing check when a later required context is malformed", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "package", appId: null }, { name: 42, appId: null }],
+    }), OPTIONS);
+
+    expect(evaluation.firstFailing).toBe("checks-green");
+    expect(evaluation.line).toContain("package (MISSING)");
+    expect(evaluation.conjuncts.find((row) => row.id === "checks-green")?.checks).toEqual([
+      { name: "ci / build", conclusion: "SUCCESS", excluded: false },
+      { name: "package", conclusion: "MISSING", excluded: false },
+    ]);
+  });
+
   it("ties jobless failures to earlier jobs from the same head workflow", () => {
     const run = { head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "delivery",
       conclusion: "success", run_started_at: "2025-06-01T10:00:00Z" };
@@ -263,6 +288,7 @@ describe("required checks at head (#659)", () => {
 describe("reviewer deadline findings from PR #718", () => {
   const pattern = (text: string): { pattern: string; ignoreCase: boolean } => ({ pattern: text, ignoreCase: false });
   const isolated = parseGateIdentities("/fake/nen/gates.json", {
+    "$schema": "nen.gates/v1",
     version: 1,
     reviewers: [
       { name: "observer", login_pattern: pattern("observer"), review_check_pattern: pattern("^audit$") },
@@ -293,6 +319,27 @@ describe("reviewer deadline findings from PR #718", () => {
       review_request_events: [{ reviewer: "observer", createdAt: oldHead }, { reviewer: "not-observer", createdAt: recent }],
     }), OPTIONS);
     expect(evaluation.line).toContain("Next action: stop for the maintainer");
+  });
+
+  it("keeps the valid request deadline when review request events include non-objects", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer", reviews: [],
+      review_requests: [{ login: "observer" }],
+      review_request_events: [null, "unknown", { reviewer: "observer", createdAt: recent }],
+    }), OPTIONS);
+
+    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason)
+      .toContain("request registered, round pending and still owed. Next action: wait up to 25 min");
+  });
+
+  it("an unnamed running check does not extend a reviewer's deadline", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer", reviews: [],
+      checks: [greenCheck(), { ...running("audit"), name: null }],
+    }), OPTIONS);
+
+    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason)
+      .toContain("observer: never enrolled at head. Next action: stop for the maintainer");
   });
 
   it("another running reviewer cannot extend an expired mandatory enrolment grace", () => {
@@ -1702,6 +1749,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
 
   it("an unrelated App's running round check cannot extend the enrolment grace", () => {
     const identities = parseGateIdentities("/fake/nen/gates.json", {
+      "$schema": "nen.gates/v1",
       version: 1,
       reviewers: [{
         name: "observer", login_pattern: { pattern: "^observer$", ignoreCase: false },
@@ -1740,6 +1788,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
 
   it("distinguishes a running round check from the separate check that enrolled its reviewer", () => {
     const identities = parseGateIdentities("/fake/nen/gates.json", {
+      "$schema": "nen.gates/v1",
       version: 1,
       reviewers: [{
         name: "observer", login_pattern: { pattern: "^observer$", ignoreCase: false },

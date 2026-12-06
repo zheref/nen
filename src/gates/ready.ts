@@ -1060,6 +1060,11 @@ function reviewNextAction(
   let availableQuorum = 0;
   const latest = latestChecks(inputs.checks, "judge-latest");
   const producer = producerContext(inputs.workflowRuns, inputs.pullRequest);
+  const requestEvents = state["review_request_events"];
+  const requestedLogins = state["review_requested_logins"] ?? (Array.isArray(requestEvents)
+    ? requestEvents.map((event: unknown): unknown =>
+        typeof event === "object" && event !== null ? (event as Record<string, unknown>)["reviewer"] : null)
+    : null);
   for (const name of names) {
     const member = members.find((item) => item.reviewer === name);
     const obligation = owed.find((item) => item.reviewer === name);
@@ -1079,7 +1084,6 @@ function reviewNextAction(
     const pending = running[0];
     const hasCheck = matchingChecks.length > 0 || (member?.roundCheck != null && member.roundCheck.state !== "absent");
     const requested = member?.requested === true || obligation?.reason === "review-requested-not-yet-posted";
-    const requestEvents = state["review_request_events"];
     const matchesLogin = requestLoginMatcher(identity?.loginPattern ?? exactLoginPattern(name));
     const requestTimes = Array.isArray(requestEvents)
       ? requestEvents.flatMap((event: unknown): string[] => {
@@ -1090,6 +1094,16 @@ function reviewNextAction(
       : [];
     const requestAt = requestTimes.at(-1) ?? (typeof state["stall_requested_at"] === "string" ? state["stall_requested_at"] : headAt);
     const active = pending !== undefined || member?.roundCheck?.state === "pending" || requested || member?.eventRun?.state === "in-flight" || obligation?.state === "in-flight";
+    // A declared bot or the bounded-policy request lane needs a recorded
+    // request to justify waiting when it has no review check of its own.
+    const requestDriven = identity?.wake !== "event" && patterns.length === 0 &&
+      (identity?.kind === "bot" || (identity?.kind === undefined && identity?.boundedPolicyExempt === true));
+    if (requestDriven && !active && Array.isArray(requestedLogins) &&
+        requestedLogins.every((login: unknown): boolean => typeof login === "string" && !matchesLogin(login))) {
+      facts.push(`${name}: no request ever recorded, round owed`);
+      if (obligation !== undefined && member === undefined) expiredMandatory = true;
+      continue;
+    }
     const laneStartedAt = member?.eventRun?.startedAt ?? pending?.startedAt;
     const anchor = laneStartedAt ?? (requested ? requestAt : headAt);
     const age = minutesSince(anchor, options.now);

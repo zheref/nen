@@ -1507,26 +1507,35 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
   // zheref/nen#277: the call zheref/hatsu#123, #128 and #130 made on
   // 2026-09-29 -- accepted, answered, and recording nothing. It used to exit 0
   // with "(none reported back)" while no review was ever coming.
-  const botMutationRecordsNothing = (head = "a".repeat(40)): { stdout: string } => ({
-    stdout: JSON.stringify({ data: { requestReviews: { pullRequest: { headRefOid: head, reviewRequests: { nodes: [] } } } } }),
+  const botMutationRecordsNothing = (head = "a".repeat(40), quotaExhausted = false): { stdout: string } => ({
+    stdout: JSON.stringify({
+      data: { requestReviews: { pullRequest: { headRefOid: head, reviewRequests: { nodes: [] } } } },
+      ...(quotaExhausted ? { extensions: { code: "NO_QUOTA_REMAINING" } } : {}),
+    }),
   });
   const BOT_MUTATION_RECORDS_NOTHING = botMutationRecordsNothing();
 
-  it("exits 9 naming the bot when GitHub accepts an --add-bots request but records no pending review for it (zheref/nen#277)", async () => {
+  it.each([false, true])("exit 9 names the next read and reports quota only when present in the response body (%s) (#722)", async (quotaExhausted) => {
     const script: readonly ScriptedCall[] = [
       { match: `gh ${prAndKnownBotsArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`, result: NO_KNOWN_BOTS },
       ...NO_BASE_GATES,
-      { match: `gh ${requestBotReviewsArgv("PR_1", ["BOT_kgDOCnlnWA"]).join(" ")}`, result: BOT_MUTATION_RECORDS_NOTHING },
+      { match: `gh ${requestBotReviewsArgv("PR_1", ["BOT_kgDOCnlnWA"]).join(" ")}`, result: botMutationRecordsNothing(undefined, quotaExhausted) },
     ];
+    const seams = new ScriptedSeams(script);
     const result = await capture(
       ["pr", "request-reviews", "--target", "zheref/nen", "--pr", "9", "--add-bots", "BOT_kgDOCnlnWA"],
       null,
-      new ScriptedSeams(script),
+      seams,
     );
     expect(result.code).toBe(9);
     const out = result.out.join("\n");
     expect(out).toMatch(/its response did not list it for BOT_kgDOCnlnWA/);
+    expect(out).toContain("cannot determine allowance exhaustion versus an otherwise unrecorded request or a delayed listing");
+    expect(out).toContain("Wait 10 minutes, then run nen pr ready --target zheref/nen --pr 9 --explain.");
+    expect(out).toContain("If no round is recorded, follow the repository's reviewer policy.");
+    expect(out.includes("NO_QUOTA_REMAINING (review allowance exhausted)")).toBe(quotaExhausted);
     expect(out).not.toMatch(/none reported back/);
+    expect(seams.calls.at(-1)?.args).toEqual(requestBotReviewsArgv("PR_1", ["BOT_kgDOCnlnWA"]));
   });
 
   it.each([["a".repeat(40), "a".repeat(40)], ["b".repeat(40), null]] as const)("--json binds an exit-9 response to a matching mutation head (%s)", async (mutationHead, requestHead) => {
@@ -1550,6 +1559,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
     expect(report.unrecordedBots).toEqual([{ id: "BOT_kgDOCnlnWA", login: "reviewer-bot" }]);
     expect(report).toMatchObject({ repo: "zheref/nen", pr: 9, exitCode: 9, requestHead });
     expect(report.message).toContain("cannot determine allowance exhaustion");
+    expect(report.message).toContain("Wait 10 minutes");
     expect(report.message).toMatch(/its response did not list it for BOT_kgDOCnlnWA/);
     expect(report.routing).toEqual([{ name: "BOT_kgDOCnlnWA", via: "add-bots", route: "bot", id: "BOT_kgDOCnlnWA" }]);
   });
@@ -1576,7 +1586,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
       ...NO_BASE_GATES,
       { match: `gh ${collaboratorArgv(KNOWN_BOTS_TARGET, "sasuke").join(" ")}`, result: collaboratorFound("sasuke", "U_1") },
       { match: `gh ${requestReviewsArgv(KNOWN_BOTS_TARGET, 9, ["sasuke"]).join(" ")}`, result: { code: 1, stderr: "could not add reviewer" } },
-      { match: `gh ${requestBotReviewsArgv("PR_1", ["BOT_kgDOCnlnWA"]).join(" ")}`, result: BOT_MUTATION_RECORDS_NOTHING },
+      { match: `gh ${requestBotReviewsArgv("PR_1", ["BOT_kgDOCnlnWA"]).join(" ")}`, result: botMutationRecordsNothing(undefined, true) },
     ];
     const result = await capture(
       [
@@ -1601,6 +1611,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
     expect(report.unrecordedBots).toEqual([{ id: "BOT_kgDOCnlnWA", login: null }]);
     expect(report).toMatchObject({ repo: "zheref/nen", pr: 9, exitCode: 1, requestHead: "a".repeat(40) });
     expect(report.message).toContain("cannot determine allowance exhaustion");
+    expect(report.message).not.toMatch(/NO_QUOTA_REMAINING|Wait 10 minutes/);
   });
 
   it("a recorded request exits 0 and --json carries an EMPTY unrecordedBots, never an absent key", async () => {
@@ -1829,12 +1840,12 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
     ]);
   });
 
-  it("--dry-run prints 'request N of M' and requests nothing", async () => {
+  it.each([0, 1])("--dry-run counts only recorded requests, including an out-of-verb event (%s) (#722)", async (recorded) => {
     const script: readonly ScriptedCall[] = [
       { match: `gh ${prAndKnownBotsArgv(KNOWN_BOTS_TARGET, 9).join(" ")}`, result: NO_KNOWN_BOTS },
       ...CEILING_3,
       botNode("BOT_kgDOCnlnWA", "copilot-pull-request-reviewer"),
-      timelineWith(1, "BOT_kgDOCnlnWA"),
+      timelineWith(recorded, "BOT_kgDOCnlnWA"),
     ];
     const result = await capture(
       ["pr", "request-reviews", "--target", "zheref/nen", "--pr", "9", "--add-bots", "BOT_kgDOCnlnWA", "--dry-run"],
@@ -1843,7 +1854,7 @@ describe("nen pr fetch/next-blocker/cascade-main/retarget/request-reviews -- CLI
     );
     expect(result.code).toBe(0);
     expect(result.out.join("\n")).toContain(
-      "  copilot-pull-request-reviewer (BOT_kgDOCnlnWA): request 2 of 3 (round_policy.maxRounds, zheref/nen@BASE1:nen/gates.json)",
+      `  copilot-pull-request-reviewer (BOT_kgDOCnlnWA): request ${recorded + 1} of 3 (round_policy.maxRounds, zheref/nen@BASE1:nen/gates.json)`,
     );
   });
 
@@ -3110,7 +3121,7 @@ describe("the family's one flag guard (zheref/nen#351)", () => {
     const cases: readonly (readonly [readonly string[], string])[] = [
       [[...mark, "--reviewers", "a"], "--reviewers is only read by 'pr ready' and 'pr next-blocker'."],
       [[...mark, "--gates", "g.json"], "--gates is only read by 'pr ready' and 'pr next-blocker'."],
-      [[...mark, "--base", "main"], "--base is only read by 'pr body-check', 'pr retarget' and 'pr open'."],
+      [[...mark, "--base", "main"], "--base is only read by 'pr body-check', 'pr next-id', 'pr retarget' and 'pr open'."],
       [[...mark, "--body-file", BODY], "--body-file is only read by 'pr edit-body', 'pr threads reply' and 'pr open'."],
       [["pr", "fetch", "--target", "zheref/nen", "--pr", "12", "--from", SETTLE], "--from is only read by 'pr threads settle'."],
       [["pr", "fetch", "--target", "zheref/nen", "--pr", "12", "--require-head", "abcdef1"], "--require-head is only read by 'pr ready', 'pr version-collision', 'pr converge', 'pr mark-ready' and 'pr merge --delivery'."],
@@ -3210,6 +3221,8 @@ describe("the family's one flag guard (zheref/nen#351)", () => {
   // must be matched by the subcommand's handler actually reading the flag.
   it("declares exactly the flags each handler reads (literal snapshot)", () => {
     expect(PR_SUBCOMMAND_FLAGS).toEqual({
+      "added-lines": { values: ["target", "path", "pattern"] },
+      "next-id": { values: ["target", "path", "prefix", "base"] },
       ready: {
         values: ["target", "pr", "gh-repo", "reviewers", "approvers", "round-policy", "exclude-run", "gates", "token-env", "require-head"],
         booleans: ["explain", "require-base-gates"],

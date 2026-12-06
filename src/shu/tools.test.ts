@@ -17,7 +17,7 @@
 // because a declaration that exists to be refused would make every reader of
 // the shared fixture wonder which entry was the real one.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +28,7 @@ import { INSTALLERS } from "../schema/contract.js";
 import { SHU_REPO, SHU_TOOLS_REPO } from "../schema/fixtures/paths.js";
 import { shuCommand } from "./command.js";
 import { ENABLED_INSTALLERS, readManifestPin, resolveInstall } from "./install.js";
+import { v1PinRefusal } from "./tools.js";
 import {
   behindPinnedRef,
   compareVersions,
@@ -46,6 +47,27 @@ import {
 } from "./toolchain.js";
 import * as toolchain from "./toolchain.js";
 import { COMPATIBLE_MINOR_FLOOR, VERSION } from "../version.js";
+
+/** A synthetic binary and the compatibility floor it declares. */
+function buildAt(version: string, floor: string): Build {
+  const parsed = parseVersion(version);
+  if (parsed === null) throw new Error(`'${version}' is not a version`);
+  return { version: parsed, floor: parseMinimum(floor, "COMPATIBLE_MINOR_FLOOR") };
+}
+
+const FIXTURE_VERSION = "0.31.0";
+const FIXTURE_FLOOR = "0.31";
+const fixtureBuild = buildAt(FIXTURE_VERSION, FIXTURE_FLOOR);
+
+beforeEach(() => {
+  // Legacy pins must reach the probes these tests script, regardless of the
+  // version being released. Refusal tests override the build for their case.
+  vi.spyOn(toolchain, "thisBuild").mockReturnValue(fixtureBuild);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /**
  * A `ScriptedSeams` whose repeated entries answer IN ORDER.
@@ -551,13 +573,13 @@ describe("version pins -- the exact form, the >= form, and nothing else", () => 
 describe("the nen row -- the dependency block, under the contract's zero-major rule", () => {
   it("reads the floor as a two-sided range at major zero", () => {
     const floor = parseMinimum("0.3", "dependency.minimum");
-    expect(satisfiesMinimum(floor, "0.3.0")).toBe(true);
-    expect(satisfiesMinimum(floor, "0.3.9")).toBe(true);
+    expect(satisfiesMinimum(floor, "0.3.0", fixtureBuild)).toBe(true);
+    expect(satisfiesMinimum(floor, "0.3.9", fixtureBuild)).toBe(true);
     // OUT OF RANGE IN BOTH DIRECTIONS -- the caveat the contract states, and
     // still the rule for a pin BELOW this build's compatibility floor (`0.3`
     // is; see the floor block below, where a pin at or above it widens).
-    expect(satisfiesMinimum(floor, "0.2.9")).toBe(false);
-    expect(satisfiesMinimum(floor, "0.4.0")).toBe(false);
+    expect(satisfiesMinimum(floor, "0.2.9", fixtureBuild)).toBe(false);
+    expect(satisfiesMinimum(floor, "0.4.0", fixtureBuild)).toBe(false);
   });
 
   it("moves the vehicle one component up above major zero", () => {
@@ -589,7 +611,7 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
     expect(parseMinimum("v0.3", "dependency.minimum")).toEqual(
       parseMinimum("0.3", "dependency.minimum"),
     );
-    expect(satisfiesMinimum(parseMinimum("v0.3", "dependency.minimum"), "0.3.1")).toBe(true);
+    expect(satisfiesMinimum(parseMinimum("v0.3", "dependency.minimum"), "0.3.1", fixtureBuild)).toBe(true);
   });
 
   it("refuses a three-component dependency.minimum end to end, before any probe", async () => {
@@ -642,13 +664,6 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
   // `COMPATIBLE_MINOR_FLOOR` is that missing fact, and these are its branches.
   // Every case here names a SYNTHETIC build, so the rule is proved for release
   // lines that do not exist yet rather than only for the one being shipped.
-
-  /** A build that is not this one: a version and the floor it declares. */
-  function buildAt(version: string, floor: string): Build {
-    const parsed = parseVersion(version);
-    if (parsed === null) throw new Error(`'${version}' is not a version`);
-    return { version: parsed, floor: parseMinimum(floor, "COMPATIBLE_MINOR_FLOOR") };
-  }
 
   it("accepts a pin AT the floor from a later minor that kept the floor", () => {
     // The whole point of the change: a v0.8.0 that declared no breaking notes
@@ -709,27 +724,30 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
     }
   });
 
-  it.each(["nen.contract/v0.1", "nen.contract/v1"])("rejects a legacy pin before probing tools under %s", async ($schema) => {
-    const build = vi.spyOn(toolchain, "thisBuild").mockReturnValue(buildAt("1.0.0", "1.0"));
-    try {
-      const dependency = {
-        minimum: "0.31", pinned_ref: "v0.31.0", version_probe: ["nen", "--version"],
+  it.each(["nen.contract/v0.1", "nen.contract/v1"])("rejects a legacy pin before probing on a 1.x build only under %s", async ($schema) => {
+    const dependency = { minimum: "0.3", name: null, pinnedRef: "v0.3.0", versionProbe: ["nen", "--version"] };
+    // The pin is below the fixture floor, so the major gate must return before the floor check.
+    expect(v1PinRefusal(dependency, "check")).toBeNull();
+
+    vi.mocked(toolchain.thisBuild).mockReturnValue(buildAt("1.0.0", "1.0"));
+    const refusalRow = {
+      name: "nen", found: "1.0.0", state: "present-but-wrong-version", satisfied: false,
+      remedy: expect.stringMatching(/Repin to '1\.0'[\s\S]*nen\.gates\/v1/),
+    };
+    expect(v1PinRefusal(dependency, "check")).toMatchObject({ tools: [refusalRow], exitCode: 5 });
+
+    const result = await withDeclaration({
+      ...oneTool({ $name: "nen", probe: dependency.versionProbe, version: "1.0.0", versionFrom: "first-semver-on-stdout", installer: "verify-only" }),
+      $schema,
+      dependency: {
+        minimum: dependency.minimum, pinned_ref: dependency.pinnedRef, version_probe: dependency.versionProbe,
         bootstrap: { url: "https://example.invalid/nen.sh", script_path_in_source: "bootstrap/nen.sh" },
-      };
-      const result = await withDeclaration({
-        ...oneTool({ $name: "nen", probe: ["nen", "--version"], version: "1.0.0", versionFrom: "first-semver-on-stdout", installer: "verify-only" }),
-        $schema, dependency,
-      }, ["shu", "tools", "--json"], { script: [{ match: "nen --version", result: { stdout: "1.0.0" } }] });
-      expect(result.code).toBe(5);
-      expect(result.seams.calls).toEqual([]);
-      expect(row(result, "nen")).toMatchObject({
-        found: "1.0.0", state: "present-but-wrong-version",
-        remedy: expect.stringMatching(/Repin to '1\.0'[\s\S]*nen\.gates\/v1/),
-      });
-      if ($schema === "nen.contract/v0.1") expect(row(result, "nen").remedy).toContain("nen.contract/v1");
-    } finally {
-      build.mockRestore();
-    }
+      },
+    }, ["shu", "tools", "--json"], { script: [{ match: "nen --version", result: { stdout: "1.0.0" } }] });
+    expect(result.code).toBe(5);
+    expect(result.seams.calls).toEqual([]);
+    expect(report(result)).toMatchObject({ tools: [refusalRow], exitCode: 5 });
+    if ($schema === "nen.contract/v0.1") expect(row(result, "nen").remedy).toContain("nen.contract/v1");
   });
 
   it.each(["nen.contract/v0.1", "nen.contract/v1"])("rejects a renamed dependency with a legacy pin before probing tools under %s", async ($schema) => {
@@ -897,27 +915,32 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
     // every pin below it is refused by the floor -- and a pin AT the floor
     // being satisfied by this very version is exactly what the changelog means
     // when it says a pinned repository owes no repin.
+    vi.mocked(toolchain.thisBuild).mockRestore();
     const build = thisBuild();
     expect(COMPATIBLE_MINOR_FLOOR).toBe(`${build.floor.major}.${build.floor.minor}`);
     expect(build.floor.major).toBe(build.version.numbers[0]);
     expect(build.floor.minor).toBeLessThanOrEqual(build.version.numbers[1] ?? 0);
     const pin = parseMinimum(COMPATIBLE_MINOR_FLOOR, "dependency.minimum");
     expect(satisfiesMinimum(pin, VERSION, build)).toBe(true);
-    expect(renderMinimum(pin, build)).toBe(
-      `>=${build.floor.major}.${build.floor.minor}.0 <${build.floor.major}.${(build.version.numbers[1] ?? 0) + 1}.0`,
-    );
+    const ceiling = pin.major === 0 ? `0.${(build.version.numbers[1] ?? 0) + 1}.0` : `${pin.major + 1}.0.0`;
+    expect(renderMinimum(pin, build)).toBe(`>=${COMPATIBLE_MINOR_FLOOR}.0 <${ceiling}`);
   });
 
   it("prints the floor beside the binary's own version, on every run", async () => {
-    const text = await capture([], { script: ALL_PRESENT });
+    vi.mocked(toolchain.thisBuild).mockRestore();
+    const text = await withDeclaration(oneTool({
+      probe: ["placeholder-tool", "--version"], version: "1.0.0",
+      versionFrom: "first-semver-on-stdout", installer: "verify-only",
+    }), [], { script: [{ match: "placeholder-tool --version", result: { stdout: "1.0.0" } }] });
+    expect(text.code).toBe(0);
     expect(text.out.join("\n")).toContain(
       `compat floor:  ${COMPATIBLE_MINOR_FLOOR}  (the lowest dependency.minimum nen ${VERSION} satisfies)`,
     );
   });
 
   it("says so on the row when the declaration's pin is below the floor", async () => {
-    // End to end, through the real dispatch: the host has exactly the binary
-    // this build IS, and the row is still WRONG -- so the way out has to say
+    // The host reports the fixture build's own version and the row is still
+    // WRONG, so the report has to say
     // that it is the PIN that is behind and not the machine, or a reader goes
     // and installs the version they already have.
     const result = await withDeclaration(
@@ -939,17 +962,13 @@ describe("the nen row -- the dependency block, under the contract's zero-major r
         },
       },
       [],
-      { script: [{ match: "nen --version", result: { stdout: `${VERSION}\n`, code: 0 } }] },
+      { script: [{ match: "nen --version", result: { stdout: `${FIXTURE_VERSION}\n`, code: 0 } }] },
     );
     expect(result.code).toBe(5);
-    // THIS BUILD'S floor, read from the constant rather than spelled: the row is
-    // produced by the real dispatch, so it names whatever floor this build ships,
-    // and a release that moves the floor must not have to edit this test.
-    const floor = COMPATIBLE_MINOR_FLOOR.replace(/\./g, "\\.");
-    expect(result.out.join("\n")).toMatch(
-      new RegExp(`minimum '0\\.1' is below this build's compatibility floor '${floor}'`),
+    expect(result.out.join("\n")).toContain(
+      `minimum '0.1' is below this build's compatibility floor '${FIXTURE_FLOOR}'`,
     );
-    expect(result.out.join("\n")).toMatch(new RegExp(`Repin to '${floor}'`));
+    expect(result.out.join("\n")).toContain(`Repin to '${FIXTURE_FLOOR}'`);
   });
 
   it("reports a nen that will not start as missing, and never tries to install it", async () => {
@@ -1650,7 +1669,7 @@ describe("--json -- one object, in one key order", () => {
     // A FACT ABOUT THE BINARY, carried on every report -- including one whose
     // declaration has no `dependency` block at all, because "do I owe a repin"
     // is a question about nen and not about the declaration that asked.
-    expect(report(result).compatibleMinorFloor).toBe(COMPATIBLE_MINOR_FLOOR);
+    expect(report(result).compatibleMinorFloor).toBe(FIXTURE_FLOOR);
   });
 
   it("pins every row's key order", async () => {

@@ -62,6 +62,16 @@ describe("pickSwallowedRuns", () => {
 });
 
 describe("hasActiveRun", () => {
+  it.each(["queued", "in_progress", "pending", "requested", "waiting"])(
+    "treats a %s run of the same workflow as an active sibling",
+    (status) => {
+      const sibling = run({ id: "2", conclusion: null, status });
+      expect(hasActiveRun([sibling], "1", "10")).toBe(true);
+      expect(hasActiveRun([sibling], "2", "10")).toBe(false);
+      expect(hasActiveRun([sibling], "1", "99")).toBe(false);
+    },
+  );
+
   it("is true only for a DIFFERENT run of the SAME workflow that is in_progress/queued", () => {
     const runs = [
       run({ id: "1", workflowId: "10", status: "action_required" }),
@@ -100,7 +110,10 @@ describe("alreadyFlagged / alreadyRedriven", () => {
 });
 
 describe("decideActions", () => {
-  it.each(["action_required", "cancelled"])("redrives a %s run on a redrivable event with no active sibling", (conclusion) => {
+  it.each([
+    { conclusion: "action_required", lead: "Swallowed wake auto-redriven" },
+    { conclusion: "cancelled", lead: "Cancelled workflow run auto-redriven" },
+  ])("redrives a $conclusion run on a redrivable event with no active sibling", ({ conclusion, lead }) => {
     const actions = decideActions({
       runs: [run({ conclusion })],
       comments: [],
@@ -111,6 +124,7 @@ describe("decideActions", () => {
     });
     expect(actions).toHaveLength(1);
     expect(actions[0]?.kind).toBe("redrive");
+    expect(actions[0]?.commentBody).toMatch(new RegExp(`^${lead}`));
     expect(actions[0]?.commentBody).toContain("redrive run_id=1");
   });
 
@@ -136,6 +150,23 @@ describe("decideActions", () => {
       maxRunsPerPr: 3,
     });
     expect(actions[0]?.kind).toBe("flag-not-redrivable");
+  });
+
+  it("flags a cancelled run on an out-of-scope event with concurrency guidance", () => {
+    const cancelled = run({ conclusion: "cancelled", event: "workflow_dispatch" });
+    const actions = decideActions({
+      runs: [cancelled],
+      comments: [],
+      now: "2026-01-01T01:00:00Z",
+      flagMarker: "nen-wake-guard",
+      redriveMarker: "nen-wake-redrive",
+      maxRunsPerPr: 3,
+    });
+
+    expect(actions.map((action) => action.kind)).toEqual(["flag-not-redrivable"]);
+    expect(actions[0]?.commentBody?.split("\n")[0]).toBe(`Cancelled workflow run detected: ${cancelled.htmlUrl}`);
+    expect(actions[0]?.commentBody).toContain("Inspect the cancellation and the workflow concurrency group before re-running.");
+    expect(actions[0]?.commentBody).toContain("<!-- nen-wake-guard run_id=1 at=2026-01-01T01:00:00Z -->");
   });
 
   it("falls back to a human flag once a run is still swallowed after one redrive", () => {

@@ -2,7 +2,7 @@
 //
 // THE PACK IS A CATALOGUE, NOT AN AUTHORITY, and that sentence is the whole
 // design of this file. `profiles/*.json` states, per stack, the reference
-// command each verb has IN THE SEVEN PRODUCT REPOSITORIES THE INVENTORY READ --
+// command observed in the inventory or explicitly recommended with a tested recipe --
 // every cell cited to a file and a line. The only thing an execution path ever
 // reads is the TARGET repository's own `nen/contract.json` (../schema/
 // contract.ts). This pack exists so that a human writing that declaration has
@@ -466,6 +466,8 @@ export interface ProfileMarker {
 export interface ProfileCrossCheck {
   /** The verbs this evidence gates. Each is one of the index's own verbs. */
   readonly verbs: readonly string[];
+  /** Exact package names required in the lane root's package.json, or null for file and plugin checks. */
+  readonly dependencies: readonly string[] | null;
   /** Any ONE of these matching in the lane's tree is the evidence. */
   readonly markers: readonly ProfileMarker[];
   /**
@@ -904,13 +906,27 @@ function parseCrossChecks(
         "gates no verb. A cross-check exists to withhold a row; one that gates none can never fire, and a rule that can never fire reads exactly like a satisfied one",
       );
     }
-    const markers = parseMarkers(
-      path,
-      `${pointer}.markers`,
-      "states no marker. A cross-check with no evidence to look for withholds its verbs always, which is what an `unsupported` cell says properly",
-      raw["markers"],
-    );
+    const dependencyPointer = `${pointer}.dependencies`;
+    const dependencies = raw["dependencies"] === undefined
+      ? null
+      : requireArray(path, dependencyPointer, raw["dependencies"]).map((dependency, at) =>
+          requireString(path, `${dependencyPointer}[${at}]`, dependency),
+        );
     const answered = requireAnsweredToken(path, `${pointer}.answers`, raw["answers"]);
+    if (dependencies?.length === 0) {
+      throw new SchemaError(path, dependencyPointer, "a manifest dependency check requires at least one package name");
+    }
+    if (dependencies !== null && (raw["markers"] !== undefined || raw["plugin"] != null || answered !== null)) {
+      throw new SchemaError(path, dependencyPointer, "a manifest dependency check cannot also declare markers, apply a plugin check, or answer a token");
+    }
+    const markers = dependencies === null
+      ? parseMarkers(
+          path,
+          `${pointer}.markers`,
+          "states no marker. A cross-check with no evidence to look for withholds its verbs always, which is what an `unsupported` cell says properly",
+          raw["markers"],
+        )
+      : [];
     return {
       verbs: verbs.map((item, at): string => {
         const where = `${pointer}.verbs[${at}]`;
@@ -924,6 +940,7 @@ function parseCrossChecks(
         }
         return verb;
       }),
+      dependencies,
       markers,
       answers: answered,
       plugin: parsePluginRule(path, `${pointer}.plugin`, raw["plugin"], markers, answered),
@@ -1196,6 +1213,34 @@ function refuseStrayFormKeys(
   );
 }
 
+/**
+ * A recipe's `artifacts` are LANE-RELATIVE OUTPUT PATHS, and ../shu/detect.ts
+ * rewrites each one under the lane's directory into the proposed declaration.
+ * A non-string, an absolute path or a `..` segment would escape that lane --
+ * or the repository -- in a proposal a human is about to trust, so the pack
+ * refuses it here, by pointer, rather than letting detect coerce it.
+ */
+function checkRecipeArtifacts(path: string, pointer: string, value: unknown): void {
+  if (value === undefined) return;
+  const entries = requireArray(path, `${pointer}.artifacts`, value);
+  entries.forEach((entry, index): void => {
+    const at = `${pointer}.artifacts[${index}]`;
+    const artifact = requireString(path, at, entry);
+    const slashed = artifact.replace(/\\/g, "/");
+    if (
+      slashed.startsWith("/") ||
+      /^[A-Za-z]:/.test(slashed) ||
+      slashed.split("/").includes("..")
+    ) {
+      throw new SchemaError(
+        path,
+        at,
+        `'${artifact}' is not a lane-relative output path. A recipe's artifacts are written inside the lane that runs it: name a relative path with no '..' segment and no root or drive`,
+      );
+    }
+  });
+}
+
 function parseVerb(
   path: string,
   pointer: string,
@@ -1263,6 +1308,7 @@ function parseVerb(
     return { kind: "unsupported", invocation, summary: requireSummary(path, pointer, raw), source };
   }
   checkInvocationPlaceholders(path, pointer, invocation);
+  checkRecipeArtifacts(path, pointer, raw["artifacts"]);
   // EVERY COMMAND CELL CARRIES ITS `why`, and the declaration's reader makes it
   // optional. That is the one rule this loader tightens rather than borrows: a
   // catalogue row is READ BY A HUMAN DECIDING WHAT TO DECLARE, and a command

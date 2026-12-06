@@ -12,7 +12,7 @@ repository — the two are the same program, and every example below is written
 with the `nen` spelling. This document covers the binary this repository
 builds — `nen --version` names it, and [CHANGELOG.md](../CHANGELOG.md) says
 what each version changed: 52 command
-families, 192 verbs, every flag checked against that binary.
+families, 195 verbs, every flag checked against that binary.
 
 ## Conventions
 
@@ -256,7 +256,7 @@ including every refusal reason. The raw NUL-delimited stream
 > in its own section below and held there by `src/cli/json-shape.test.ts`.
 
 The list records the current Nen writer contracts and bundled file schemas.
-It covers **129 shapes** and **129 ids**. `nen.shu.<verb>/v1` stands for the
+It covers **133 shapes** and **133 ids**. `nen.shu.<verb>/v1` stands for the
 per-verb contract `nen.shu.${verb}/v1`.
 
 Nen 1.x reads older Nen-written state without changing it on disk. When an
@@ -311,11 +311,11 @@ command family and is not always one (including file schemas).
 - **`issue`** — `nen.issue.body-check/v1` · `nen.issue.criteria/v1` · `nen.issue.edit-body/v1` · `nen.issue.questions/v1` · `nen.issue.questions.batch/v1` · `nen.issue.reconcile/v1`
 - **`loop`** — `nen.loop.iterate/v1`
 - **`phase`** — `nen.phase.ledger/v1` · `nen.phase.list/v1`
-- **`pr`** — `nen.pr.converge/v1` · `nen.pr.edit-body/v1` · `nen.pr.edit-title/v1` · `nen.pr.ledger/v1` · `nen.pr.mark-ready/v1` · `nen.pr.merge-delivery/v1` · `nen.pr.merge-child/v1` · `nen.pr.child-merge-ledger/v1` · `nen.pr.merge-unit/v1` · `nen.pr.open/v1` · `nen.pr.sections/v1` · `nen.pr.ready.head-mismatch/v1` · `nen.pr.ready/v1` · `nen.pr.threads-settle/v1` · `nen.pr.threads/v1` · `nen.pr.version-collision/v1`
+- **`pr`** — `nen.pr.added-lines/v1` · `nen.pr.next-id/v1` · `nen.pr.converge/v1` · `nen.pr.edit-body/v1` · `nen.pr.edit-title/v1` · `nen.pr.ledger/v1` · `nen.pr.mark-ready/v1` · `nen.pr.merge-delivery/v1` · `nen.pr.merge-child/v1` · `nen.pr.child-merge-ledger/v1` · `nen.pr.merge-unit/v1` · `nen.pr.open/v1` · `nen.pr.sections/v1` · `nen.pr.ready.head-mismatch/v1` · `nen.pr.ready/v1` · `nen.pr.threads-settle/v1` · `nen.pr.threads/v1` · `nen.pr.version-collision/v1`
 - **`profile`** — `nen.profile/v1`
 - **`prose-lint`** — `nen.prose-lint/v1` (the `$schema` a [`canon lint`](#nen-canon-lint) rules contract may carry)
 - **`ref`** — `nen.ref.resolve/v1`
-- **`release`** — `nen.release.state/v1` · `nen.release.unit-check/v1`
+- **`release`** — `nen.release.compare/v1` · `nen.release.state/v1` · `nen.release.unit-check/v1`
 - **`repo`** — `nen.repo.classify/v1` · `nen.repo.family/v1`
 - **`refusal`** — `nen.refusal/v1`
 - **`report`** — `nen.report.check/v1` · `nen.report.data/v1` · `nen.report.graph/v1` · `nen.report.render/v1`
@@ -326,7 +326,7 @@ command family and is not always one (including file schemas).
 - **`schema`** — `nen.schema.set/v1`
 - **`scorecard`** — `nen.scorecard.snapshot/v1` · `nen.scorecard.trend/v1`
 - **`session`** — `nen.session.ledger/v1`
-- **`shu`** — `nen.shu.<verb>/v1` · `nen.shu.changed/v1` · `nen.shu.coverage-capture/v1` · `nen.shu.coverage/v1` · `nen.shu.detect/v1` · `nen.shu.evidence/v1` · `nen.shu.proof/v1` · `nen.shu.test-report/v1` · `nen.shu.tools/v1` · `nen.shu.warmup/v1`
+- **`shu`** — `nen.shu.<verb>/v1` · `nen.shu.changed/v1` · `nen.shu.coverage-capture/v1` · `nen.shu.coverage/v1` · `nen.shu.detect/v1` · `nen.shu.evidence/v1` · `nen.shu.proof/v1` · `nen.shu.test-report/v1` · `nen.shu.tools/v1` · `nen.shu.unsupported/v1` · `nen.shu.warmup/v1`
 - **`spec`** — `nen.spec.check/v1` · `nen.spec.cite-check/v1` · `nen.spec.converge/v1` · `nen.spec.coverage/v1` · `nen.spec.diff/v1` · `nen.spec.due/v1` · `nen.spec.index/v1` · `nen.spec.inventory/v1` · `nen.spec.number/v1` · `nen.spec.parity/v1` · `nen.spec.tasks/v1` · `nen.spec.trace/v1`
 - **`stop`** — `nen.stop.answer/v1` · `nen.stop.list/v1` · `nen.stop.mark/v1` · `nen.stop.prompt/v1` · `nen.stop.proposed-issue/v1` · `nen.stop.sixth-stop/v1`
 - **`surface`** — `nen.surface.marker/v1` · `nen.surface.capabilities/v1` · `nen.surface.install/v1` · `nen.surface.mirror.check-installed/v1` · `nen.surface.mirror.check-plugin/v1` · `nen.surface.mirror.check/v1` · `nen.surface.mirror.generate/v1` · `nen.surface.status/v1`
@@ -463,6 +463,7 @@ The complete list:
 | [`pr request-reviews`](#nen-pr-request-reviews) | `9` | a bot request GitHub accepted but did not list in the response's pending-review page; this does not prove recording failure or allowance exhaustion. Its `2` is also **refused by the round ceiling** (`round_policy.maxRounds`, [#240](https://github.com/zheref/nen/issues/240)), told apart from usage by its `refused:` line |
 | [`pr mark-ready`](#nen-pr-mark-ready) | `3` | the pull request is CLOSED or MERGED; nothing sent |
 | [`pr converge`](#nen-pr-converge) | `3` | `--composite` only: a read did not finish, or was at another head than `--require-head`; no verdict, stdout empty — could not look, told apart from not ready (`1`) ([#483](https://github.com/zheref/nen/issues/483) AS-3) |
+| [`release compare`](#nen-release-compare) | `3` | **unreadable**: the input or Git object evidence could not be verified |
 | `review ledger` | `3` / `4` | refused: the branch is the trunk or not a branch, no ledger opened / lost: no ledger here, but one was opened under this key before -- recover it, never a fresh init |
 | [`loop iterate`](#nen-loop-iterate) | `2` | its own meaning of 2, beside usage: the loop's count cannot be established -- a lost ledger, a ledger in two homes, an unreadable ledger, or a git that cannot name the common dir; never retried as a typo |
 | [`audit deps`](#nen-audit-deps) | `2` | its own meaning of 2, beside usage: wiring -- an unreadable or invalid contract or row, an ecosystem with no reader, or an internal error; never a verdict about the tree ([#508](https://github.com/zheref/nen/issues/508)) |
@@ -1028,8 +1029,8 @@ retryable exit `4` ([#228](https://github.com/zheref/nen/issues/228)). Fetch
 the bootstrap script, then run it:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zheref/nen/v0.31.0/bootstrap/nen.sh -o nen-bootstrap.sh
-bash nen-bootstrap.sh --ref v0.31.0
+curl -fsSL https://raw.githubusercontent.com/zheref/nen/v1.0.0/bootstrap/nen.sh -o nen-bootstrap.sh
+bash nen-bootstrap.sh --ref v1.0.0
 ```
 
 It verifies the downloaded binary against that manifest, caches it under
@@ -1037,7 +1038,7 @@ It verifies the downloaded binary against that manifest, caches it under
 executable binary on stdout and nothing else — so it composes directly:
 
 ```bash
-nen="$(bash nen-bootstrap.sh --ref v0.31.0)"
+nen="$(bash nen-bootstrap.sh --ref v1.0.0)"
 "$nen" --version
 ```
 
@@ -1088,7 +1089,7 @@ job that already has one `nen` and wants a pinned second one.
 
 [Goal freeze](#nen-goal-freeze) captures a session scope; [goal check](#nen-goal-check) evaluates it.
 
-All 192 verbs, grouped as the README groups them. **Reads** is what a
+All 195 verbs, grouped as the README groups them. **Reads** is what a
 verb actually opens — a taxonomy file under `--repo`, a caller-supplied
 file, `git`, or GitHub through `gh`; it is the fastest way to tell which
 verbs need a token and which run offline. Every verb accepts the global
@@ -1102,6 +1103,8 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`pr`](#family-pr) | [`nen pr body-check`](#nen-pr-body-check) | checks a PR body against caller-supplied requirement patterns, or, with no `--requirements-from`, against the headings of the repository's own PR template, each required present and filled (named as derived, with where it was read) | caller-supplied --body-from/--requirements-from files; else the PR template (`pull_request_template.md`/`.txt` at the root, `.github/` or `docs/`, or `PULL_REQUEST_TEMPLATE/*.md`/`.txt`) in the working tree, or at `--base <ref>` through git (`rev-parse`, `ls-tree`, `cat-file`) | yes |
 | [`pr`](#family-pr) | [`nen pr sections resolve`](#nen-pr-sections-resolve) | resolves a caller-owned section catalogue by kind, family and conditional facts | --catalogue JSON; optional workflow.json pr.sections overrides | yes |
 | [`pr`](#family-pr) | [`nen pr sections family`](#nen-pr-sections-family) | folds taxonomy jobs into the catalogue family with the most jobs, ties by declared precedence | --taxonomy and --catalogue JSON | yes |
+| [`pr`](#family-pr) | [`nen pr added-lines`](#nen-pr-added-lines) | read matching lines added under one path by every open PR using immutable complete blobs | gh auth, PR list/merge bases/trees/blobs | yes |
+| [`pr`](#family-pr) | [`nen pr next-id`](#nen-pr-next-id) | read base and open-PR stable IDs, refusing collisions/incomplete reads | gh auth, base commit and open PR blobs | yes |
 | [`pr`](#family-pr) | [`nen pr fetch`](#nen-pr-fetch) | one typed snapshot of a PR: head sha, mergeability, check rollup, per-commit reviews, review threads, pending review requests | github (gh) | yes |
 | [`pr`](#family-pr) | [`nen pr converge`](#nen-pr-converge) | read-only: compares the AC rows of every issue a PR closes with the PR body's verify rows, per criterion; the blocking rules are the caller's catalogue (defaults equal Hatsu's) | github (gh pr view, gh api issue reads) | yes |
 | [`pr`](#family-pr) | [`nen pr next-blocker`](#nen-pr-next-blocker) | the first blocking condition, in fixed order (conflict, red check, owed round, unresolved thread, missing body requirement) | nen/gates.json (or --gates), github (gh) | yes |
@@ -1117,7 +1120,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`pr`](#family-pr) | [`nen pr merge`](#nen-pr-merge) | the bounded merge, three forms. `--release-unit`: `pr ready` (in-process) + head pin + `pr body-check` (live body, one fetch) + `release unit-check` (policy from the PR's base) + whose-pr. `--delivery`: a run's own PR into a non-main, unprotected base — a protected base is refused by ruling (exit 2), then base + `pr ready` + head pin + `pr body-check` + whose-pr (viewer and run-form head). [`--child`](#nen-pr-merge-child): explicit opt-in on three workflow policies and a passing head-pinned merge guard. Every gate must pass; `gh pr merge --merge --match-head-commit` only under `--run` | github (gh pr view, gh repo view, gh pr list, gh api contents/trees/user/branches/rules, gh pr merge unless plan-only), nen/gates.json, nen/workflow.json, nen/repos.json (a `CODE#n` ref) | yes |
 | [`goal`](#family-goal) | [`nen goal freeze`](#nen-goal-freeze) | capture immutable session scope | goal definition, GitHub; writes snapshot | yes |
 | [`goal`](#family-goal) | [`nen goal check`](#nen-goal-check) | evaluate live or frozen tracker evidence | goal definition, GitHub, optional snapshot; hooks write state/evidence | yes |
-| [`gate`](#family-gate) | [`nen gate derive`](#nen-gate-derive) | derive G2 vs G4 from a changed-file set against two caller-supplied path sets | git diff (for --range), no schema file -- path sets are flags | yes |
+| [`gate`](#family-gate) | [`nen gate derive`](#nen-gate-derive) | derive G2 vs G4 from a changed-file set against two caller-supplied path sets | git diff (for --range), caller-named declaration row or explicit path flags | yes |
 | [`split`](#family-split) | [`nen split verify`](#nen-split-verify) | prove the union of per-axis branch diffs equals one original diff | caller-supplied --original/--branches diff files, no git/gh | yes |
 | [`wc`](#family-wc) | [`nen wc classify`](#nen-wc-classify) | classify the working copy as must-move / on-branch-dirty / on-branch-clean | git (branch, status, ahead-count) | yes |
 | [`wc`](#family-wc) | [`nen wc squash`](#nen-wc-squash) | fold every commit since `git merge-base <onto> HEAD` into one, validated message, refused if dirty / --onto not an ancestor / any commit already on the upstream | git (status, merge-base, log, fetch, reset --soft, commit -F, interpret-trailers --parse --no-divider, config trailer.separators and cat-file commit for the folded commit's trailer read-back -- exit 3 on an injected one, #273; rev-parse --git-dir for the commits.stripInjected sidecar -- exit 4 on a stripped one, #594), nen/workflow.json under --repo | yes |
@@ -1170,6 +1173,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`ref`](#family-ref) | [`nen ref format`](#nen-ref-format) | formats the &lt;CODE&gt;-&lt;IS\|PR&gt;-#&lt;N&gt; notation, checking the code against the registry first | nen/repos.json | yes |
 | [`ref`](#family-ref) | [`nen ref parse`](#nen-ref-parse) | parses a token in object notation | none | yes |
 | [`ref`](#family-ref) | [`nen ref resolve`](#nen-ref-resolve) | where one canon citation (`<path> § N`, `§ *Title*`, `#anchor`, `HR-n`, `CON-n`) lands, or `unresolved` with candidates; never re-aims one | the cited Markdown file under --root | yes |
+| [`release`](#family-release) | [`nen release compare`](#nen-release-compare) | compare two immutable commits by whole Git-tree identity and complete object closure | local Git objects only | yes |
 | [`release`](#family-release) | [`nen release state`](#nen-release-state) | one tag’s absent, draft or published GitHub Release state and complete asset list | github (authenticated read-only GraphQL query) | yes |
 | [`release`](#family-release) | [`nen release preflight`](#nen-release-preflight) | every getsuga §2 release-cut precondition, checked and reported whole | github (gh variable get, git ls-remote), CHANGELOG.md, changelog.d/, git log --merges, git ls-tree/cat-file (the CHANGELOG's history, for the release-PR allowance) | yes |
 | [`release`](#family-release) | [`nen release resolve-target`](#nen-release-resolve-target) | resolve a release token (main/last-commit/checkout/hash/branch) to a SHA and test trunk ancestry | git (fetch/rev-parse/merge-base, reaches origin) | yes |
@@ -1545,8 +1549,9 @@ same block, each a non-negative integer, and `minRounds` no greater than
 - `nen pr ready --explain` prints each configured reviewer (and each
   `round_quorum` member) against both: requested (counted from the pull
   request's `review_requested` timeline events), posted, and a status.
-  `--json` carries the same under `meta.roundCounts`. **Neither key is a
-  conjunct**: no row, verdict or exit code moves on them.
+  `--json` carries the same under `meta.roundCounts`. The counts are
+  diagnostic context for the review rows. The verdict still comes from the
+  configured conjuncts.
 - **The quorum rule holds** ([#361](https://github.com/zheref/nen/issues/361)):
   a member of a **met** `round_quorum` short of `minRounds` reads *fulfilled by
   the met round quorum*, while a member whose round check is still in flight at
@@ -1554,8 +1559,16 @@ same block, each a non-negative integer, and `minRounds` no greater than
 - Both keys were Hatsu's own
   ([zheref/hatsu#102](https://github.com/zheref/hatsu/issues/102)); nen adopted
   them under the same names as the one ruled exception of 2026-10-04 (see
-  *Unknown keys are refused*, below). A file stating neither makes no extra
-  GitHub read and gets the output it got before.
+  *Unknown keys are refused*, below).
+
+When a request-driven bot owes a round, has no pending request, and the
+timeline has zero matching events, the row names it as `no request ever recorded,
+round owed`. Without a pending listing or a recorded event, GitHub shows
+the same evidence for a delayed listing and an unrecorded request. Declare
+`round_policy.minRounds` to get the request-history diagnostic even with no
+pending requests. With neither round cap and no pending requests,
+`--explain` says the history was skipped and the existing enrolment-grace
+decision applies. [#722](https://github.com/zheref/nen/issues/722)
 
 **The pending-request and own-request readings (from v0.21.0, [#240](https://github.com/zheref/nen/issues/240) criterion 4).**
 When **every** round still owed on the rounds-owed row is a pending review
@@ -3277,6 +3290,71 @@ When `nen pr body-check` refuses for want of an input, give it one. Either:
 What the file requires is the repository's decision. Nen never writes it.
 Where the template is ambiguous, the file is the way to say which one counts.
 
+### `nen pr added-lines`
+
+```sh
+nen pr added-lines --target owner/repo --path handbooks/ports/from--to.md \
+  --pattern '^\| PT-[[:digit:]]+' --json
+```
+
+Lists each added line with PR number, head ref/SHA, immutable merge-base SHA,
+file line and text. Every open-PR page is read through the maintainer's normal
+`gh` authentication; no bot credential or token override is selected. Complete
+regular UTF-8 blobs are read at the PR's immutable merge base and head, checked
+against blob size/digest, then compared with the shared bounded line diff.
+Truncated patch fields are never used. Head/base/state are rechecked before a
+PR contributes lines. Each unread PR with a valid number is named, including
+PRs with malformed listing metadata. The result stays incomplete when a PR
+cannot be read.
+
+`--pattern` is a bounded POSIX ERE subset with **C-locale UTF-8 byte semantics**:
+ordinary/grouped alternatives, repetition, ranges, escaped metacharacters and
+POSIX named classes (alnum, alpha, blank, cntrl, digit, graph, lower, print,
+punct, space, upper, xdigit). Search is unanchored unless its branch has `^` or
+`$`. Backreferences, GNU/JavaScript escape extensions, collating/equivalence
+elements and anchors inside groups are explicitly refused, never silently
+reinterpreted. Syntax errors exit 2 before network reads; matching exhaustion
+is an unread PR, not a non-match. Limits: 256 PRs, 200,000 tree entries,
+8 MiB/blob, 32 MiB cumulative blob text, 100,000 added rows and 8 million
+pattern-work steps. Budget exhaustion refuses completeness.
+
+`--json`: `{ contract: "nen.pr.added-lines/v1", complete, path, lines:
+[{pr, headRef, headSha, baseSha, line, text}], pulls: [{pr, headRef, error}] }`.
+A top-level read failure instead carries `complete:false, reason` under the
+same contract. Exit 0 complete, 1 incomplete/unreadable (including rate-limit
+or 404), 2 malformed invocation. Nothing is written or reserved.
+
+### `nen pr next-id`
+
+```sh
+nen pr next-id --target owner/repo --path handbooks/ports/from--to.md \
+  --prefix PT --json
+```
+
+Resolves `--base <ref>` (default: repository default branch) to one immutable
+commit, reads `^\| <PREFIX>-([0-9]+)` IDs there and in every open PR's added
+lines, and reports every number/source. The prefix is uppercase letters and
+digits, starting with a letter. A PR counts only the rows it introduces: for
+each ID, the added rows beyond how many its own merge base already carries.
+Editing a row keeps that count, so an edited row is neither a new ID nor a
+collision. When a diff edits a row and adds a duplicate, replacements in the
+same edit block are paired first so the collision reports the introduced row.
+Every open PR is read, whoever opened it.
+A clean read yields maximum+1; any collision
+names all observed sources and refuses allocation (`nextId:null`). Missing
+base file, incomplete reads or unsafe integer IDs never invent an empty ID
+space; an ID (or the next one) beyond JavaScript's safe-integer range is a
+named `unsafe-id:` entry in `errors` and refuses at exit 1.
+After reading the open PRs, `next-id` resolves the base ref again. A changed
+base makes the read incomplete and refuses allocation at exit 1.
+This is an observation, not a lock or a write: refetch before acting.
+
+`--json`: `{ contract: "nen.pr.next-id/v1", complete, baseSha, nextId,
+ids: [{id, source, line}], collisions, errors }`; top-level failures carry
+`complete:false, reason`. Exit 0 complete/collision-free, 1 collision, unsafe
+ID or unreadable evidence, 2 malformed invocation. The same completeness budgets as
+`added-lines` apply. Base text is capped at 100,000 rows, with or without a final LF.
+
 ### `nen pr fetch`
 
 Fetches one typed snapshot of a pull request: head SHA, mergeability, the
@@ -3798,22 +3876,20 @@ back)". Every requested bot is now looked for in the mutation's response **by
 node id**, and one that is absent fails the call:
 
 ```text
-zheref/hatsu#130: GitHub accepted the bot review request but its response did not list it for BOT_kgDOCnlnWA -- the mutation's own response lists no pending review request from that bot. This response cannot determine allowance exhaustion versus an otherwise unrecorded request; its first:100 page may omit a pending bot. Pending bot review requests it does list: (none).
+zheref/hatsu#130: GitHub accepted the bot review request but its response did not list it for BOT_kgDOCnlnWA -- the mutation's own response lists no pending review request from that bot. The request is unconfirmed. The missing listing alone cannot determine allowance exhaustion versus an otherwise unrecorded request or a delayed listing. The response's first:100 page may omit a pending bot. Pending bot review requests it does list: (none).
+Wait 10 minutes, then run nen pr ready --target zheref/hatsu --pr 130 --explain. If no round is recorded, follow the repository's reviewer policy.
 ```
 
 The bot is named `login (id)` where this pull request already knows it (its
 own `reviewRequests` or `timelineItems`) and by id alone otherwise; `--json`
 carries the same fact as `ok: false` and `unrecordedBots: [{ id, login }]`
 (`login` `null` for a bot the pull request has never seen), and
-`unrecordedBots` is `[]` on success. A caller should read `9` as **accepted but absent from the response**. The
-response cannot determine allowance exhaustion versus an otherwise unrecorded
-request; it exposes pending requests, with no explicit allowance-exhaustion
-signal. Absence alone never establishes exhaustion or proves that no review
-will arrive. Nothing on the mutation call itself failed. One limit, stated rather than hidden: the response's
-`reviewRequests` is read as a single `first:100` page, so on a pull request with
-more than 100 pending review requests a bot that *did* land can fall past it and
-be reported here — a false refusal, never a false success, which is the
-direction this verdict is allowed to err in. When one
+`unrecordedBots` is `[]` on success. A caller should read `9` as **accepted but
+absent from the response**. A missing listing alone cannot distinguish
+allowance exhaustion, an unrecorded request, or a delayed listing. Exit `9`
+reports exhausted quota only if the response body carries `NO_QUOTA_REMAINING`. The
+response's `reviewRequests` is a single `first:100` page, so a pending bot
+can also fall off that page. When one
 route's `gh` call failed outright in the same invocation, exit `1` wins and
 `unrecordedBots` still names the bot; a response with no `reviewRequests` list
 at all is exit `1` too (nothing was read that could say which bot landed). The
@@ -3822,8 +3898,15 @@ with nothing else this CLI or its bootstrap returns. The PR timeline's
 `ReviewRequestedEvent` is deliberately **not** read to decide whether *this*
 request landed: telling this request's event from an earlier request's needs a
 clock window, and the mutation's own response is the same transaction's
-answer. (The round ceiling above reads the timeline for a different question
-— how many requests stand — which needs no window: every event counts.)
+answer.
+
+After the 10-minute wait, re-check with `pr ready --explain` and follow the
+repository's reviewer policy if there is still no recorded round. The
+`request-reviews --dry-run` ceiling preview and `pr ready --explain`
+requested counts both use matching GitHub `review_requested` timeline
+events. A request made outside the verb counts once GitHub records that
+event. An accepted response alone leaves the requested count unchanged.
+[#722](https://github.com/zheref/nen/issues/722)
 
 **Example — a login this pull request already knows as a bot**
 
@@ -4881,20 +4964,22 @@ derivation, the disagreement is reported and the derived gate stands.
 **Usage**
 
 ```text
-nen gate derive --policy-paths <a,b> --process-paths <c,d> (--files ... | --files-from ... | --range ...) [--asserted <G2|G4>]
+nen gate derive (--policy-paths <a,b> --process-paths <c,d> | --paths-from <file> --row <owner/name>) (--files ... | --files-from ... | --range ...) [--asserted <G2|G4>]
 ```
 
 **Arguments**
 
 | Flag | Required | Meaning | Notes |
 |---|---|---|---|
-| `--policy-paths <a,b>` | yes | policy/spec path patterns | `''` is a legal, explicit assertion of "none"; omitting the flag entirely is refused, exit 2 |
-| `--process-paths <c,d>` | yes | process-surface path patterns | same rule as `--policy-paths` |
+| `--policy-paths <a,b>` | required unless `--paths-from` | policy/spec path patterns | `''` is a legal, explicit assertion of "none"; omitting the flag entirely (with no `--paths-from`) is refused, exit 2 |
+| `--process-paths <c,d>` | required unless `--paths-from` | process-surface path patterns | same rule as `--policy-paths` |
+| `--paths-from <file>` | no; needs `--row` | a caller-named JSON declaration holding `gateDerive[<row>]` | a regular file of at most 1 MB; cannot be combined with `--policy-paths`/`--process-paths` (see [below](#gate-derivation-declaration-input-603)) |
+| `--row <owner/name>` | with `--paths-from` | the `gateDerive` row to read | an absent, inherited or malformed row is refused, exit 2 |
 | `--files <a,b,c>` | one of these three | comma-separated changed paths | — |
 | `--files-from <path>` | one of these three | one path per line | `-` is not accepted as stdin |
 | `--range <a>..<b>` | one of these three | computed via `git diff --name-only <range>` | needs `--repo`/cwd to be a git checkout |
 | `--asserted <G2\|G4>` | no | the gate the caller believes this is | any other value is refused, exit 2 |
-| `--repo <path>` | no | resolves `--range`/`--files-from` against this root | default cwd |
+| `--repo <path>` | no | resolves `--range`/`--files-from`/`--paths-from` against this root; supplies no path sets | default cwd |
 | `--json` | no | machine-readable derivation | — |
 
 A pattern is an exact path, a directory prefix ending `/`, or a glob whose
@@ -4920,6 +5005,28 @@ correction: the invocation asserted G2; the diff derives G4, and the derived gat
 This is the diff's half of the derivation only. A pull request that is not ready has NO GATE -- it is in progress and owned by its author -- so compose this with a readiness verdict before putting a row in anyone's queue.
 ```
 (from a real run against the bundled `bankai-repo` fixture)
+
+#### Gate derivation declaration input (#603)
+
+`--repo` on `gate derive` supplies the root for relative inputs and Git changed
+ranges; it does not supply path sets from `nen/gates.json`.
+
+```sh
+nen gate derive --repo /checkout --files-from changed.txt \
+  --paths-from /declarations/pr-composition.json --row owner/repo
+```
+
+The caller-pointed JSON declares `gateDerive["owner/repo"].policyPaths` and
+`processPaths` as arrays. Both arrays are required, empty arrays are explicit,
+and members are preserved directly (including literal commas). Missing,
+inherited or malformed rows and duplicate keys within `gateDerive` refuse at exit 2.
+The file must be a regular file
+of at most 1 MB (a directory, FIFO or device is refused); a file that is not
+valid JSON is refused as exactly that, without echoing its content, all at
+exit 2. Declaration flags cannot be
+mixed with hand-passed path sets. With no declaration source the existing
+absent `--policy-paths` / `--process-paths` refusals remain unchanged; Nen ships
+no repository's sets and never infers a row.
 
 <a id="family-split"></a>
 
@@ -9719,6 +9826,39 @@ one declaring none did not move it above. This is a test rather than a
 repo-agnostic and runs against any repository's cut point, while the floor is a
 literal compiled into *this* binary and can only be reconciled against *this*
 repository's changelog.
+
+### `nen release compare`
+
+```sh
+nen release compare --repo /checkout --left <full-object-sha> \
+  --right <full-object-sha> --json
+```
+
+Compares **whole Git trees**. Both inputs must be full object IDs in the
+repository's storage format, with 40 hex digits for SHA-1 and 64 for SHA-256.
+Git must resolve each ID to the supplied object and peel it to a commit. The
+result names both resolved commit and root-tree SHAs. Different commits with identical trees are
+equal. Missing refs, missing nested trees/blobs, a reachable object whose
+stored content no longer hashes to its ID, or failed/incomplete Git reads never
+report equality: every reachable object is re-hashed (`git rev-list --objects
+--verify-objects --missing=print --no-walk <sha>`), and any error that call
+prints, even on exit 0, reads `unreadable`. Ambient repository/objects/config-injection environment
+redirects are scrubbed; replacement objects and lazy fetch are disabled.
+Requires **git 2.44 or later**: every Git call passes `--no-lazy-fetch` (added
+in 2.44), so a partial clone never fetches a missing object mid-comparison; an
+older git rejects the flag and the comparison reports `unreadable`.
+
+`--json`: `{ contract: "nen.release.compare/v1", outcome:
+"equal"|"different"|"unreadable", compared:"whole-git-tree", left:
+{input,sha,tree}|null, right:{input,sha,tree}|null, reason }`.
+Exit 0 equal, 1 different, 3 unreadable; missing/foreign flags are usage exit 2.
+No tag, branch, ref, release, policy, index or working copy is changed; this
+operation never chooses a cut point. Existing preflight/tag-cut meanings are
+unchanged. A merge whose tree differs from the reviewed head reports
+`different`: for example, a reviewed head `017a2bd…` and the merge `1c7f7ff…`
+that also carried a later manifest and changelog fragment compare as
+`different`. The outcome is a fact about the two trees, not an instruction
+about which one to release.
 
 ### `nen release state`
 
@@ -14799,6 +14939,11 @@ and to importing no subprocess seam at all.
 and it **proposes**: it writes nothing without `--write`, and never overwrites
 a declaration at all.
 
+A verb the lane seats as `{ "unsupported": "<why>" }` — on any stack, any verb
+— is a **declared unsupported** result on stdout (`nen.shu.unsupported/v1`
+with `--json`) at exit 4; see
+[Gatsby Jest adoption and declared unsupported results](#gatsby-jest-adoption-and-declared-unsupported-results).
+
 <a id="family-shu"></a>
 
 **`nen shu`**
@@ -16235,7 +16380,14 @@ text rendering, in a refusal, or in a log line.
 declaration or the command line — rows 1 through 13 — prints **no document at
 all** on stdout, as everywhere else in this CLI: exit 2, 3 or 4 is a line on
 stderr and an empty stdout, so a `--json` reader never has to tell a report from
-an error object. Row 14 is the exception, and deliberately so: an unsatisfied
+an error object. The one carve-out is row 5's **seated** case: a lane that
+declares `deploy` as `{ "unsupported": "<why>" }` is a declared-unsupported
+result, not a refusal, and prints on stdout — `declared unsupported: …` as text,
+and with `--json` the `nen.shu.unsupported/v1` document — at the same exit 4
+(see [Gatsby Jest adoption and declared unsupported results](#gatsby-jest-adoption-and-declared-unsupported-results)).
+A lane that declares no `deploy` at all, and row 10's seated target, are still a
+stderr line with an empty stdout. Row 14 is the other exception, and
+deliberately so: an unsatisfied
 precondition prints the report **with the failing rows in it**, because a caller
 debugging *why this will not run* needs the table more there than anywhere.
 "Was anything executed" is still told the way it is told everywhere in this
@@ -18417,10 +18569,10 @@ nen bootstrap --ref <tag> [--source <owner/name>] [--cache-dir <dir>] [--script 
 **Example**
 
 ```bash
-nen bootstrap --ref v0.31.0 --source zheref/nen
+nen bootstrap --ref v1.0.0 --source zheref/nen
 ```
 ```text
-/home/me/.cache/nen/zheref_nen/v0.31.0/nen-linux-x64
+/home/me/.cache/nen/zheref_nen/v1.0.0/nen-linux-x64
 ```
 (shape derived from `bootstrap/nen.sh`'s own header and `src/supply/bootstrap.ts`/`bootstrap.test.ts` -- not run live, this needs the network and a real published release)
 
@@ -22137,8 +22289,8 @@ notification or an audible cue, because it only ever shells out to `git` and
 
 ```bash
 # 1. Two-step fetch, pinned. Never `latest`.
-curl -fsSL https://raw.githubusercontent.com/zheref/nen/v0.31.0/bootstrap/nen.sh -o nen-bootstrap.sh
-nen="$(bash nen-bootstrap.sh --ref v0.31.0)"
+curl -fsSL https://raw.githubusercontent.com/zheref/nen/v1.0.0/bootstrap/nen.sh -o nen-bootstrap.sh
+nen="$(bash nen-bootstrap.sh --ref v1.0.0)"
 "$nen" --version
 ```
 
@@ -22149,7 +22301,7 @@ retried. Once a `nen` exists, the in-CLI form pins a second one — pass
 find `bootstrap/nen.sh` relative to itself:
 
 ```bash
-nen bootstrap --ref v0.31.0 --source zheref/nen --script ./nen-bootstrap.sh
+nen bootstrap --ref v1.0.0 --source zheref/nen --script ./nen-bootstrap.sh
 ```
 
 ```bash
@@ -22716,3 +22868,13 @@ saying the goal remains unmet. `--unchanged-limit <positive integer>` changes th
 limit. Changed evidence, another session, or a fresh non-continuation resets the
 count. State updates are locked and atomic; corrupt or unwritable state is an
 evaluation error. Keep state separate from the spec and snapshot.
+
+### Gatsby Jest adoption and declared unsupported results
+
+The Gatsby profile now recommends a local Jest 29+ / React Testing Library recipe based on Gatsby's official [unit testing](https://www.gatsbyjs.com/docs/how-to/testing/unit-testing/) and [component testing](https://www.gatsbyjs.com/docs/how-to/testing/testing-react-components/) guides. [The adoption fixture](../fixtures/gatsby-jest/README.md) pins compatible direct packages and contains the Gatsby Babel preprocessor, jsdom/jest-dom setup, CSS/assets/Gatsby mocks, two real JSX component tests and a sample Nen declaration. Node resolves the installed Jest package from the lane, including Jest hoisted to a workspace root. The test command writes `jest-results.json`; coverage writes `coverage/lcov.info`, which Nen parses. Adapt `collectCoverageFrom` to all relevant consumer source, including untested files. Browser E2E `ui-test` is still a separate unsupported seat.
+
+This is an adoption recommendation, not a statement that an existing Gatsby site has tests. `shu detect` withholds the recommended test/coverage rows until the fixture-named Jest config/preprocessor/setup files are present and the lane's own `package.json` declares the fixture recipe’s dependencies, including Jest, the Babel transformer and preset, jsdom, and the Testing Library packages. It proposes catalogue data for review; it installs no dependencies or config files and never edits an existing consumer contract/workflow. Only the consumer's own `nen/contract.json` controls execution. The ordinary executor continues to read no profile commands.
+
+An explicit `{ "unsupported": "reason" }` verb declaration was already answered without running anything, at exit 4 — as a refusal line on stderr with an empty stdout. That stderr refusal is now a **declared unsupported** result on stdout: `declared unsupported: …` as text, quoting the declaration's reason, and with **`--json`** the document `nen.shu.unsupported/v1` with top-level keys `contract`, `verdict` (`declared-unsupported`), `verb`, `lane`, `stack`, `reason`, `executed: false`, `verified: false`, `exitCode: 4`. The exit code is unchanged at 4 and nothing runs. This holds for every stack and every verb, `deploy`, `run` and `archive` included; a consumer that quoted or parsed the old stderr sentence must update at the repin. A lane that declares no such verb at all, a seated `deploy` or launch target, and a real command failure all stay distinct and unchanged.
+
+A declared unsupported requirement is still **unverified**: required `test` remains unmet, no coverage value is fabricated, no check is marked green, and merge readiness is not granted. Coverage's existing semantics remain unchanged: successful measurement exits 0 while unmet explicit percentages appear as `threshold.met:false`, and touched policy remains the original 80/85/90 ladder with per-file `under-minimum`/other bands. An under-minimum band is not verified policy compliance; caller gates must inspect the data. A failing Jest assertion remains exit 1. No required row or ladder is lowered to make adoption look complete.
