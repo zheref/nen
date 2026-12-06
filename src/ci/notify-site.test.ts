@@ -80,6 +80,7 @@ describe("notify-site.yml (zheref/nen#660)", () => {
     });
     expect(Object.keys(workflow.jobs as Row)).toEqual(["notify"]);
     expect(job["runs-on"]).toBe("ubuntu-latest");
+    expect(job.environment).toBe("bankai-site-notify");
     expect(job["timeout-minutes"]).toBe(5);
   });
 
@@ -135,7 +136,7 @@ describe("notify-site.yml (zheref/nen#660)", () => {
   ])("AC-3: HAS_APP_ID=%s HAS_APP_PRIVATE_KEY=%s fails naming %s, and says the site was not notified", (id, key, named) => {
     const run = bash(String(CREDENTIAL.run), { HAS_APP_ID: id, HAS_APP_PRIVATE_KEY: key });
     expect(run.status).toBe(1);
-    expect(run.out).toContain(`::error title=Bankai site not notified::Not set in this repository: ${named}.`);
+    expect(run.out).toContain(`::error title=Bankai site not notified::Not set in this repository's bankai-site-notify environment: ${named}.`);
     expect(run.out).toContain("NOT notified");
   });
 

@@ -5,12 +5,14 @@
 # which already declares `repository_dispatch: types: [source-released]`. This
 # file is only the sender. The credential is the maintainer's ruling
 # R-2026-11-17-03: a dedicated GitHub App under the persona Jiraiya, Contents
-# read and write and nothing else, installed on zheref/bankai-site ONLY, with its
-# id and key in this repository's secrets JIRAIYA_APP_ID and
-# JIRAIYA_APP_PRIVATE_KEY. Until the maintainer provisions those, every
-# published release fails this run on purpose, saying the site was not notified
-# (the release itself is never touched: this workflow holds no GITHUB_TOKEN
-# permission at all).
+# read and write and nothing else, installed on zheref/bankai-site ONLY. Its id
+# and key are the secrets JIRAIYA_APP_ID and JIRAIYA_APP_PRIVATE_KEY of this
+# repository's ENVIRONMENT `bankai-site-notify`, never repository secrets. The
+# maintainer restricts that environment to `v*` tags; nothing in this file can
+# set or check that rule. The job names the environment below. Until those
+# secrets exist, every published release fails this run on purpose, saying the
+# site was not notified (the release itself is never touched: this workflow
+# holds no GITHUB_TOKEN permission at all).
 #
 # WHY A WORKFLOW OF ITS OWN, NOT A JOB OF release-assets.yml: that workflow also
 # runs on tag pushes and by hand, its build job queues on the self-hosted macOS
@@ -54,10 +56,14 @@ jobs:
     name: notify the Bankai site
     if: github.repository == 'zheref/nen'
     runs-on: ubuntu-latest
+    # The two secrets belong in this environment only; the maintainer
+    # restricts it to v* tags.
+    environment: bankai-site-notify
     timeout-minutes: 5
     steps:
-      # The secrets' VALUES never enter this script: the expressions below turn
-      # each into "true" or "false".
+      # The secrets' VALUES never enter this script: each expression is "true"
+      # or "false". It cannot tell an environment secret from a repository
+      # secret of the same name, so it says only that they are set.
       - name: Require the Jiraiya App credential
         if: github.event.release.draft == false && github.event.release.prerelease == false
         env:
@@ -69,7 +75,7 @@ jobs:
           [ "$HAS_APP_ID" = true ] || missing="JIRAIYA_APP_ID"
           [ "$HAS_APP_PRIVATE_KEY" = true ] || missing="${missing:+$missing and }JIRAIYA_APP_PRIVATE_KEY"
           if [ -n "$missing" ]; then
-            echo "::error title=Bankai site not notified::Not set in this repository: $missing. So the Bankai site was NOT notified of this release; the release itself stays published."
+            echo "::error title=Bankai site not notified::Not set in this repository's bankai-site-notify environment: $missing. So the Bankai site was NOT notified of this release; the release itself stays published."
             exit 1
           fi
           echo "JIRAIYA_APP_ID and JIRAIYA_APP_PRIVATE_KEY are set."

@@ -494,20 +494,30 @@ release itself is never touched:
 1. Create the Jiraiya GitHub App with repository permission Contents: read
    and write, nothing else.
 2. Install it on `zheref/bankai-site` only.
-3. Add this repository's secrets `JIRAIYA_APP_ID` and
-   `JIRAIYA_APP_PRIVATE_KEY`.
+3. Create this repository's GitHub Environment `bankai-site-notify`, restrict
+   it to `v*` tags (selected tags, one tag rule `v*`, no branch rule), and add
+   `JIRAIYA_APP_ID` and `JIRAIYA_APP_PRIVATE_KEY` as secrets of that
+   environment. Do not add them as repository secrets: a repository secret of
+   the same name is handed to every workflow run here, and no workflow file
+   can see which of the two a run was given. A green `notify-site` run
+   therefore proves only that they are set. What settles it:
+   `gh api repos/zheref/nen/actions/secrets --jq '.secrets[].name'` lists no
+   `JIRAIYA_*` name.
 4. On the site, set the variable `SOURCE_RELEASE_ACTOR` to the App's bot login
    (`<app-slug>[bot]`).
 5. Re-run the last red `notify-site` run, or publish the next release, and
    confirm one `repository_dispatch` run of the site's sources refresh.
 
 **What this credential allows.** This workflow gives the repository a
-credential that can write to the site repository's contents. Anyone who can
-run a workflow with that secret can write there, and a repository secret is
-readable by any workflow run in this repository, not only by this release
-workflow. Hardening options are put to the maintainer on NN-PR-#714: keep the
-two secrets in a GitHub Environment restricted to release tags, and protect
-the receiving repository's default branch against direct writes by the App.
+credential that can write to the site repository's contents. The two secrets
+live in the Environment `bankai-site-notify`, which the maintainer restricts
+to `v*` tags, and never among the repository secrets. Only a job that names
+that environment on an admitted `v*` tag is handed the key; a workflow run on
+a branch or a pull request cannot read it. What is left: the key is handed to
+any workflow run on a `v*` tag that names the environment, whatever commit
+the tag points at, and the App can still write the site's contents. A ruleset
+on the site's default branch against direct writes by the App is a separate
+maintainer decision, not this file.
 
 ## The verb surface
 
