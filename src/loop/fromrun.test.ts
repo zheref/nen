@@ -1,7 +1,7 @@
 // src/loop/fromrun.test.ts -- `nen loop slots --from-run`: the efforts
 // document built from the manifest and live reads, no field caller-typed.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -222,8 +222,13 @@ describe("nen loop slots --from-run (CLI)", () => {
       run: (command, args): CommandResult => {
         if (command === "git" && args.includes("--git-common-dir")) return { code: 0, stdout: `${common}\n`, stderr: "", spawnFailed: false };
         if (command === "git" && args.includes("worktree")) return { code: 0, stdout: "", stderr: "", spawnFailed: false };
-        if (ancestry && command === "git" && args.includes("rev-parse")) return { code: 0, stdout: (args.at(-1)?.startsWith("a".repeat(40)) ? "a" : "b").repeat(40), stderr: "", spawnFailed: false };
+        if (ancestry && command === "git" && args.includes("rev-parse")) {
+          const commits: Record<string, string> = { "refs/heads/effort^{commit}": "b".repeat(40), "refs/heads/integration/run^{commit}": "c".repeat(40), [`${"a".repeat(40)}^{commit}`]: "a".repeat(40), "--is-shallow-repository": "false" };
+          const stdout = commits[args.at(-1) ?? ""];
+          if (stdout !== undefined) return { code: 0, stdout, stderr: "", spawnFailed: false };
+        }
         if (ancestry && command === "git" && args.includes("merge-base")) return { code: 0, stdout: "", stderr: "", spawnFailed: false };
+        if (ancestry && command === "git" && args.includes("--first-parent")) return { code: 0, stdout: "c".repeat(40), stderr: "", spawnFailed: false };
         if (command === "gh") {
           const n = Number(args[2]);
           return { code: 0, stdout: JSON.stringify({ number: n, state: live[n], mergedAt: live[n] === "MERGED" ? NOW : null, baseRefName: "integration/x", headRefName: `b${n}`, headRefOid: "abcdef1" }), stderr: "", spawnFailed: false };
@@ -284,6 +289,15 @@ describe("nen loop slots --from-run (CLI)", () => {
     expect(result.err.join("\n")).toMatch(/read run manifest 'r1' in place at .*hatsu.runs.r1\.json; not moved to .* -- 'nen run verify --id r1 --target zheref\/nen' moves it/);
     const other = await capture(["loop", "slots", "--from-run", "r1", "--target", "o/other", "--local-cap", "1"], common, {});
     expect(other.code).toBe(2);
+  });
+
+  it("renders an unread claim with its issue and reason in the human report", async () => {
+    const common = seeded([]);
+    writeFileSync(join(common, "hatsu", "runs", "r1.json"), JSON.stringify({
+      ...manifest([]), repo: "zheref/nen", claims: [{ issue: "NN#565", branch: "effort", at: NOW }],
+    }));
+    const human = await capture(["loop", "slots", "--from-run", "r1", "--target", "zheref/nen", "--local-cap", "1"], common, {}, false);
+    expect(human.out).toContain("unread NN#565: claim has no recorded fork commit -- held");
   });
 
   it("AC-1/AC-3 at the CLI: a claim with no PR holds; unreadable claim rows exit 1 with no local slot free", async () => {
@@ -390,8 +404,9 @@ describe("claimed local integration proof (zheref/nen#565)", () => {
   });
 
   it.each([undefined, null])("AC-3: an absent fork (%s) holds and is unread without consulting Git", async (value) => {
-    const d = reads({ ok: true, merged: true, facts: "must not use" });
-    const report = await effortsFromRun(claimed({ fork: value }), d);
+    const localMerge = vi.fn(() => ({ ok: true, merged: true, facts: "must not use" }) as const);
+    const report = await effortsFromRun(claimed({ fork: value }), { ...deps({}, {}, {}), localMerge });
+    expect(localMerge).not.toHaveBeenCalled();
     expect(report.efforts[0]?.merged).toBe(false);
     expect(report.unread).toContainEqual({ pr: null, issue: "NN#565", reason: expect.stringMatching(/fork/) });
   });
