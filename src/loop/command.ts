@@ -22,6 +22,7 @@ import { computeSlots, parseEfforts, DEFAULT_CI_CAP, type PlaneReport } from "./
 import { loadWorkflow, type LocalSlotRule } from "../schema/workflow.js";
 import { claimIteration, loopIdSegment, parseLedger, type LoopLedger } from "./ledger.js";
 import { readSixthStop } from "../stop/sixth-stop.js";
+import { readLocalMerge } from "./integration.js";
 import { effortsFromRun, markerForBranch, readinessInProcess, type FromRunReport } from "./fromrun.js";
 import { gitCommonDir, locateRunManifest, readRunManifest, runIdSegment } from "../run/manifest.js";
 import { readLivePr } from "../run/verify.js";
@@ -76,7 +77,14 @@ A same-head repair hold prevents that release. A delivery is stacked when its
 base is another recorded delivery PR's head branch. A PR closed without a merge frees its slot. Anything that could not be
 read keeps its effort HELD and is listed under 'unread'. A CLAIMED effort
 (the manifest's 'claims[]') whose issue has no delivery PR yet holds a local
-slot too; one the run parked at or after its latest claim frees it. A manifest
+slot too; one the run parked at or after its latest claim frees it. A claim's
+optional 'fork' is its full commit id at branch creation. With one recorded
+integration PR branch, a changed tip frees only when Git proves the fork is
+its ancestor and the tip is an ancestor of that integration branch off its
+first-parent chain. A tip caught up along the integration branch stays held. Local
+proof requires Git 2.45 or later and uses the selected repository without
+replacement objects or lazy fetching. Missing forks, missing or ambiguous
+integration branches, and unreadable Git facts stay held under 'unread'. A manifest
 with no 'claims' key counts its PRs only and says 'claims: not recorded'; claim
 rows that will not read are exit 1 with no local slot reported free -- could
 not look, never nothing claimed. --from-run and --efforts are refused
@@ -276,7 +284,7 @@ function countAndReport(
       for (const effort of fromRun.efforts) context.io.out(`    ${effort.id}: ${effort.facts}`);
       if (fromRun.notEfforts.length > 0) context.io.out(`not efforts (integration/release): ${fromRun.notEfforts.map((n): string => `#${n}`).join(", ")}`);
       if (fromRun.closedUnmerged.length > 0) context.io.out(`closed unmerged: ${fromRun.closedUnmerged.map((n): string => `#${n}`).join(", ")}`);
-      for (const row of fromRun.unread) context.io.out(`unread #${row.pr}: ${row.reason} -- held`);
+      for (const row of fromRun.unread) context.io.out(`unread ${row.pr === null ? row.issue : `#${row.pr}`}: ${row.reason} -- held`);
       if (fromRun.parkedClaims.length > 0) context.io.out(`parked claims (no slot): ${fromRun.parkedClaims.join(", ")}`);
       if (fromRun.claims === "not-recorded") context.io.out("claims: not recorded in the manifest -- only its PRs are counted");
       if (claimsUnread !== null) context.io.out(`claims unread: ${claimsUnread} -- could not look; no local slot is reported free`);
@@ -335,6 +343,7 @@ async function slotsFromRun(context: CommandContext, root: string, id: string, c
     throw new VerbUsageError(`--target ${target.slug} is not run '${id}''s repository ${manifest.repo}; its PR numbers name PRs there.`);
   }
   const built = await effortsFromRun(manifest, {
+    localMerge: (branch, fork, integration) => readLocalMerge(context.seams, root, branch, fork, integration),
     readPr: (pr) => readLivePr(context.seams, target, pr),
     readiness: (pr, head) => readinessInProcess(target.slug, pr, root, head),
     marker: (branch, identity) => markerForBranch(context.seams, root, branch, identity),
