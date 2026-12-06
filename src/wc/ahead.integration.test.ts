@@ -275,14 +275,15 @@ describe("wc ahead -- round 2: the partial-clone branch, the git floor (hanten r
     expect(result.report?.reason).toBe("git diff --name-only failed: fatal: names broke");
   });
 
-  it("a git older than 2.44 refusing --no-lazy-fetch fails closed: unreadable naming the floor, never 'not a checkout'", async () => {
+  it("Git 2.44 refusing --no-lazy-fetch fails closed: unreadable naming the floor, never 'not a checkout'", async () => {
     const w = world();
     const seams = intercept((args) => (args[0] === "--no-lazy-fetch" ? failed("unknown option: --no-lazy-fetch\nusage: git [-v | --version] [-h | --help] [-C <path>]", 129) : null));
     const result = await run(w.repo, ["--of", w.reviewed], true, seams);
     expect(result.code).toBe(2);
     expect(result.report).toMatchObject({ verdict: "unreadable", reviewedHead: null, headSha: null });
-    expect(result.report?.reason).toBe("this git refused --no-lazy-fetch, so it is older than 2.44 and cannot promise not to fetch in a partial clone; 'wc ahead' needs git >= 2.44 (nothing was read)");
+    expect(result.report?.reason).toBe("this git refused --no-lazy-fetch, so it is older than 2.45 and cannot promise not to fetch in a partial clone; 'wc ahead' needs git >= 2.45 (nothing was read)");
     expect(result.err).not.toContain("not a git checkout");
+    expect((await run(w.repo, ["--of", w.reviewed])).report?.verdict).toBe("even");
   });
 });
 

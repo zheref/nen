@@ -6037,7 +6037,7 @@ refused here, and `--name` and `--copy-from-core` are refused on every other
 The [pinned PR guide](WC-PR-WORKTREES.md) covers the selector, caller-owned
 metadata/trust checks and conditional dry-run plans. PR JSON adds `pr` and
 `pinnedHead`, sets `base: null`, and includes `verificationPending` on dry runs.
-PR dry runs require Git 2.44 or newer and disable lazy fetch; all PR reads and
+PR dry runs require Git 2.45 or newer and disable lazy fetch; all PR reads and
 placement disable replacement objects. A pin mismatch refuses as `head-mismatch`;
 an absent PR ref refuses as `pr`. Neither creates or moves a worktree.
 
@@ -6266,7 +6266,7 @@ nen wc ahead --repo <path> --of <reviewed-head> [--head <ref>] [--json]
 
 | Flag | Required | Meaning | Notes |
 |---|---|---|---|
-| `--repo <path>` | yes | The clone whose commits are counted. | Listed unbracketed: omitted, exits 2 by name. Not a git checkout exits 2 with no verdict. Needs **git >= 2.44** (`--no-lazy-fetch`): an older git refuses the option and the verdict is `unreadable`, naming the floor. |
+| `--repo <path>` | yes | The clone whose commits are counted. | Listed unbracketed: omitted, exits 2 by name. Not a git checkout exits 2 with no verdict. Needs **git >= 2.45** (`--no-lazy-fetch`): an older git refuses the option and the verdict is `unreadable`, naming the floor. |
 | `--of <reviewed-head>` | yes | The commit the last review read -- a full or short id, or any ref the clone holds. | Missing, empty, or starting with `-` (git would read it as an option) exits 2. |
 | `--head <ref>` | no | The tip to count up to. | Default `HEAD`. Empty or starting with `-` exits 2. |
 
@@ -6296,7 +6296,7 @@ repository redirects (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, the object d
 scrubs them, so an ambient `GIT_DIR` never wins over `--repo` (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and
 `GIT_CONFIG_NOSYSTEM` are kept, as there: they are the user's own choice of config files, `safe.directory`
 included); and with both `--no-lazy-fetch` and `GIT_NO_LAZY_FETCH=1` (the variable is the precedent
-[`schema check`](#nen-schema-check)'s canon-mirror row sets). **The git floor is 2.44**, the first release
+[`schema check`](#nen-schema-check)'s canon-mirror row sets). **The git floor is 2.45**, the first release
 that honours either: an older git would ignore the variable and fetch, but it refuses the option, so the
 verb fails closed at `unreadable` with the floor in `reason` rather than reading online. So a **partial clone** answers from what it
 holds and never fetches a missing object from its promisor remote: a `--head` it does not hold is
@@ -9844,8 +9844,8 @@ report equality: every reachable object is re-hashed (`git rev-list --objects
 --verify-objects --missing=print --no-walk <sha>`), and any error that call
 prints, even on exit 0, reads `unreadable`. Ambient repository/objects/config-injection environment
 redirects are scrubbed; replacement objects and lazy fetch are disabled.
-Requires **git 2.44 or later**: every Git call passes `--no-lazy-fetch` (added
-in 2.44), so a partial clone never fetches a missing object mid-comparison; an
+Requires **git 2.45 or later**: every Git call passes `--no-lazy-fetch` (added
+in 2.45), so a partial clone never fetches a missing object mid-comparison; an
 older git rejects the flag and the comparison reports `unreadable`.
 
 `--json`: `{ contract: "nen.release.compare/v1", outcome:
