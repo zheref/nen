@@ -76,8 +76,13 @@ export function requiredChecks(
     const suites = new Set(matches.flatMap((check) =>
       check.kind === "check_run" && check.checkSuiteId != null ? [check.checkSuiteId] : []));
     const matchingWorkflows = new Set((runs ?? []).filter((run) => suites.has(run.suiteId)).map((run) => run.workflowId));
+    // A legacy status has no suite link. A name alone cannot turn a
+    // running or cancelled workflow into evidence against that status.
+    // Keep jobless startup and approval failures visible (#718).
+    const legacyOnly = matches.length > 0 && matches.every((check) => check.kind === "status_context");
     const blockingRuns = [...latestRuns.values()].filter((run) =>
-      (matchingWorkflows.has(run.workflowId) || (matches.every((check) => check.kind === "status_context") && appId === null && run.name === name)) &&
+      (matchingWorkflows.has(run.workflowId) || (appId === null && run.name === name &&
+        (matches.length === 0 || (legacyOnly && (run.conclusion === "action_required" || run.conclusion === "startup_failure"))))) &&
       (incomplete(run) || run.conclusion === null) &&
       !matches.some((check) => check.kind === "check_run" && check.checkSuiteId === run.suiteId &&
         Date.parse(check.startedAt ?? check.completedAt ?? "") >= run.time));
