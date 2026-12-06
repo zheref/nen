@@ -96,6 +96,17 @@ describe("requiredChecks", () => {
     });
   });
 
+  it.each([null, "cancelled"])("keeps a successful legacy status distinct from a same-name %s run", (conclusion) => {
+    const state = { required_check_contexts: CONTEXTS, required_workflow_runs: [{ ...RUN, conclusion }] };
+    const checks = rollup([{ context: NAME, state: "SUCCESS" }]);
+    expect(requiredChecks(state, checks, HEAD, "").failures).toEqual([]);
+    expect(requiredChecks(state, [], HEAD, "").failures).toEqual([
+      { name: NAME, conclusion: conclusion === null ? "PENDING" : "CANCELLED", runId: RUN.id },
+    ]);
+    const failed = rollup([{ context: NAME, state: "FAILURE" }]);
+    expect(requiredChecks(state, failed, HEAD, "").failures).toEqual([{ name: NAME, conclusion: "FAILURE" }]);
+  });
+
   it("reports a required job without a conclusion as pending", () => {
     const checks = rollup([{ name: NAME, status: "IN_PROGRESS", conclusion: null }]);
 
