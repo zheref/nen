@@ -2,6 +2,42 @@
 
 All notable changes to nen. Versions are git tags on `main`; a tag is not a release — see [Install](README.md#install).
 
+## v1.1.0 — 2026-12-06
+
+Loop integration proof, readiness fixes and the desk starter
+
+Release unit for `v1.0.0..v1.1.0`: [#689](https://github.com/zheref/nen/pull/689), [#707](https://github.com/zheref/nen/pull/707), [#717](https://github.com/zheref/nen/pull/717), [#735](https://github.com/zheref/nen/pull/735), [#736](https://github.com/zheref/nen/pull/736), [#737](https://github.com/zheref/nen/pull/737), [#738](https://github.com/zheref/nen/pull/738).
+
+### Breaking / consumer notes
+
+- **No repin: the compatibility floor stays `1.0`.** A repository pinned to `1.0` needs no change. After publication, use `bootstrap --ref v1.1.0` to pick up the new binary.
+
+### Fixed
+
+- Correct the Git minimum to 2.45 for worktree PR dry runs, ahead checks and release comparisons. Older Git versions refuse `--no-lazy-fetch` (#734).
+### Fixed
+
+- Name the configured reviewer when a failed review check has no separate reviewer evidence in the readiness message (#724).
+### Fixed
+
+- A running or cancelled workflow no longer overrides a required legacy status solely because the names match. Linked jobs and jobless startup or approval failures still block readiness (#723).
+### Fixed
+
+- CI's shell-suite assertion retains Vitest console diagnostics and distinguishes a failed rerun from an unreadable JSON report. A failed test keeps its exit code; skipped shell tests still fail. This improves evidence for #699 without claiming to fix the historical flake's unknown cause.
+### Fixed
+
+- `nen canon mirror check` reports a destination that holds a merge conflict as a conflict, naming the line, instead of calling it hand-edited. A marked orphan that holds a conflict is reported as a conflict by `check`, and `generate` refuses it and leaves it in place rather than deleting it. A lone `=======` setext underline stays hand-written (zheref/nen#349).
+### Added
+
+- Free a claimed run slot after Git proves local integration of a changed branch tip off the integration branch's first-parent history. Catch-up-only branches and missing or unreadable proof keep their slots held.
+### Added
+
+- `nen report desk` prints a valid starting desk (its `null` `generatedAtLocal` and `efforts` keep nen's clock and every recorded effort); desk validation now reports all reachable field errors in one refusal ([#638](https://github.com/zheref/nen/issues/638), [#689](https://github.com/zheref/nen/pull/689)).
+
+### Changed
+
+- Desk refusals now list every error (capped at 50), no longer echo rejected values, report repeated option letters as `options[N].letter`, and refuse a non-pull-request `pr` at parse time ([#638](https://github.com/zheref/nen/issues/638), [#689](https://github.com/zheref/nen/pull/689)).
+
 ## v1.0.0 — 2026-12-04
 
 Release unit for `v0.31.0..v1.0.0`: [#616](https://github.com/zheref/nen/pull/616), [#617](https://github.com/zheref/nen/pull/617), [#620](https://github.com/zheref/nen/pull/620), [#624](https://github.com/zheref/nen/pull/624), [#626](https://github.com/zheref/nen/pull/626), [#628](https://github.com/zheref/nen/pull/628), [#629](https://github.com/zheref/nen/pull/629), [#631](https://github.com/zheref/nen/pull/631), [#666](https://github.com/zheref/nen/pull/666), [#670](https://github.com/zheref/nen/pull/670), [#687](https://github.com/zheref/nen/pull/687), [#691](https://github.com/zheref/nen/pull/691), [#693](https://github.com/zheref/nen/pull/693), [#695](https://github.com/zheref/nen/pull/695), [#698](https://github.com/zheref/nen/pull/698), [#700](https://github.com/zheref/nen/pull/700), [#701](https://github.com/zheref/nen/pull/701), [#702](https://github.com/zheref/nen/pull/702), [#703](https://github.com/zheref/nen/pull/703), [#704](https://github.com/zheref/nen/pull/704), [#705](https://github.com/zheref/nen/pull/705), [#706](https://github.com/zheref/nen/pull/706), [#708](https://github.com/zheref/nen/pull/708), [#709](https://github.com/zheref/nen/pull/709), [#710](https://github.com/zheref/nen/pull/710), [#711](https://github.com/zheref/nen/pull/711), [#713](https://github.com/zheref/nen/pull/713), [#715](https://github.com/zheref/nen/pull/715), [#716](https://github.com/zheref/nen/pull/716), [#718](https://github.com/zheref/nen/pull/718), [#719](https://github.com/zheref/nen/pull/719), [#720](https://github.com/zheref/nen/pull/720), [#721](https://github.com/zheref/nen/pull/721), [#727](https://github.com/zheref/nen/pull/727), [#729](https://github.com/zheref/nen/pull/729), [#730](https://github.com/zheref/nen/pull/730), [#731](https://github.com/zheref/nen/pull/731), [#732](https://github.com/zheref/nen/pull/732).
