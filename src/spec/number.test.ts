@@ -30,7 +30,7 @@ describe("nen spec number", () => {
     expect(run.code).toBe(0);
     const report = run.json();
     expect(Object.keys(report)).toEqual(["contract", "repo", "target", "layout", "base", "baseSource", "baseSha", "openPrs", "taken", "collisions", "next", "reason"]);
-    expect(report).toMatchObject({ contract: "nen.spec.number/v0.1", target: SLUG, base: "main", baseSource: "default: no nen/workflow.json", baseSha: SHA, openPrs: 2, collisions: [], next: "006", reason: null });
+    expect(report).toMatchObject({ contract: "nen.spec.number/v1", target: SLUG, base: "main", baseSource: "default: no nen/workflow.json", baseSha: SHA, openPrs: 2, collisions: [], next: "006", reason: null });
     expect(report["taken"]).toEqual([
       { nnn: "001", slug: "sample-feature", folder: "specs/001-sample-feature", source: "base", pr: null },
       { nnn: "002", slug: "other-feature", folder: "specs/002-other-feature", source: "base", pr: null },

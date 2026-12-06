@@ -7,10 +7,14 @@
 // ../release/preflight.ts's pure table, which reports every one, never
 // stopping at the first failure.
 
+import { COMPARE_GIT_FLOOR, compareTrees, type CompareReport } from "./compare.js";
+import { plainLine } from "../cli/plain.js";
+import { resolveHoldState } from "./hold.js";
 import { releaseState } from "./state.js";
 import { readdirSync } from "node:fs";
 import {
   emit,
+  refuseExtraPositionals,
   requireRepoFlag,
   requireSubcommand,
   requireValue,
@@ -23,9 +27,9 @@ import { optionalDirectoryFlag, readJsonFile, readTextFile, splitList } from "..
 import { DEFAULT_FRAGMENT_DIR } from "../changelog/completeness.js";
 import { reconcileChangelog, refuseOptionShapedRange } from "../changelog/reconcile.js";
 import { assertRepoRoot, RepoRootError } from "../repo/root.js";
-import { GH, GIT, must, outputLines, ToolError, type CommandResult } from "../seam/exec.js";
+import { GH, GIT, must, outputLines, ToolError } from "../seam/exec.js";
 import { loadWorkflow } from "../schema/workflow.js";
-import { runPreflight, type HoldState, type LiveChoreCandidate } from "./preflight.js";
+import { runPreflight, type LiveChoreCandidate } from "./preflight.js";
 import { resolveReleaseTarget, ResolveTargetError } from "./target.js";
 import { checkSelfEnumeration, SelfCheckError } from "./selfcheck.js";
 import {
@@ -82,81 +86,17 @@ function readLiveChores(path: string, root: string): LiveChoreCandidate[] {
   });
 }
 
-/**
- * RELEASE_HOLD has THREE states, not two (review finding): `gh` failing to
- * spawn, exiting non-zero for a reason other than "the variable was never
- * created", must never read the same as a repository that genuinely has no
- * hold set -- a `gh` that is not installed, unauthenticated, or scoped
- * without variable-read access must fail the check, not fail it open.
- *
- * `gh variable get <name>`'s own message for a variable that was never
- * created is exactly `variable <name> was not found` (confirmed against a
- * live `gh` -- both a missing variable AND a missing/inaccessible repository
- * produce this identical text, since GitHub's API 404s both cases the same
- * way; there is no way to tell them apart from stderr text alone, so this
- * treats the shape gh actually documents as "unset" and everything else,
- * including a 403/permission error or a generic "HTTP 404: Not Found", as
- * unreadable). A second review finding: matching any stderr that merely
- * CONTAINS "not found" as a substring also matches unrelated errors like an
- * `HTTP 404: Not Found` from a different failure mode -- that reintroduces
- * the exact fail-open hole this function exists to close, so the match must
- * be anchored to gh's whole message shape, not a substring sniff.
- */
-function isVariableNotFoundMessage(stderr: string, holdVar: string): boolean {
-  const escapedVar = holdVar.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`^variable ${escapedVar} (?:was )?not found$`, "i");
-  return pattern.test(stderr.trim());
-}
-
-/**
- * The hold value is PARSED for truthiness, never merely length-checked
- * (zheref/nen#23). The shell `hold_active()` this row replaced read only
- * case-insensitive `true`/`1`/`yes` as an active hold and EVERYTHING else --
- * unset or `"false"` alike -- as inactive; the port's `value === ""` check
- * inverted that for the falsy half of the vocabulary, so a variable someone
- * set to `"false"` (instead of deleting) read as permanently HELD, and
- * setting it to `"false"` again did nothing. Only these two vocabularies are
- * recognized; matching is against the trimmed, lowercased value.
- */
-const HOLD_TRUTHY = new Set(["true", "1", "yes"]);
-const HOLD_FALSY = new Set(["false", "0", "no"]);
-
-function resolveHoldState(result: CommandResult, holdVar: string): HoldState {
-  if (result.spawnFailed) {
-    return { kind: "unreadable", detail: result.stderr.trim() || "gh could not be started" };
-  }
-  if (result.code !== 0) {
-    const stderr = result.stderr.trim();
-    if (isVariableNotFoundMessage(stderr, holdVar)) {
-      return { kind: "unset" };
-    }
-    return { kind: "unreadable", detail: stderr || `gh exited ${result.code}` };
-  }
-  const value = result.stdout.trim();
-  if (value === "") return { kind: "unset" };
-  const lowered = value.toLowerCase();
-  // An explicit falsy value releases the hold -- but as `clear`, not `unset`,
-  // so the row can still tell the operator the variable is lingering and that
-  // deleting it outright is the tidier repository state.
-  if (HOLD_FALSY.has(lowered)) return { kind: "clear", value };
-  // A DELIBERATE deviation from the pure shell convention (zheref/nen#23):
-  // `hold_active()` read any value outside `true`/`1`/`yes` as inactive,
-  // which means a hold set to the message that explains it -- `gh variable
-  // set RELEASE_HOLD -b 'freeze until Monday'` -- would silently release
-  // itself. An operator who typed a hold message intended a hold, and the
-  // one row whose whole job is to stop a release must not fail open on a
-  // spelling. So only the explicit falsy vocabulary above releases; every
-  // other non-empty value stays HELD, with `recognizedTruthy` recording
-  // whether it was the shared boolean vocabulary or a fail-closed arbitrary
-  // string so the report can print WHY (../release/preflight.ts renders the
-  // difference).
-  return { kind: "held", value, recognizedTruthy: HOLD_TRUTHY.has(lowered) };
-}
 
 const USAGE = `nen release state --kind github --repo-slug <owner/name> --tag <tag> [--json]
 nen release preflight --repo-slug <owner/name> --tag <vX.Y.Z> --range <vPrev>..<cut-point> --changelog <path> --owner-repo <owner/name> [--hold-var <name>] [--critical-issues <n,n>] [--live-chores-from <path>] [--fragment-dir <dir>] [--expect-tag-at <commit-sha>] [--repo <path>] [--json]
 nen release resolve-target --repo <path> --token <main|last-commit|checkout|hash|branch> [--trunk main]
 nen release self-check --repo <path> --pr-merge-sha <sha> --previous-tag <ref> --cut-point <ref>
+nen release compare --repo <path> --left <full-sha> --right <full-sha> [--json]
+  Read-only whole-tree comparison: equal exit0, different exit1, unreadable exit3.
+  Resolves both commits/trees and verifies object closure and content
+  (rev-list --verify-objects); never chooses a cut point.
+  Needs git ${COMPARE_GIT_FLOOR} or later (every call passes --no-lazy-fetch, so a partial
+  clone never fetches a missing object; an older git reports unreadable).
 nen release unit-check --pr <n|owner/name#n|CODE#n> --repo <path> [--json]
 
 state:
@@ -287,7 +227,7 @@ unit-check:
   the message names the exact key to add, because "everything is outside
   the unit" and "everything is inside it" are both a guess this verb
   refuses to make about a boundary the repository never drew.
-  --json: '{ contract: "nen.release.unit-check/v0.1", target, pr,
+  --json: '{ contract: "nen.release.unit-check/v1", target, pr,
   unitPaths, keyedPaths, changedFiles, outsideUnit, keyScopedViolations, ok,
   linedPaths, lineScopedViolations, deletionOnlyPaths }'.`;
 
@@ -296,14 +236,45 @@ const DEFAULT_HOLD_VAR = "RELEASE_HOLD";
 // `nen changelog completeness` -- the two verbs reconcile the same range
 // against the same evidence and must not disagree about where fragments live.
 
+/** Plain-text lines for `release compare`: the outcome, both resolved sides, then the reason. */
+function compareText(report: CompareReport, left: string, right: string): string[] {
+  const side = (name: string, read: CompareReport["left"], input: string): string => `${name}: ${read?.sha ?? input} tree ${read?.tree ?? "(unreadable)"}`;
+  const reason = report.reason === null ? [] : [report.reason];
+  return [`${report.outcome}: whole Git tree`, side("left", report.left, left), side("right", report.right, right), ...reason].map(plainLine);
+}
+
+/** `release compare`: equal exit 0, different exit 1, unreadable exit 3. */
+function compare(context: CommandContext): number {
+  refuseExtraPositionals(context.args, 2);
+  for (const key of Object.keys(context.args.values)) {
+    if (!["left", "right", "repo"].includes(key)) throw new VerbUsageError(`--${key} is not read by release compare`);
+  }
+  for (const key of context.args.booleans) {
+    if (key !== "json") throw new VerbUsageError(`--${key} is not read by release compare`);
+  }
+  if (context.args.passthrough.length > 0) throw new VerbUsageError("release compare takes nothing after '--'");
+  const root = assertRepoRoot({ repoFlag: requireRepoFlag(context, "The repository holding both immutable Git objects") });
+  const left = requireValue(context.args, "left", "full immutable commit SHA");
+  const right = requireValue(context.args, "right", "full immutable commit SHA");
+  const report = compareTrees(context.seams, root, left, right);
+  emit(context.io, context.json, report, compareText(report, left, right));
+  if (report.outcome === "equal") return 0;
+  return report.outcome === "different" ? 1 : 3;
+}
+
 export const releaseCommand: Command = {
   name: "release",
-  subcommands: ["preflight", "resolve-target", "self-check", "unit-check", "state"],
-  summary: "Preflight table, target resolution, a release PR's self-enumeration check, release-unit membership, and one tag's GitHub Release state.",
+  subcommands: ["compare", "preflight", "resolve-target", "self-check", "unit-check", "state"],
+  summary: "Preflight table, target resolution, a release PR's self-enumeration check, release-unit membership, one tag's GitHub Release state, and immutable whole-tree comparison.",
   usage: USAGE,
+  exits: [
+    { verb: "release compare", code: 3, meaning: "unreadable: the input or Git object evidence could not be verified" },
+  ],
   flags: {
     values: [
       "kind",
+      "left",
+      "right",
       "expect-tag-at",
       "repo-slug",
       "tag",
@@ -323,12 +294,15 @@ export const releaseCommand: Command = {
     ],
   },
   run(context: CommandContext): number {
-    const subcommand = requireSubcommand("release", context.args, ["preflight", "resolve-target", "self-check", "unit-check", "state"]);
+    const subcommand = requireSubcommand("release", context.args, ["compare", "preflight", "resolve-target", "self-check", "unit-check", "state"]);
     if (subcommand === "state") return releaseState(context);
     if (context.args.values["kind"] !== undefined) throw new VerbUsageError("--kind is read only by release state");
+    const comparesSides = context.args.values["left"] !== undefined || context.args.values["right"] !== undefined;
+    if (subcommand !== "compare" && comparesSides) throw new VerbUsageError("--left and --right are only read by release compare");
     if (subcommand !== "preflight" && context.args.values["expect-tag-at"] !== undefined) {
       throw new VerbUsageError("--expect-tag-at is read only by release preflight");
     }
+    if (subcommand === "compare") return compare(context);
     if (subcommand === "resolve-target") return resolveTarget(context);
     if (subcommand === "self-check") return selfCheck(context);
     if (subcommand === "unit-check") return unitCheck(context);

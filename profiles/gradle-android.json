@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.profile/v0.1",
+  "$schema": "nen.profile/v1",
   "$comment": "A CATALOGUE ENTRY, NOT AN AUTHORITY. Every command below is verbatim from a product repository and cited in its own `source`; nothing here is invented. A target repository's own nen/contract.json is the only thing an execution path ever reads. Anonymized source aliases preserve the original snapshot observations and line references; they do not name live public repositories or assert new live verification.",
   "id": "gradle-android",
   "displayName": "Gradle / Android",

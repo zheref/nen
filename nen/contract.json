@@ -1,9 +1,11 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "nen's own self-declaration: what `nen shu` runs when it is pointed at THIS repository. No `dependency` block -- nen does not pin itself to a released version of itself, and there is no bootstrap to re-fetch from inside the checkout that builds it. `stack` has no member for a Bun-native CLI among the seven this release's reference pack documents (compose-desktop, dotnet-winui, expo, gatsby, gradle-android, nextjs, xcode-ios); the field is a free string everywhere it is read (src/schema/contract.ts's `parseLanes` calls `requireString`, not `requireEnum`), so `bun-cli` is written as the honest name for this stack rather than borrowed from one of the seven.",
 
   "project": {
     "lanes": {
+      "gatsby-fixture": { "stack": "gatsby", "cwd": "fixtures/gatsby-jest", "$comment": "Pinned Jest component fixture with its own coverage capture." },
+      "gatsby-verification": { "stack": "bun-cli", "cwd": ".", "$comment": "Focused verification of Gatsby adoption and declared unsupported results, with one worker." },
       "nen": { "stack": "bun-cli", "cwd": "." },
       "device-records": { "stack": "bun-cli", "cwd": "." },
       "release-guard": {
@@ -25,6 +27,76 @@
     },
 
     "verbs": {
+      "gatsby-fixture": {
+        "test": {
+          "exe": "node",
+          "argv": [
+            "--eval",
+            "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+            "--",
+            "--config",
+            "jest.config.cjs",
+            "--runInBand",
+            "--coverage",
+            "--coverageReporters=lcov",
+            "--coverageDirectory=../../.nen/gatsby-fixture/coverage",
+            "--json",
+            "--outputFile=../../.nen/gatsby-fixture/jest-results.json"
+          ],
+          "artifacts": [".nen/gatsby-fixture/jest-results.json", ".nen/gatsby-fixture/coverage/lcov.info"],
+          "why": "Runs the pinned Gatsby fixture with its local Jest and component coverage configuration. It writes separate Jest JSON and LCOV reports."
+        },
+        "coverage": {
+          "exe": "node",
+          "argv": ["-e", "const fs = require('node:fs'); const path = '../../.nen/gatsby-fixture/coverage/lcov.info'; if (!fs.existsSync(path) || fs.statSync(path).size === 0) throw new Error('Missing Gatsby fixture coverage');"],
+          "artifacts": [".nen/gatsby-fixture/coverage/lcov.info"],
+          "why": "Checks that the fixture LCOV exists before Nen reads it. Use --from-capture to verify that the report belongs to the current tree."
+        }
+      },
+      "gatsby-verification": {
+        "test": {
+          "exe": "bunx",
+          "argv": [
+            "vitest",
+            "run",
+            "src/cli/json-shape.test.ts",
+            "src/profiles/pack.test.ts",
+            "src/profiles/gatsby.test.ts",
+            "src/shu/typecheck.test.ts",
+            "src/shu/unsupported.test.ts",
+            "src/shu/detect.test.ts",
+            "src/scaffold/templates.test.ts",
+            "src/shu/run.test.ts",
+            "src/shu/coverage.test.ts",
+            "src/dev/matrix.test.ts",
+            "src/shu/command.test.ts",
+            "--maxWorkers=1",
+            "--coverage",
+            "--coverage.provider=v8",
+            "--coverage.reporter=lcov",
+            "--coverage.reportsDirectory=.nen/gatsby-verification/coverage",
+            "--reporter=default",
+            "--reporter=junit",
+            "--outputFile.junit=.nen/gatsby-verification/junit.xml"
+          ],
+          "artifacts": [
+            ".nen/gatsby-verification/junit.xml",
+            ".nen/gatsby-verification/coverage/lcov.info"
+          ],
+          "why": "Runs the Gatsby adoption and unsupported-result suites plus their profile, detection, execution, coverage, and documentation consumers. One worker writes dedicated JUnit and LCOV artifacts."
+        },
+        "coverage": {
+          "exe": "bun",
+          "argv": [
+            "--eval",
+            "const file = Bun.file('.nen/gatsby-verification/coverage/lcov.info'); if (!(await file.exists()) || file.size === 0) throw new Error('Missing scoped Gatsby capture');"
+          ],
+          "artifacts": [
+            ".nen/gatsby-verification/coverage/lcov.info"
+          ],
+          "why": "Checks that the scoped LCOV exists before Nen reads it. Use --from-capture to verify that the report belongs to the current tree."
+        }
+      },
       "nen": {
         "build": {
           "exe": "bun",

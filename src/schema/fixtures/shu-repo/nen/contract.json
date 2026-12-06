@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "TEST FIXTURE -- the EXECUTOR's repository. Shaped after the Next.js product repo in zheref/nen#91's design (its two-step lint, its multi-package coverage, its unsupported archive/release/deploy), with this fixture's own placeholder workspace names: nothing here is any real project's identity. Not shipped; see ../../README.md. The `web` lane is the one stack this release runs end to end; `native` exists so the unsupported-verb, host, placeholder and cannot-assert refusals each have a lane to be proved against; `pages` is the one lane that CAN deploy, so that `--target` has somewhere to land -- `web`'s deploy is a SEAT on purpose, and the pair is what proves the order (a seat answers 4 whatever --target says; a runnable row asks for the destination).",
 
   "project": {

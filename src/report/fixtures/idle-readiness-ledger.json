@@ -1,5 +1,5 @@
 {
-  "contract": "nen.phase.ledger/v0.1",
+  "contract": "nen.phase.ledger/v1",
   "effort": "fixture/kp-12-sample",
   "phases": [
     {

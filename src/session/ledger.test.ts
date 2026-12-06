@@ -16,6 +16,17 @@ describe("session ledger", () => {
     expect(appendSessionEntry(path, "a/b", { ...ENTRY, id: "second" }).entries).toHaveLength(2);
     expect(readSessionLedger(path, "a/b").entries).toHaveLength(2);
   });
+  it("reads a 0.x ledger without rewriting it, then upgrades it on append", () => {
+    const path = sessionLedgerPath(root(), "legacy");
+    appendSessionEntry(path, "legacy", ENTRY);
+    const old = readFileSync(path, "utf8").replace(SESSION_CONTRACT, "nen.session.ledger/v0.1");
+    writeFileSync(path, old);
+    expect(readSessionLedger(path, "legacy").entries).toEqual([ENTRY]);
+    expect(readFileSync(path, "utf8")).toBe(old);
+    expect(appendSessionEntry(path, "legacy", ENTRY)).toMatchObject({ contract: SESSION_CONTRACT, entries: [ENTRY, ENTRY] });
+    expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ contract: SESSION_CONTRACT });
+  });
+
   it.each(["bad JSON", "null", JSON.stringify({ contract: "foreign" }), JSON.stringify({ contract: SESSION_CONTRACT, effort: "wrong", entries: [] }), JSON.stringify({ contract: SESSION_CONTRACT, effort: "e", entries: null }), JSON.stringify({ contract: SESSION_CONTRACT, effort: "e", entries: [null] })])("refuses invalid on-disk data without overwriting it: %s", (bytes) => {
     const path = sessionLedgerPath(root(), "e");
     mkdirSync(dirname(path), { recursive: true });

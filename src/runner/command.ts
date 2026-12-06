@@ -152,7 +152,7 @@ plan       Which runners to add: the lowest free slots for --machine-code and
            local account, is online only while it is signed in, and is flagged
            dailyAccount when that account is the one computing the plan.
            --count 1..16. --out writes the plan JSON (contract
-           nen.runner.plan/v0.2; a v0.1 plan still reads, as a service plan).
+           nen.runner.plan/v1; saved 0.x plans remain readable).
            On the pool's own host it reads the existing runner services,
            read-only, and warns on stderr (exit 0) when the account already
            serves a repository of different visibility, recommending a

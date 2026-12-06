@@ -62,7 +62,7 @@ describe("nen issue body-check", () => {
     const result = await run(issueCommand, ["issue", "body-check", "--body-file", "body.md", "--requirements-from", "cat.json", "--kind", "feature"], [], { repoFlag: dir, json: true });
     expect(result.code).toBe(1);
     const report = JSON.parse(result.out) as { contract: string; ok: boolean; misses: { section: string; kind: string }[]; catalogue: { contract: string } };
-    expect(report.contract).toBe("nen.issue.body-check/v0.1");
+    expect(report.contract).toBe("nen.issue.body-check/v1");
     expect(report.catalogue.contract).toBe("example.issue-sections/v1");
     expect(report.ok).toBe(false);
     expect(report.misses.map((miss) => `${miss.section}:${miss.kind}`)).toEqual(["problem:missing", "ac:row-order"]);
@@ -162,7 +162,7 @@ describe("nen issue questions", () => {
     const result = await run(issueCommand, ["issue", "questions", "--body-file", "q.md"], [], { repoFlag: dir, json: true });
     expect(result.code).toBe(1);
     const report = JSON.parse(result.out) as { contract: string; counts: unknown };
-    expect(report.contract).toBe("nen.issue.questions/v0.1");
+    expect(report.contract).toBe("nen.issue.questions/v1");
     expect(report.counts).toEqual({ open: 1, resolved: 1, needsMarkers: 1, unrecognised: 0 });
   });
 
@@ -210,7 +210,7 @@ describe("nen issue questions", () => {
     const result = await run(issueCommand, ["issue", "questions", "--ref", "NN#1,NN#2,NN#3", "--target", "o/n"], script, { json: true });
     expect(result.code).toBe(1);
     const report = JSON.parse(result.out) as { contract: string; counts: unknown; issues: { source?: { number: number }; counts?: { open: number }; ref?: string; unread?: string }[] };
-    expect(report.contract).toBe("nen.issue.questions.batch/v0.1");
+    expect(report.contract).toBe("nen.issue.questions.batch/v1");
     expect(report.counts).toEqual({ issues: 3, blocking: 1, clear: 1, unread: 1 });
     expect(report.issues.map((entry) => entry.source?.number ?? entry.ref)).toEqual([1, 2, "NN#3"]);
     expect(report.issues[0]?.counts?.open).toBe(1);
@@ -277,7 +277,7 @@ describe("--requirements-from on nen issue file and nen idea file: the body shap
       const json = await run(command, withBody(dir, ["--requirements-from", join(dir, "cat.json"), "--kind", "feature", "--dry-run"]), [], { repoFlag: BANKAI_REPO, json: true });
       expect(json.code).toBe(1);
       expect(json.out).not.toMatch(/[\u001b\u202E]/);
-      expect((JSON.parse(json.out) as { contract: string }).contract).toBe("nen.refusal/v0.1");
+      expect((JSON.parse(json.out) as { contract: string }).contract).toBe("nen.refusal/v1");
     });
 
     it(`${family} file: refuses --kind without --requirements-from, an unreadable catalogue and an undeclared kind at exit 2`, async () => {

@@ -42,7 +42,7 @@ export function releaseState(context: CommandContext): number {
   if (/[\u0000-\u0020\u007f-\u009f]/.test(tag) || tag.length > 1024) throw new VerbUsageError("--tag must be a nonempty tag without whitespace or control characters (at most 1024 characters)");
   for (const key of Object.keys(context.args.values)) if (!["kind", "repo-slug", "tag", "repo"].includes(key)) throw new VerbUsageError(`release state does not read --${key}`);
   if (context.args.positionals.length !== 2 || context.args.passthrough.length > 0) throw new VerbUsageError("release state takes flags only");
-  const base = { contract: "nen.release.state/v0.1", kind, repo, tag };
+  const base = { contract: "nen.release.state/v1", kind, repo, tag };
   const fail = (reason: string): number => { emit(context.io, context.json, {...base,state:null,assets:null,reason:`could not look: ${reason}`}, [`release state: could not look: ${reason}`]); return 1; };
   const [owner, name] = repo.split("/");
   const assets: Asset[] = [], ids = new Set<string>(), cursors = new Set<string>();

@@ -164,6 +164,12 @@ describe("the help text", () => {
     }
   });
 
+  it("names the declared-unsupported document exit 4 prints on stdout (#530)", async () => {
+    const help = (await capture(["--help"])).out.join("\n");
+    expect(help).toMatch(/'nen\.shu\.unsupported\/v1', keys in order:/);
+    expect(help).toMatch(/A verb the lane SEATS as unsupported prints on stdout, not stderr/);
+  });
+
   it("says preconditions are asserted and never performed", async () => {
     const help = (await capture(["--help"])).out.join("\n");
     expect(help).toMatch(/ASSERTS\s+these and NEVER\s+performs them/);
@@ -242,7 +248,7 @@ describe("nen shu evidence", () => {
     expect(result.code).toBe(0);
     const document = JSON.parse(result.out.join("\n"));
     expect(document).toEqual({
-      contract: "nen.shu.evidence/v0.1",
+      contract: "nen.shu.evidence/v1",
       base: "main",
       mechanism: "public-mirror",
       rows: [{ suite: "DateTimeField", scene: "disabled", path, status: "added" }],

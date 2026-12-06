@@ -154,9 +154,8 @@ function checkRunConclusion(entry: RollupEntry): CheckConclusion | null {
   return entry.kind === "check_run" ? entry.conclusion : null;
 }
 
-// A run that has not started yet (step 3 of latestChecks below). gh renders a
-// GraphQL `startedAt: null` as Go's zero time; both mean "no runner has picked
-// this up yet".
+// gh renders a run's GraphQL `startedAt: null` as Go's zero time. Both mean
+// the run is still waiting for a runner to pick it up.
 const ZERO_TIME_PREFIX = "0001-01-01";
 
 // Keyed on "no verdict yet" rather than on the lifecycle `status` (Feitan F1,
@@ -177,32 +176,28 @@ function notYetStarted(entry: RollupEntry): boolean {
 // later SUCCESS at the very same head, and any predicate reading the raw rollup
 // reports not-ready forever.
 //
-// Selection within a name group, in order:
-//   1. DISCARD CANCELLED entries **if any non-cancelled entry exists**. A
-//      cancellation is how a concurrency group retires a SUPERSEDED attempt; it
-//      is the ABSENCE of a verdict, not a failing one. If EVERY entry for a name
-//      is cancelled the group is kept as-is, so a genuinely never-completed
-//      check still reads not-green (conservative).
-//   2. Of what remains, take the LATEST by startedAt, then completedAt. An
-//      in-flight rerun therefore correctly supersedes an earlier SUCCESS -- work
-//      is happening now and the gate must wait for it.
-//   3. Ahead of step 2's timestamps, a run with NO VERDICT and NO START TIME
-//      (null, empty or gh's zero time) is the latest (zheref/nen#317). It holds
-//      its name not-ready even beside a later SUCCESS -- fail-closed, by design.
+// The readiness checks gate and check counts use "judge-latest" (#659), which
+// considers every attempt. Review predicates keep the default
+// "prefer-non-cancelled", which drops CANCELLED entries whenever the group
+// has a non-cancelled entry and keeps all-cancelled groups intact.
 //
-// Step 1 is not hypothetical and "latest by startedAt" alone is NOT enough:
-// bankai-core#577's own head carried, for `kisuke / probe / probe`, a SUCCESS
-// started 23:03:05Z followed by a CANCELLED started 23:03:19Z (five overlapping
-// runs inside 90 seconds, cancelling each other). Ordering by time alone picks
-// the cancelled one and reports not-ready forever -- the exact failure this
-// function exists to prevent, re-introduced through the back door.
+// Both modes give priority to a run with no verdict and no start time (null,
+// empty or gh's zero time), so a queued rerun supersedes an earlier verdict.
+// In "judge-latest", an undated CANCELLED, ACTION_REQUIRED or STARTUP_FAILURE
+// comes next. Then both modes prefer the latest start time, followed by the
+// latest completion time. "judge-latest" uses completion time when the start
+// is missing or zero, and prefers the three incomplete conclusions above
+// on a timestamp tie. Any remaining tie goes to the later input position.
 //
 // Entries with NO name are never collapsed into one another: each takes its own
 // singleton group keyed by its position, matching jq's
 // `("anon-" + (.key|tostring))`. Groups are emitted in sorted key order, as
 // jq's `group_by` does, so the reduction is deterministic for any caller that
 // names checks in a message.
-export function latestChecks(entries: readonly RollupEntry[]): RollupEntry[] {
+export function latestChecks(
+  entries: readonly RollupEntry[],
+  cancellation: "prefer-non-cancelled" | "judge-latest" = "prefer-non-cancelled",
+): RollupEntry[] {
   interface Positioned {
     readonly entry: RollupEntry;
     readonly index: number;
@@ -216,10 +211,12 @@ export function latestChecks(entries: readonly RollupEntry[]): RollupEntry[] {
     else group.push({ entry, index });
   });
 
-  // The ordering key jq's `sort_by(.startedAt // "", .completedAt // "", .key)`
-  // builds: an absent timestamp sorts as "", i.e. before every real one.
+  // Review predicates keep the historical cancellation precedence. The
+  // checks gate judges the latest attempt, including cancellations (#659).
+  // The default timestamp ordering matches jq's
+  // `sort_by(.startedAt // "", .completedAt // "", .key)`.
   //
-  // ONE EXCEPTION, ahead of the timestamps (zheref/nen#317): a run that has NOT
+  // Ahead of the timestamps in both modes (zheref/nen#317), a run that has NOT
   // STARTED -- no verdict yet, and no start time or gh's zero time -- is the
   // latest of its name. A queued re-run carries no `startedAt` until a runner
   // picks it up, so the plain key sorted it BEFORE the older SUCCESS it is
@@ -229,17 +226,28 @@ export function latestChecks(entries: readonly RollupEntry[]): RollupEntry[] {
   const later = (a: Positioned, b: Positioned): Positioned => {
     const aWaiting = notYetStarted(a.entry);
     if (aWaiting !== notYetStarted(b.entry)) return aWaiting ? a : b;
-    const byStart = compareStrings(
-      a.entry.startedAt ?? "",
-      b.entry.startedAt ?? "",
-    );
+    const byStart = compareStrings(attemptTime(a.entry), attemptTime(b.entry));
+    const incomplete = (entry: RollupEntry): boolean => ["CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(rollupEntryStatus(entry) ?? "");
+    if (cancellation === "judge-latest") {
+      // A failed attempt without a clock cannot be proved older than a success.
+      const aUndated = attemptTime(a.entry) === "" && incomplete(a.entry);
+      const bUndated = attemptTime(b.entry) === "" && incomplete(b.entry);
+      if (aUndated !== bUndated) return aUndated ? a : b;
+    }
     if (byStart !== 0) return byStart > 0 ? a : b;
     const byEnd = compareStrings(
       a.entry.completedAt ?? "",
       b.entry.completedAt ?? "",
     );
     if (byEnd !== 0) return byEnd > 0 ? a : b;
+    if (cancellation === "judge-latest" && incomplete(a.entry) !== incomplete(b.entry)) return incomplete(a.entry) ? a : b;
     return a.index > b.index ? a : b;
+  };
+
+  const attemptTime = (entry: RollupEntry): string => {
+    const start = entry.startedAt ?? "";
+    if (cancellation !== "judge-latest" || (start !== "" && !start.startsWith(ZERO_TIME_PREFIX))) return start;
+    return entry.completedAt ?? "";
   };
 
   const reduced: RollupEntry[] = [];
@@ -249,7 +257,7 @@ export function latestChecks(entries: readonly RollupEntry[]): RollupEntry[] {
     const live = group.filter(
       (member): boolean => rollupEntryStatus(member.entry) !== "CANCELLED",
     );
-    const candidates = live.length > 0 ? live : group;
+    const candidates = cancellation === "prefer-non-cancelled" && live.length > 0 ? live : group;
     const first = candidates[0];
     if (first === undefined) continue;
     reduced.push(candidates.reduce(later, first).entry);
@@ -305,7 +313,7 @@ export function checkAdmissible(entry: RollupEntry): boolean {
 }
 
 export function checksAllGreen(entries: readonly RollupEntry[]): boolean {
-  const latest = latestChecks(entries);
+  const latest = latestChecks(entries, "judge-latest");
   if (latest.length === 0) return false;
   return (
     latest.every(checkAdmissible) &&
@@ -333,13 +341,13 @@ function checkSettled(entry: RollupEntry): boolean {
 }
 
 export function checksSettled(entries: readonly RollupEntry[]): boolean {
-  const latest = latestChecks(entries);
+  const latest = latestChecks(entries, "judge-latest");
   return latest.length > 0 && latest.every(checkSettled);
 }
 
 /** The latest entries still deciding, by label, in latestChecks() order. */
 export function pendingCheckLabels(entries: readonly RollupEntry[]): string[] {
-  return latestChecks(entries)
+  return latestChecks(entries, "judge-latest")
     .filter((entry): boolean => !checkSettled(entry))
     .map((entry): string => rollupEntryLabel(entry) ?? "(unnamed)");
 }
@@ -358,7 +366,7 @@ export function pendingCheckLabels(entries: readonly RollupEntry[]): string[] {
 const WAITING_RUN_STATUSES: ReadonlySet<string> = new Set(["QUEUED", "WAITING", "PENDING", "REQUESTED"]);
 
 export function waitingCheckEntries(entries: readonly RollupEntry[]): RollupEntry[] {
-  return latestChecks(entries).filter((entry): boolean =>
+  return latestChecks(entries, "judge-latest").filter((entry): boolean =>
     entry.kind === "check_run"
       ? entry.conclusion === null && entry.status !== null && WAITING_RUN_STATUSES.has(entry.status)
       : !checkSettled(entry),
@@ -1735,6 +1743,7 @@ export function producerScopedChecks(
   rawChecks: readonly RollupEntry[],
   reduced: readonly RollupEntry[],
   producerCtx: ProducerContext,
+  cancellation?: Parameters<typeof latestChecks>[1],
 ): readonly RollupEntry[] {
   const producer = identity?.roundCheckProducer ?? null;
   const pattern = identity?.roundCheckPattern ?? null;
@@ -1744,6 +1753,7 @@ export function producerScopedChecks(
       const name = rollupEntryCheckName(entry);
       return name === null || !pattern.test(name) || matchProducer(producer, rollupProducerEvidence(entry), producerCtx).verdict !== "mismatch";
     }),
+    cancellation,
   );
 }
 

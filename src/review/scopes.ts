@@ -34,7 +34,7 @@ import { GIT, outputLines, type Seams } from "../seam/exec.js";
 import { rawLines } from "../seam/lines.js";
 import type { ReviewScope, Workflow } from "../schema/workflow.js";
 
-export const SCOPES_CONTRACT = "nen.review.scopes/v0.1";
+export const SCOPES_CONTRACT = "nen.review.scopes/v1";
 
 /** One raised scope: the declaration's own fields, plus the paths that raised it. */
 export interface RaisedScope {

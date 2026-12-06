@@ -1,0 +1,51 @@
+{
+  "$schema": "nen.contract/v1",
+  "project": {
+    "lanes": {
+      "web": {
+        "stack": "gatsby",
+        "cwd": "."
+      }
+    },
+    "defaultLane": "web",
+    "verbs": {
+      "web": {
+        "test": {
+          "exe": "node",
+          "argv": [
+            "--eval",
+            "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+            "--",
+            "--config",
+            "jest.config.cjs",
+            "--runInBand",
+            "--json",
+            "--outputFile=jest-results.json"
+          ],
+          "artifacts": [
+            "jest-results.json"
+          ],
+          "why": "Adoption recipe for Jest 29 and React Testing Library. Node resolves Jest from the lane, including packages hoisted by a workspace. Install the fixture's dependencies and adopt its config, preprocessor, setup and mocks before applying the recipe."
+        },
+        "coverage": {
+          "exe": "node",
+          "argv": [
+            "--eval",
+            "const entry = require.resolve('jest/bin/jest'); process.argv.splice(1, 0, entry); require(entry)",
+            "--",
+            "--config",
+            "jest.config.cjs",
+            "--runInBand",
+            "--coverage",
+            "--coverageReporters=lcov",
+            "--coverageDirectory=coverage"
+          ],
+          "artifacts": [
+            "coverage/lcov.info"
+          ],
+          "why": "The same adopted Jest suite writes LCOV readable by nen shu coverage. collectCoverageFrom must name the consumer source set, including untested files. Missing reports refuse; threshold.met and touched-file ladder bands report unmet policy without inventing verification or changing runner exit semantics."
+        }
+      }
+    }
+  }
+}

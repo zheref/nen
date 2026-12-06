@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.workflow/v0.1",
+  "$schema": "nen.workflow/v1",
   "$comment": "Hatsu policy for this repository. Validated by `nen schema check` from 0.4.0 (zheref/nen#146 added the schema and loader); `nen shu coverage` reads the ladder, `nen commit format` the trailer policy, and hatsu's skills (breath, rasengan, kokusen, gyo, ...) read the rest directly.",
 
   "severity": {

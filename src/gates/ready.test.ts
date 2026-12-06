@@ -41,6 +41,10 @@ function greenCheck(name = "ci / build"): { name: string; status: string; conclu
   return { name, status: "COMPLETED", conclusion: "SUCCESS" };
 }
 
+function beforeReviewerAction(line: string | null): string | undefined {
+  return line?.split(/ — reviewer evidence:| Next action:/)[0];
+}
+
 function approvedAtHead(author: string, commit = HEAD): Record<string, unknown> {
   return { author, state: "APPROVED", commit_id: commit, submitted_at: NOW };
 }
@@ -72,6 +76,280 @@ const OPTIONS = {
   now: NOW,
   excludeCheckNames: [] as readonly string[],
 };
+
+describe("required checks at head (#659)", () => {
+  it.each(["CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"])(
+    "blocks a newer %s even when the same check succeeded earlier",
+    (conclusion) => {
+      const evaluation = evaluateReady(IDENTITIES, readyState({
+        checks: [
+          { ...greenCheck(), startedAt: "2025-06-01T10:00:00Z" },
+          { ...greenCheck(), conclusion, startedAt: null, completedAt: "2025-06-01T11:00:00Z" },
+          greenCheck("lint"),
+        ],
+      }), OPTIONS);
+      expect(evaluation.ready).toBe(false);
+      expect(evaluation.line).toContain("ci / build");
+      expect(evaluation.line).toContain(conclusion);
+    },
+  );
+
+  it.each(["action_required", "startup_failure", "cancelled"])(
+    "names a required workflow that stopped with %s and emitted no check jobs",
+    (conclusion) => {
+      const evaluation = evaluateReady(IDENTITIES, readyState({
+        required_check_contexts: [{ name: "package", appId: null }],
+        required_workflow_runs: [{
+          head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "package",
+          conclusion, run_started_at: "2025-06-01T11:00:00Z",
+        }],
+      }), OPTIONS);
+      expect(evaluation.ready).toBe(false);
+      expect(evaluation.line).toContain(`package (${conclusion.toUpperCase()})`);
+      expect(evaluation.conjuncts.find((row) => row.id === "checks-green")?.checks).toContainEqual({
+        name: "package", conclusion: conclusion.toUpperCase(), excluded: false,
+      });
+    },
+  );
+
+  it("names the required context and a jobless failure when its workflow link is unknown", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "package", appId: 42 }],
+      required_workflow_runs: [{
+        head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22,
+        name: "Readiness gate", conclusion: "startup_failure", run_started_at: "2025-06-01T11:00:00Z",
+      }],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("package (MISSING)");
+    expect(evaluation.line).toContain("failed head workflows with unconfirmed context links: Readiness gate (STARTUP_FAILURE)");
+  });
+
+  it("a green legacy status cannot hide a same-name jobless workflow failure", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "package", appId: null }],
+      checks: [greenCheck(), { context: "package", state: "SUCCESS" }],
+      required_workflow_runs: [{
+        head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "package",
+        conclusion: "action_required", run_started_at: "2025-06-01T11:00:00Z",
+      }],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("package (ACTION_REQUIRED)");
+  });
+
+  it.each(["ACTION_REQUIRED", "STARTUP_FAILURE"])("names a newer %s above an earlier skip", (conclusion) => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      checks: [
+        { ...greenCheck(), conclusion: "SKIPPED", startedAt: "2025-06-01T10:00:00Z" },
+        { ...greenCheck(), conclusion, startedAt: null, completedAt: "2025-06-01T11:00:00Z" },
+      ],
+    }), OPTIONS);
+    expect(evaluation.line).toContain(`ci / build (${conclusion})`);
+  });
+
+  it("does not hide a required cancellation behind a same-name legacy status", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      checks: [
+        { ...greenCheck(), conclusion: "CANCELLED", startedAt: "2025-06-01T10:00:00Z" },
+        { context: "ci / build", state: "SUCCESS", startedAt: "2025-06-01T11:00:00Z" },
+      ],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("ci / build (CANCELLED)");
+  });
+
+  it("reports a required rollup failure only once in the checks payload", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      checks: [{ ...greenCheck(), conclusion: "CANCELLED" }],
+    }), OPTIONS);
+
+    expect(evaluation.firstFailing).toBe("checks-green");
+    expect(evaluation.conjuncts.find((row) => row.id === "checks-green")?.checks).toEqual([
+      { name: "ci / build", conclusion: "CANCELLED", excluded: false },
+    ]);
+  });
+
+  it("reports a known missing check when a later required context is malformed", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "package", appId: null }, { name: 42, appId: null }],
+    }), OPTIONS);
+
+    expect(evaluation.firstFailing).toBe("checks-green");
+    expect(evaluation.line).toContain("package (MISSING)");
+    expect(evaluation.conjuncts.find((row) => row.id === "checks-green")?.checks).toEqual([
+      { name: "ci / build", conclusion: "SUCCESS", excluded: false },
+      { name: "package", conclusion: "MISSING", excluded: false },
+    ]);
+  });
+
+  it("ties jobless failures to earlier jobs from the same head workflow", () => {
+    const run = { head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "delivery",
+      conclusion: "success", run_started_at: "2025-06-01T10:00:00Z" };
+    const state = readyState({
+      required_check_contexts: [{ name: "ci / build", appId: 10 }],
+      checks: [{ ...greenCheck(), checkSuite: { databaseId: 22, app: { databaseId: 10 } } }],
+      required_workflow_runs: [run, { ...run, id: 8, check_suite_id: 23, conclusion: "action_required",
+        run_started_at: "2025-06-01T11:00:00Z" }],
+    });
+    expect(evaluateReady(IDENTITIES, state, OPTIONS).line).toContain("ci / build (ACTION_REQUIRED)");
+    expect(evaluateReady(IDENTITIES, state, { ...OPTIONS, excludeCheckNames: ["ci / build"] }).ready).toBe(false);
+  });
+
+  it("blocks a newer pending jobless attempt of a linked required workflow", () => {
+    const run = { head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "delivery",
+      conclusion: "success", run_started_at: "2025-06-01T10:00:00Z" };
+    const state = readyState({
+      required_check_contexts: [{ name: "ci / build", appId: 10 }],
+      checks: [{ ...greenCheck(), checkSuite: { databaseId: 22, app: { databaseId: 10 } } }],
+      required_workflow_runs: [run, { ...run, id: 8, check_suite_id: 23, conclusion: null,
+        run_started_at: "2025-06-01T11:00:00Z" }],
+    });
+    const evaluation = evaluateReady(IDENTITIES, state, OPTIONS);
+    expect(evaluation.line).toContain("ci / build (PENDING)");
+    expect(evaluation.context.settlement.checksSettled).toBe(false);
+    expect(evaluateReady(IDENTITIES, { ...state, exclude_run_id: "8" }, OPTIONS).ready).toBe(true);
+  });
+
+  it("keeps a linked workflow failure when a different workflow is self-excluded", () => {
+    const run = { head_sha: HEAD, id: 1, workflow_id: 50, check_suite_id: 21, name: "primary",
+      conclusion: "success", run_started_at: "2025-06-01T09:00:00Z" };
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      checks: [
+        { ...greenCheck(), checkSuite: { databaseId: 21 } },
+        { ...greenCheck(), checkSuite: { databaseId: 22 } },
+      ],
+      required_workflow_runs: [
+        run,
+        { ...run, id: 2, workflow_id: 51, check_suite_id: 22, name: "secondary" },
+        { ...run, id: 3, check_suite_id: 23, conclusion: "startup_failure", run_started_at: "2025-06-01T10:00:00Z" },
+        { ...run, id: 4, workflow_id: 51, check_suite_id: 24, conclusion: null, run_started_at: "2025-06-01T11:00:00Z" },
+      ],
+      exclude_run_id: "4",
+    }), OPTIONS);
+    expect(evaluation.line).toContain("ci / build (STARTUP_FAILURE)");
+  });
+
+  it("leaves check settlement unknown when required workflow evidence could not be read", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      required_workflow_runs: null,
+    }), OPTIONS);
+    expect(evaluation.ready).toBe(false);
+    expect(evaluation.context.settlement.checksSettled).toBeNull();
+  });
+
+  it("accepts a successful required job when an excluded sibling cancelled its workflow", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }],
+      checks: [
+        { ...greenCheck(), startedAt: "2025-06-01T11:01:00Z", checkSuite: { databaseId: 22 } },
+        { ...greenCheck("optional"), conclusion: "CANCELLED", checkSuite: { databaseId: 22 } },
+      ],
+      required_workflow_runs: [{
+        head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "ci",
+        conclusion: "cancelled", run_started_at: "2025-06-01T11:00:00Z",
+      }],
+    }), { ...OPTIONS, excludeCheckNames: ["optional"] });
+    expect(evaluation.ready).toBe(true);
+  });
+
+  it("does not admit a required App's missing context using another producer's success", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: 10 }],
+      checks: [{ ...greenCheck(), checkSuite: { app: { databaseId: 11 } } }],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("ci / build (MISSING)");
+  });
+
+  it("respects a named exclusion and leaves unrelated jobless workflows out of the gate", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "ci / build", appId: null }, { name: "package", appId: null }],
+      required_workflow_runs: [{
+        head_sha: HEAD, id: 7, workflow_id: 50, check_suite_id: 22, name: "optional",
+        conclusion: "startup_failure", run_started_at: "2025-06-01T11:00:00Z",
+      }],
+    }), { ...OPTIONS, excludeCheckNames: ["package"] });
+    expect(evaluation.ready).toBe(true);
+    expect(evaluation.conjuncts.find((row) => row.id === "checks-green")?.checks).toContainEqual({
+      name: "package", conclusion: "MISSING", excluded: true,
+    });
+  });
+
+  it("blocks a named required context missing from a green rollup", () => {
+    const evaluation = evaluateReady(IDENTITIES, readyState({
+      required_check_contexts: [{ name: "package", appId: null }],
+    }), OPTIONS);
+    expect(evaluation.ready).toBe(false);
+    expect(evaluation.line).toContain("package (MISSING)");
+  });
+});
+
+describe("reviewer deadline findings from PR #718", () => {
+  const pattern = (text: string): { pattern: string; ignoreCase: boolean } => ({ pattern: text, ignoreCase: false });
+  const isolated = parseGateIdentities("/fake/nen/gates.json", {
+    "$schema": "nen.gates/v1",
+    version: 1,
+    reviewers: [
+      { name: "observer", login_pattern: pattern("observer"), review_check_pattern: pattern("^audit$") },
+      { name: "witness", login_pattern: pattern("^witness$"), round_check_pattern: pattern("^round$") },
+    ],
+    approval_policy: "review-round-only",
+    default_approvers: [],
+    base_reviewers: ["observer", "witness"],
+    delivery: { author_pattern: pattern("^maintainer$"), head_ref_prefixes: ["deliver/"] },
+  });
+  const oldHead = "2025-06-01T11:00:00Z";
+  const recent = "2025-06-01T11:55:00Z";
+  const running = (name: string): { name: string; status: string; startedAt: string } => ({ name, status: "IN_PROGRESS", startedAt: recent });
+
+  it("counts a running review-check towards a reviewer's stall deadline", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer", reviews: [],
+      checks: [greenCheck(), running("audit")],
+    }), OPTIONS);
+    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason)
+      .toContain("check pending, round still owed. Next action: wait up to 25 min");
+  });
+
+  it("a request for another login does not reset a reviewer's deadline", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer", reviews: [],
+      review_requests: [{ login: "observer" }],
+      review_request_events: [{ reviewer: "observer", createdAt: oldHead }, { reviewer: "not-observer", createdAt: recent }],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("Next action: stop for the maintainer");
+  });
+
+  it("keeps the valid request deadline when review request events include non-objects", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer", reviews: [],
+      review_requests: [{ login: "observer" }],
+      review_request_events: [null, "unknown", { reviewer: "observer", createdAt: recent }],
+    }), OPTIONS);
+
+    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason)
+      .toContain("request registered, round pending and still owed. Next action: wait up to 25 min");
+  });
+
+  it("an unnamed running check does not extend a reviewer's deadline", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer", reviews: [],
+      checks: [greenCheck(), { ...running("audit"), name: null }],
+    }), OPTIONS);
+
+    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason)
+      .toContain("observer: never enrolled at head. Next action: stop for the maintainer");
+  });
+
+  it("another running reviewer cannot extend an expired mandatory enrolment grace", () => {
+    const evaluation = evaluateReady(isolated, readyState({
+      head_observed_at: oldHead, reviewers: "observer,witness", reviews: [],
+      checks: [greenCheck(), running("round")],
+    }), OPTIONS);
+    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason).toContain("Next action: stop for the maintainer");
+  });
+});
 
 describe("evaluateReady -- the ready path", () => {
   it("passes all six conjuncts, in order, with no reason attached to any", () => {
@@ -128,7 +406,7 @@ describe("evaluateReady -- the ready path", () => {
 
 describe("evaluateReady -- explicit review-round-only approval policy", () => {
   const roundsOnly = parseGateIdentities("/fake/nen/gates.json", {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     reviewers: [{ name: "copilot", login_pattern: { pattern: "^copilot$", ignoreCase: true } }],
     approval_policy: "review-round-only",
     default_approvers: [],
@@ -183,7 +461,7 @@ describe("evaluateReady -- explicit review-round-only approval policy", () => {
 
   it("does not silently ignore a conditional approver that joins the effective set", () => {
     const withConditionalApprover = parseGateIdentities("/fake/nen/gates.json", {
-      version: 1,
+      $schema: "nen.gates/v1", version: 1,
       reviewers: [
         { name: "copilot", login_pattern: { pattern: "^copilot$", ignoreCase: true } },
         {
@@ -380,7 +658,7 @@ describe("evaluateReady -- every row is evaluated; the verdict stays the conjunc
     expect(evaluation.ready).toBe(false);
     expect(evaluation.firstFailing).toBe("mergeable");
     expect(evaluation.failing).toEqual(["mergeable"]);
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: mergeable=CONFLICTING (expected MERGEABLE — CON-42/1's added predicate)",
     );
     const [mergeable, ...rest] = evaluation.conjuncts;
@@ -896,8 +1174,8 @@ describe("evaluateReady -- CON-32(b), the round-stalled / rounds-owed split", ()
     // NOW - 30 minutes exactly.
     const evaluation = evaluateReady(IDENTITIES, pendingCopilot("2025-06-01T11:30:00Z"), OPTIONS);
     expect(evaluation.firstFailing).toBe("round-stalled");
-    expect(evaluation.line).toBe(
-      "not-ready: copilot round stalled — requested 30 min ago and never posted (CON-32b; re-request it, a user token is required)",
+    expect(beforeReviewerAction(evaluation.line)).toBe(
+      "not-ready: copilot round stalled — requested 30 min ago and never posted (CON-32b).",
     );
   });
 
@@ -905,7 +1183,7 @@ describe("evaluateReady -- CON-32(b), the round-stalled / rounds-owed split", ()
     // NOW - 29 minutes.
     const evaluation = evaluateReady(IDENTITIES, pendingCopilot("2025-06-01T11:31:00Z"), OPTIONS);
     expect(evaluation.firstFailing).toBe("rounds-owed");
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): copilot (review requested, not yet posted)" +
         NO_ROUND_YET("copilot"),
     );
@@ -918,7 +1196,7 @@ describe("evaluateReady -- CON-32(b), the round-stalled / rounds-owed split", ()
       OPTIONS,
     );
     expect(evaluation.firstFailing).toBe("rounds-owed");
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): tenma (no round at head)",
     );
   });
@@ -932,8 +1210,8 @@ describe("evaluateReady -- CON-32(b), the round-stalled / rounds-owed split", ()
       { ...OPTIONS, stallMinutes: 5 },
     );
     expect(evaluation.firstFailing).toBe("round-stalled");
-    expect(evaluation.line).toBe(
-      "not-ready: copilot round stalled — requested 10 min ago and never posted (CON-32b; re-request it, a user token is required)",
+    expect(beforeReviewerAction(evaluation.line)).toBe(
+      "not-ready: copilot round stalled — requested 10 min ago and never posted (CON-32b).",
     );
   });
 });
@@ -1013,7 +1291,7 @@ describe("evaluateReady -- CON-32(b), the approve-at-head split", () => {
       OPTIONS,
     );
     expect(evaluation.firstFailing).toBe("approvals-at-head");
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: not every approving reviewer's latest round is an APPROVE (CON-32b): tenma (no APPROVE at the current head)",
     );
   });
@@ -1375,7 +1653,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     );
     expect(evaluation.ready).toBe(false);
     const row = rowOf(evaluation, "rounds-owed");
-    expect(row.reason).toBe(
+    expect(beforeReviewerAction(row.reason)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): sasuke (no round at head)",
     );
     expect(row.roundQuorum?.met).toBe(true);
@@ -1416,7 +1694,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     // Byte for byte as before #361; the pending-request reading (#240,
     // criterion 4) is the one addition, since the pending request is all that
     // fails the row.
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): copilot (review requested, not yet posted)" +
         NO_ROUND_YET("copilot"),
     );
@@ -1443,6 +1721,106 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     expect(evaluation.ready).toBe(false);
   });
 
+  it.each([
+    ["2025-06-01T11:55:00Z", "enrolment grace", /wait up to 25 min/],
+    ["2025-06-01T11:30:00Z", "never enrolled at head", /stop for the maintainer/],
+  ])("bounds an absent reviewer at %s (#605)", (headObservedAt, classification, next) => {
+    const evaluation = evaluateReady(OWN, {
+      ...stateFor({ copilotReview: false, bugbotReview: false, copilotRequested: false, bugbotCheck: "absent" }),
+      head_observed_at: headObservedAt,
+    }, OPTIONS);
+    expect(evaluation.ready).toBe(false);
+    expect(evaluation.line).toContain(classification);
+    expect(evaluation.line.split("Next action:")).toHaveLength(2);
+    expect(evaluation.line.split("Next action:")[1]).toMatch(next);
+  });
+
+  it.each(["CANCELLED", "ACTION_REQUIRED"])("prints one next action for a terminal %s reviewer check", (conclusion) => {
+    const evaluation = evaluateReady(OWN, readyState({
+      head_observed_at: "2025-06-01T11:15:00Z",
+      reviewers: "bugbot",
+      checks: [greenCheck(), { name: "Cursor Bugbot", status: "COMPLETED", conclusion }],
+      reviews: [],
+    }), OPTIONS);
+    expect(evaluation.line).toContain(conclusion);
+    expect(evaluation.line.split("Next action:")).toHaveLength(2);
+    expect(evaluation.line).toContain("stop for the maintainer");
+  });
+
+  it("an unrelated App's running round check cannot extend the enrolment grace", () => {
+    const identities = parseGateIdentities("/fake/nen/gates.json", {
+      "$schema": "nen.gates/v1",
+      version: 1,
+      reviewers: [{
+        name: "observer", login_pattern: { pattern: "^observer$", ignoreCase: false },
+        round_check_pattern: { pattern: "^observer round$", ignoreCase: false },
+        round_check_producer: { app: { slug: "trusted-review", id: 10 } },
+      }],
+      approval_policy: "review-round-only",
+      default_approvers: [],
+      base_reviewers: ["observer"],
+      delivery: { author_pattern: { pattern: "^maintainer$", ignoreCase: false }, head_ref_prefixes: ["deliver/"] },
+    });
+    const evaluation = evaluateReady(identities, readyState({
+      head_observed_at: "2025-06-01T11:00:00Z",
+      reviews: [],
+      checks: [greenCheck(), {
+        name: "observer round", status: "IN_PROGRESS", startedAt: "2025-06-01T11:55:00Z",
+        checkSuite: { databaseId: 22, app: { slug: "different-review", databaseId: 11 } },
+      }],
+    }), OPTIONS);
+    expect(rowOf(evaluation, "rounds-owed").reason).toContain("never enrolled at head");
+    expect(rowOf(evaluation, "rounds-owed").reason).toContain("Next action: stop for the maintainer");
+    expect(evaluation.line).not.toContain("wait up to");
+  });
+
+  it("prints the reviewer action when the reviewer's required check never enrolled", () => {
+    const evaluation = evaluateReady(OWN, readyState({
+      head_observed_at: "2025-06-01T11:25:00Z",
+      required_check_contexts: [{ name: "Cursor Bugbot", appId: null }],
+      reviews: [],
+    }), OPTIONS);
+    expect(evaluation.line).toContain("Cursor Bugbot (MISSING)");
+    expect(evaluation.line).toContain("bugbot: never enrolled at head");
+    expect(evaluation.line.split("Next action:")).toHaveLength(2);
+    expect(evaluation.context.settlement.checksSettled).toBe(false);
+  });
+
+  it("distinguishes a running round check from the separate check that enrolled its reviewer", () => {
+    const identities = parseGateIdentities("/fake/nen/gates.json", {
+      "$schema": "nen.gates/v1",
+      version: 1,
+      reviewers: [{
+        name: "observer", login_pattern: { pattern: "^observer$", ignoreCase: false },
+        enrolment_check_pattern: { pattern: "^register$", ignoreCase: false },
+        round_check_pattern: { pattern: "^round$", ignoreCase: false },
+      }],
+      approval_policy: "review-round-only",
+      default_approvers: [],
+      base_reviewers: ["observer"],
+      round_policy: { enrolmentGraceMinutes: 0 },
+      delivery: { author_pattern: { pattern: "^maintainer$", ignoreCase: false }, head_ref_prefixes: ["deliver/"] },
+    });
+    const evaluation = evaluateReady(identities, readyState({
+      head_observed_at: "2025-06-01T11:30:00Z",
+      checks: [greenCheck("register"), { name: "round", status: "IN_PROGRESS", startedAt: "2025-06-01T11:59:00Z" }],
+      reviews: [],
+    }), OPTIONS);
+    expect(rowOf(evaluation, "rounds-owed").reason).toMatch(/observer: check pending, round still owed[.] Next action: wait up to 29 min/);
+  });
+
+  it("reports a running reviewer as pending and owed, with one recheck deadline", () => {
+    const evaluation = evaluateReady(OWN, readyState({
+      head_observed_at: "2025-06-01T11:30:00Z",
+      reviewers: "bugbot",
+      checks: [greenCheck(), { name: "Cursor Bugbot", status: "IN_PROGRESS", startedAt: "2025-06-01T11:55:00Z" }],
+      reviews: [{ author: "copilot-pull-request-reviewer", state: "COMMENTED", commit_id: HEAD, submitted_at: NOW }],
+    }), OPTIONS);
+    expect(rowOf(evaluation, "rounds-owed").reason).toMatch(/bugbot: check pending, round still owed[.] Next action: wait up to 25 min/);
+    expect(evaluation.line).toMatch(/bugbot: check pending, round still owed[.] Next action: wait up to 25 min/);
+    expect(evaluation.line.split("Next action:")).toHaveLength(2);
+  });
+
   it("NOBODY reviewed: the line is the quorum's, word for word, and it is the only failing row", () => {
     // No review, no run at head, and no run on any earlier head either -- a
     // pull request no reviewer has touched. A pre-quorum release, which ignores
@@ -1452,7 +1830,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
       stateFor({ copilotReview: false, bugbotReview: false, copilotRequested: false, bugbotCheck: "absent" }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: round quorum not met (0 of 2 with a round, 1 required, CON-32b): " +
         "copilot (no round), bugbot (no round, no 'Cursor Bugbot' check)",
     );
@@ -1520,7 +1898,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
       stateFor({ copilotReview: false, bugbotReview: false, copilotRequested: true, bugbotCheck: "absent" }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): " +
         "copilot (review requested, not yet posted)" +
         " — and round quorum not met (0 of 2 with a round, 1 required, CON-32b): " +
@@ -1566,7 +1944,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
     expect(row.status).toBe("failed");
     // The met quorum rides on the row; it does not excuse a member mid-review.
     expect(row.roundQuorum?.met).toBe(true);
-    expect(row.reason).toBe(
+    expect(beforeReviewerAction(row.reason)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): bugbot (no round at head)",
     );
   });
@@ -1599,7 +1977,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
         }),
         OPTIONS,
       );
-      expect(rowOf(evaluation, "rounds-owed").reason, status).toBe(
+      expect(beforeReviewerAction(rowOf(evaluation, "rounds-owed").reason), status).toBe(
         "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): bugbot (no round at head)",
       );
     }
@@ -1615,8 +1993,8 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
       OPTIONS,
     );
     expect(evaluation.firstFailing).toBe("round-stalled");
-    expect(evaluation.line).toBe(
-      "not-ready: copilot round stalled — requested 60 min ago and never posted (CON-32b; re-request it, a user token is required)",
+    expect(beforeReviewerAction(evaluation.line)).toBe(
+      "not-ready: copilot round stalled — requested 60 min ago and never posted (CON-32b).",
     );
     expect(rowOf(evaluation, "rounds-owed").reason).toContain("— and round quorum not met");
   });
@@ -1662,7 +2040,7 @@ describe("evaluateReady -- round_quorum on this repository's nen/gates.json (rul
       stateFor({ copilotReview: true, bugbotReview: false, copilotRequested: false, bugbotCheck: "absent" }),
       { ...OPTIONS, roundPolicyDefault: "strict" },
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       "not-ready: a configured reviewer's round is still owed at the current head (CON-32b): copilot (no round at head)" +
         " — and round quorum not met (0 of 2 with a round, 1 required, CON-32b): " +
         "copilot (no round at head), bugbot (no round at head, no 'Cursor Bugbot' check)",
@@ -1783,7 +2161,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
     const evaluation = evaluateReady(IDENTITIES, pendingSasuke(), OPTIONS);
     expect(evaluation.ready).toBe(false);
     expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.status).toBe("failed");
-    expect(evaluation.line).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
+    expect(beforeReviewerAction(evaluation.line)).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
   });
 
   it("N1: a pending request for a reviewer that NEVER posted reads 'no round at any head yet', never the pending-only claim -- and no own-request rides on it", () => {
@@ -1797,7 +2175,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${NO_ROUND_YET("sasuke")}`);
+    expect(beforeReviewerAction(evaluation.line)).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${NO_ROUND_YET("sasuke")}`);
     expect(evaluation.line).not.toContain("lacks a round");
     expect(evaluation.line).not.toContain("own-request");
   });
@@ -1808,7 +2186,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       readyState({ reviews: [earlier("sasuke")], review_requests: [{ login: "sasuke" }, { login: "tenma" }] }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       `${OWED_PREFIX}sasuke (review requested, not yet posted);tenma (review requested, not yet posted)${NO_ROUND_YET("tenma")}`,
     );
   });
@@ -1828,7 +2206,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
     expect(evaluation.ready).toBe(false);
     // Row 2 fails first (the run is still going); the rounds-owed row is read
     // on its own, as every row is evaluated (zheref/nen#248).
-    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason).toBe(
+    expect(beforeReviewerAction(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason ?? null)).toBe(
       `${OWED_PREFIX}bugbot (review requested, not yet posted)${NO_ROUND_YET("bugbot")}`,
     );
   });
@@ -1844,7 +2222,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
         readyState({ reviews: [draft, approvedAtHead("tenma")], review_requests: [{ login: "sasuke" }] }),
         OPTIONS,
       );
-      expect(evaluation.line, JSON.stringify(draft)).toBe(
+      expect(beforeReviewerAction(evaluation.line), JSON.stringify(draft)).toBe(
         `${OWED_PREFIX}sasuke (review requested, not yet posted)${NO_ROUND_YET("sasuke")}`,
       );
     }
@@ -1879,7 +2257,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       }),
       { ...OPTIONS, roundPolicyDefault: "strict" as const },
     );
-    expect(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason).toBe(
+    expect(beforeReviewerAction(evaluation.conjuncts.find((row) => row.id === "rounds-owed")?.reason ?? null)).toBe(
       `${OWED_PREFIX}bisky (review requested, not yet posted)${PENDING_ONLY}`,
     );
   });
@@ -1894,7 +2272,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       OPTIONS,
     );
     expect(evaluation.ready).toBe(false); // the verdict does not move
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       `${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}; own-request: every pending request was made by zheref, the identity running this gate`,
     );
   });
@@ -1905,7 +2283,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       pendingSasuke({ gate_identity: "zheref", review_request_events: [asked("sasuke", "zheref"), asked("sasuke", "maintainer")] }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
+    expect(beforeReviewerAction(evaluation.line)).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
   });
 
   it("N10: a request event for a login the pattern only CONTAINS is not this reviewer's request", () => {
@@ -1914,7 +2292,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       pendingSasuke({ gate_identity: "zheref", review_request_events: [asked("sasuke", "maintainer"), asked("not-sasuke", "zheref")] }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
+    expect(beforeReviewerAction(evaluation.line)).toBe(`${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`);
   });
 
   it("an unread identity or unread events make no own-request claim, never a guess", () => {
@@ -1924,7 +2302,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       { gate_identity: "zheref", review_request_events: [asked("sasuke", null)] },
       { gate_identity: "zheref", review_request_events: [] },
     ]) {
-      expect(evaluateReady(IDENTITIES, pendingSasuke(extra), OPTIONS).line).toBe(
+      expect(beforeReviewerAction(evaluateReady(IDENTITIES, pendingSasuke(extra), OPTIONS).line)).toBe(
         `${OWED_PREFIX}sasuke (review requested, not yet posted)${PENDING_ONLY}`,
       );
     }
@@ -1941,7 +2319,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       `${OWED_PREFIX}sasuke (review requested, not yet posted);tenma (review requested, not yet posted)${PENDING_ONLY}`,
     );
   });
@@ -1957,7 +2335,7 @@ describe("evaluateReady -- the rounds-owed row's pending-request and own-request
       }),
       OPTIONS,
     );
-    expect(evaluation.line).toBe(
+    expect(beforeReviewerAction(evaluation.line)).toBe(
       `${OWED_PREFIX}sasuke (no round at head);tenma (review requested, not yet posted)`,
     );
   });
@@ -1971,7 +2349,7 @@ describe("structured owedRounds (#403)", () => {
     return found;
   };
   const identities = (quorum = true): ReturnType<typeof parseGateIdentities> => parseGateIdentities("fixture", {
-    version: 1,
+    $schema: "nen.gates/v1", version: 1,
     reviewers: [
       { name: "a", kind: "bot", login_pattern: { pattern: "^a$", ignoreCase: false } },
       { name: "b", kind: "bot", login_pattern: { pattern: "^b$", ignoreCase: false }, round_check_pattern: { pattern: "^b-check$", ignoreCase: false } },
@@ -2024,7 +2402,7 @@ describe("aiReviewers waivers preserve raw evidence and other obligations (#408)
   function identities(kinds: readonly ("bot" | "human" | undefined)[] = ["bot"], quorum = true, base = true): ReturnType<typeof parseGateIdentities> {
     const names = kinds.map((_kind, i) => `rev${i}`);
     const parsed = parseGateIdentities("fixture", {
-      version: 1, reviewers: names.map((name, i) => ({ name, ...(kinds[i] === undefined ? {} : { kind: kinds[i] }), login_pattern: { pattern: `^${name}$`, ignoreCase: false }, bounded_policy_exempt: false })),
+      $schema: "nen.gates/v1", version: 1, reviewers: names.map((name, i) => ({ name, ...(kinds[i] === undefined ? {} : { kind: kinds[i] }), login_pattern: { pattern: `^${name}$`, ignoreCase: false }, bounded_policy_exempt: false })),
       base_reviewers: names, default_approvers: [], approval_policy: "review-round-only",
       delivery: { author_pattern: { pattern: "^delivery$", ignoreCase: false }, head_ref_prefixes: ["delivery/"] },
       round_policy: { minRounds: 1, maxRounds: 3 },

@@ -196,16 +196,16 @@ describe("checkTaxonomy", () => {
     // repository's taxonomy; only its absence is the tolerable state.
     const invalid = [
       // valid JSON, invalid schema: a reviewer with no login pattern
-      ['{"version":1,"reviewers":[{"name":"a"}],"delivery":{}}', /login_pattern/],
+      ['{"$schema":"nen.gates/v1","version":1,"reviewers":[{"name":"a"}],"delivery":{}}', /login_pattern/],
       // an approver naming a reviewer that is not declared
       [
-        '{"version":1,"reviewers":[{"name":"a","login_pattern":{"pattern":"a","ignoreCase":true}}],"default_approvers":["ghost"],"base_reviewers":["a"],"delivery":{"author_pattern":{"pattern":"b","ignoreCase":true},"head_ref_prefixes":["x/"]}}',
+        '{"$schema":"nen.gates/v1","version":1,"reviewers":[{"name":"a","login_pattern":{"pattern":"a","ignoreCase":true}}],"default_approvers":["ghost"],"base_reviewers":["a"],"delivery":{"author_pattern":{"pattern":"b","ignoreCase":true},"head_ref_prefixes":["x/"]}}',
         /not declared/,
       ],
       // an unparseable pattern, which would otherwise match nothing and silently
       // excuse a reviewer from every round
       [
-        '{"version":1,"reviewers":[{"name":"a","login_pattern":{"pattern":"a(","ignoreCase":true}}],"default_approvers":["a"],"base_reviewers":["a"],"delivery":{"author_pattern":{"pattern":"b","ignoreCase":true},"head_ref_prefixes":["x/"]}}',
+        '{"$schema":"nen.gates/v1","version":1,"reviewers":[{"name":"a","login_pattern":{"pattern":"a(","ignoreCase":true}}],"default_approvers":["a"],"base_reviewers":["a"],"delivery":{"author_pattern":{"pattern":"b","ignoreCase":true},"head_ref_prefixes":["x/"]}}',
         /valid regular expression/,
       ],
       // not JSON at all
@@ -235,6 +235,32 @@ describe("checkTaxonomy", () => {
     expect(gatesCheck(malformed)?.ok).toBe(false);
     expect(gatesCheck(malformed)?.detail).toMatch(/checks\.excluded\[0\]\.ruled/);
     expect(checkTaxonomy({ repoFlag: malformed }).ok).toBe(false);
+  });
+
+  it.each(["0.31", "1.0"])("names each replacement id and adds repin guidance for a 0.x pin (%s)", (minimum) => {
+    const root = repoWithThreeFiles('{"version":1}');
+    writeFileSync(join(root, "nen", "contract.json"), JSON.stringify({
+      $schema: "nen.contract/v0.1", dependency: { minimum },
+    }));
+    writeFileSync(join(root, "nen", "workflow.json"), JSON.stringify({ $schema: "nen.workflow/v0.1" }));
+    writeFileSync(join(root, "nen", "decisions.json"), JSON.stringify({ $schema: "nen.decisions/v0.1", rows: [] }));
+    const report = checkTaxonomy({ repoFlag: root });
+    expect(report.ok).toBe(false);
+    for (const file of ["contract", "workflow", "decisions", "gates"]) {
+      const detail = report.checks.find((row) => row.file === `nen/${file}.json`)?.detail ?? "";
+      expect(detail).toContain(`nen.${file}/v1`);
+      expect(detail.includes("Repin to '1.0'")).toBe(minimum === "0.31");
+    }
+  });
+
+  it("keeps present invalid files required when their contents mention an absent file", () => {
+    const root = repoWithThreeFiles('{"$schema":"no such file.","version":1}');
+    writeFileSync(join(root, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1 no such file." }));
+    const report = checkTaxonomy({ repoFlag: root });
+    for (const file of ["contract", "gates"]) {
+      expect(report.checks.find((row) => row.file === `nen/${file}.json`))
+        .toMatchObject({ ok: false, required: true });
+    }
   });
 
   it("passes overall for a gates.json that is present and VALID", () => {
@@ -454,7 +480,7 @@ describe("checkTaxonomy and deploy.defaultTarget -- the pointer row that reads t
   /** A contract whose project declares exactly these destinations. */
   function declaring(targets: Readonly<Record<string, unknown>>): unknown {
     return {
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       project: {
         lanes: { only: { stack: "placeholder-stack", cwd: "." } },
         defaultLane: "only",

@@ -178,7 +178,7 @@ describe("nen ref resolve -- the consumer's clause homes and CommonMark destinat
 describe("nen ref resolve -- usage and wiring", () => {
   it("--json carries the documented keys", async () => {
     expect(Object.keys(await doc("HR-1"))).toEqual(["contract", "citation", "kind", "root", "target", "resolved", "matches", "reason", "candidates"]);
-    expect((await doc("HR-1"))["contract"]).toBe("nen.ref.resolve/v0.1");
+    expect((await doc("HR-1"))["contract"]).toBe("nen.ref.resolve/v1");
   });
 
   it("a target that is not UTF-8 is exit 2, neither resolved nor unresolved", async () => {

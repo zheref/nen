@@ -1138,7 +1138,7 @@ describe("nen issue edit-body -- replaces an issue's body outright, byte for byt
     );
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out.join("\n"))).toEqual({
-      contract: "nen.issue.edit-body/v0.3",
+      contract: "nen.issue.edit-body/v1",
       target: "o/n",
       number: 12,
       bytes: 5,
@@ -1210,7 +1210,7 @@ describe("nen issue edit-body -- replaces an issue's body outright, byte for byt
     );
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out.join("\n"))).toEqual({
-      contract: "nen.issue.edit-body/v0.3",
+      contract: "nen.issue.edit-body/v1",
       target: "o/n",
       number: 12,
       bytes: 2,
@@ -1358,7 +1358,7 @@ describe("nen issue edit-body -- replaces an issue's body outright, byte for byt
     expect(out).toMatch(/prints 'null' for a null body/);
     expect(out).toMatch(/NOT-SENT/);
     expect(out).toMatch(/exits 3 \(conflict\)/);
-    expect(out).toMatch(/nen\.issue\.edit-body\/v0\.3/);
+    expect(out).toMatch(/nen\.issue\.edit-body\/v1/);
   });
 
   it("issue --help documents edit-body, its --body-file-only shape and the pull-request refusal", async () => {
@@ -1424,7 +1424,7 @@ describe("nen issue edit-body --expect-body-sha256 -- lost-update guard, honestl
     const result = await capture(argv(path, sha(V1)), [readReturning(V2)], { json: true });
     expect(result.code).toBe(3);
     expect(JSON.parse(result.out.join("\n"))).toEqual({
-      contract: "nen.issue.edit-body/v0.3",
+      contract: "nen.issue.edit-body/v1",
       target: "o/n",
       number: 12,
       bytes: 15,
@@ -3086,7 +3086,7 @@ describe("nen issue file/comment/edit-body -- the private-name guard (zheref/nen
     expect(result.code).toBe(4);
     expect(writes(result.calls)).toEqual([]);
     const report = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
-    expect(report["contract"]).toBe("nen.issue.edit-body/v0.3");
+    expect(report["contract"]).toBe("nen.issue.edit-body/v1");
     expect(report["outcome"]).toBe("private-name");
     expect(report["written"]).toBe(false);
     expect((report["privateNameCheck"] as { hits: unknown[] }).hits).toEqual([
@@ -3409,7 +3409,7 @@ describe("nen issue reconcile -- read-only, proposes only (zheref/nen#332)", () 
     const result = await capture(["issue", "reconcile", "--target", "o/n"], [DEFAULT_BRANCH, OPEN_ISSUES, MERGED_PRS, OPEN_PRS], { json: true });
     expect(result.code).toBe(0);
     const doc = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
-    expect(doc["contract"]).toBe("nen.issue.reconcile/v0.1");
+    expect(doc["contract"]).toBe("nen.issue.reconcile/v1");
     expect(doc["proposesOnly"]).toBe(true);
     expect(doc["complete"]).toBe(true);
     expect((doc["proposals"] as { issue: number; action: string }[]).map((p) => [p.issue, p.action])).toEqual([[5, "close"]]);

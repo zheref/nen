@@ -105,7 +105,7 @@ describe("caller-owned PR section catalogue", () => {
     };
     const result = await capture(["pr", "sections", "resolve", "--catalogue", file, "--kind", "process", "--family", "canon", "--json"]);
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.out.join("\n"))).toMatchObject({ contract: "nen.pr.sections/v0.1", cell: "process.canon" });
+    expect(JSON.parse(result.out.join("\n"))).toMatchObject({ contract: "nen.pr.sections/v1", cell: "process.canon" });
     const workflow = join(dir, "workflow.json");
     writeFileSync(workflow, JSON.stringify({ pr: { sections: { max: 2, variants: { "process.canon": ["changes", "verify"] }, $canon: { sha256: "stamp" } } } }));
     const overridden = await capture(["pr", "sections", "resolve", "--catalogue", file, "--kind", "process", "--family", "canon", "--overrides", workflow, "--json"]);

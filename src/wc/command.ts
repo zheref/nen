@@ -63,14 +63,14 @@ import {
 } from "./swap.js";
 import { copyPathRefusal, foldName, KEY_FILE, manageWorktree, MANIFEST_CONTRACT, MANIFEST_FILE, nameRefusal, WORKTREE_CONTRACT, WORKTREES_DIR } from "./worktree.js";
 
-const SQUASH_CONTRACT = "nen.wc.squash/v0.1";
+const SQUASH_CONTRACT = "nen.wc.squash/v1";
 
 const USAGE = `nen wc stage --repo <path> [--dry-run] [--json] -- <paths...>
   Stage literal repository-relative paths, including tracked deletions. Absent
   untracked paths are reported as skipped and do not abort other staging; a
   gitignored path is refused at exit 2 before anything is staged. Exit 0
   staged, 3 nothing-to-stage (every path absent and untracked), 2 usage, 1 a
-  git failure. --json: nen.wc.stage/v0.1 {verdict, paths, skipped}. To stage
+  git failure. --json: nen.wc.stage/v1 {verdict, paths, skipped}. To stage
   the whole triaged tree instead, see 'nen stage list'.
 
 nen wc ahead --repo <path> --of <reviewed-head> [--head <ref>] [--json]
@@ -144,7 +144,7 @@ nen wc prune --repo <path> --plan <file> [--dry-run | --run] [--json]
   no fetch-authority serialization boundary exists. Duplicate destructive
   targets refuse the whole plan before writes; previews never promise an
   unsupported removal.
-  --json: nen.wc.prune/v0.1 with dryRun, items (one status/message per item),
+  --json: nen.wc.prune/v1 with dryRun, items (one status/message per item),
   measuredBytes and freedBytes (logical file bytes), bytesBasis, and
   physicalFreedBytes:null. Supported ref removals reclaim zero measured file
   bytes; uncertain writes report null. Unsupported local removals report zero

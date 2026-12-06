@@ -78,8 +78,8 @@ import {
   type CopySelector,
 } from "./plugin.js";
 
-export const INSTALL_CONTRACT = "nen.surface.install/v0.1";
-export const STATUS_CONTRACT = "nen.surface.status/v0.1";
+export const INSTALL_CONTRACT = "nen.surface.install/v1";
+export const STATUS_CONTRACT = "nen.surface.status/v1";
 
 /** The surfaces a first-party install is known for. */
 export const INSTALL_SURFACES = ["claude-code", "codex", "antigravity"] as const;

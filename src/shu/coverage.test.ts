@@ -286,7 +286,7 @@ describe("the --json document", () => {
     // The string is restated in ./coverage/report.js rather than imported,
     // because importing ./run.js would put the subprocess seam on the import
     // path of every parser. This is the pin that keeps the two spellings equal.
-    expect(COVERAGE_CONTRACT).toBe("nen.shu.coverage/v0.1");
+    expect(COVERAGE_CONTRACT).toBe("nen.shu.coverage/v1");
     expect(contractName("coverage")).toBe(COVERAGE_CONTRACT);
   });
 
@@ -701,11 +701,11 @@ describe("the advisory comes from the pack, as data", () => {
       expect(advisory.why, stack).not.toBe("");
       expect(advisory.source, stack).not.toBe("");
     }
-    // Two of the seven have a conventional location (expo's from zheref/nen#502);
-    // the other five say why they do not, which is the finding rather than a
-    // gap in the data.
+    // Three of the seven have a conventional location (expo's from zheref/nen#502,
+    // gatsby's from the zheref/nen#530 Jest recipe); the other four say why they
+    // do not, which is the finding rather than a gap in the data.
     const withPath = Object.entries(advisories).filter(([, entry]): boolean => entry.path !== null);
-    expect(withPath.map(([stack]): string => stack).sort()).toEqual(["expo", "nextjs"]);
+    expect(withPath.map(([stack]): string => stack).sort()).toEqual(["expo", "gatsby", "nextjs"]);
   });
 
   it("answers for a stack the pack has never heard of", () => {
@@ -1969,7 +1969,7 @@ function withProject(project: unknown): string {
   mkdirSync(join(dir, "nen"));
   writeFileSync(
     join(dir, "nen", "contract.json"),
-    JSON.stringify({ $schema: "nen.contract/v0.1", project }),
+    JSON.stringify({ $schema: "nen.contract/v1", project }),
   );
   return dir;
 }
@@ -2009,7 +2009,7 @@ describe("--touched --from-capture: the flags and the refusals", () => {
     try {
       const result = await capture(["coverage", "--touched", "--base", "main", "--from-capture"], { repo });
       expect(result.code).toBe(4);
-      expect(result.err.join("\n")).toContain("no coverage tool on this lane");
+      expect(result.out.join("\n")).toContain("no coverage tool on this lane");
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
@@ -2042,7 +2042,7 @@ describe("--touched --from-capture: the flags and the refusals", () => {
 
 describe("--from-capture: containment and operational failures", () => {
   const SIDECAR = JSON.stringify({
-    contract: "nen.shu.coverage-capture/v0.1",
+    contract: "nen.shu.coverage-capture/v1",
     lane: "only",
     verb: "coverage",
     head: "a".repeat(40),

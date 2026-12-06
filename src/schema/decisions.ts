@@ -31,10 +31,11 @@
 // (`dirty-tree`, `cap-reached`); this binary validates their shape and never
 // interprets one.
 
-import { isRecord, optionalString, requireArray, requireRecord, requireString, SchemaError } from "./errors.js";
+import { checkNenSchema, SchemaIdError } from "./schema-id.js";
+import { isRecord, optionalString, requireArray, requireRecord, requireString, SchemaError, SchemaFileAbsentError } from "./errors.js";
 import { DECISIONS_FILE, readSchemaJson } from "./source.js";
 
-export const DECISIONS_CONTRACT = "nen.decisions/v0.1";
+export const DECISIONS_CONTRACT = "nen.decisions/v1";
 
 export type DecisionClass = "autonomous" | "ask-once-per-run" | "human-gate";
 
@@ -184,9 +185,10 @@ function parseRow(path: string, index: number, value: unknown, seen: Set<string>
 
 export function parseDecisions(path: string, value: unknown): DecisionMatrix {
   const raw = requireRecord(path, "(root)", value);
+  checkNenSchema(path, raw["$schema"], DECISIONS_CONTRACT);
   const contract = optionalString(path, "contract", raw["contract"]) ?? DECISIONS_CONTRACT;
   if (contract !== DECISIONS_CONTRACT) {
-    throw new SchemaError(path, "contract", `is '${contract}'; this build reads '${DECISIONS_CONTRACT}'`);
+    throw new SchemaIdError(path, "contract", contract, DECISIONS_CONTRACT);
   }
   const seen = new Set<string>();
   const rows = requireArray(path, "rows", raw["rows"]).map((row, index): DecisionRow => parseRow(path, index, row, seen));
@@ -204,7 +206,7 @@ export function loadDecisions(repoRoot: string): DecisionMatrix {
   try {
     read = readSchemaJson(repoRoot, DECISIONS_FILE);
   } catch (error) {
-    if (error instanceof SchemaError && error.message.includes("no such file.")) {
+    if (error instanceof SchemaFileAbsentError) {
       return build(`${repoRoot}/${DECISIONS_FILE}`, false, DECISIONS_CONTRACT, []);
     }
     throw error;

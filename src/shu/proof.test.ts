@@ -56,7 +56,7 @@ async function inRepo(
   writeFileSync(
     join(root, "nen", "contract.json"),
     JSON.stringify({
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       project: {
         lanes: { web: { stack: "placeholder-stack", cwd: "." } },
         defaultLane: "web",

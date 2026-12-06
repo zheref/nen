@@ -361,6 +361,48 @@ describe("a malformed pack file is refused, naming the file and the field", () =
     expect(error.message).toContain("read as 'other'");
   });
 
+  it("refuses a recipe artifact that is not a lane-relative string (#530)", () => {
+    for (const [bad, expected] of [
+      [7, "expected a non-empty string"],
+      ["/tmp/results.json", "is not a lane-relative output path"],
+      ["C:\\results.json", "is not a lane-relative output path"],
+      ["../results.json", "is not a lane-relative output path"],
+      ["reports/../../results.json", "is not a lane-relative output path"],
+    ] as const) {
+      const error = refusal(() =>
+        parseProfile(
+          AT,
+          "example",
+          VERBS,
+          profile({
+            verbs: {
+              build: { exe: "example", argv: ["build"], artifacts: ["ok.json", bad], why: "the repository's own", source: "a/b.md:1" },
+              test: { unsupported: "no runner", summary: "no runner", source: "a/b.md:2" },
+            },
+          }),
+        ),
+      );
+      expect(error.pointer).toBe("verbs.build.artifacts[1]");
+      expect(error.message).toContain(expected);
+    }
+  });
+
+  it("accepts lane-relative recipe artifacts", () => {
+    expect(() =>
+      parseProfile(
+        AT,
+        "example",
+        VERBS,
+        profile({
+          verbs: {
+            build: { exe: "example", argv: ["build"], artifacts: ["coverage/lcov.info"], why: "the repository's own", source: "a/b.md:1" },
+            test: { unsupported: "no runner", summary: "no runner", source: "a/b.md:2" },
+          },
+        }),
+      ),
+    ).not.toThrow();
+  });
+
   it("refuses a profile with no marker", () => {
     const error = refusal(() => parseProfile(AT, "example", VERBS, profile({ markers: [] })));
     expect(error.pointer).toBe("markers");
@@ -907,6 +949,25 @@ describe("the two fields that widen what `detect` will propose", () => {
   it("leaves a cross-check that answers NOTHING alone", () => {
     const parsed = parseProfile(AT, "example", VERBS, withCrossCheck(null, ["run"]));
     expect(parsed.crossChecks[0]?.answers).toBeNull();
+  });
+
+  it("loads a package dependency cross-check without a file marker", () => {
+    const parsed = parseProfile(AT, "example", VERBS, profile({
+      crossChecks: [{ verbs: ["test"], dependencies: ["@example/test"], why: "local runner" }],
+    }));
+    expect(parsed.crossChecks[0]).toMatchObject({ dependencies: ["@example/test"], markers: [] });
+  });
+
+  it("rejects a package dependency cross-check with a file marker", () => {
+    const error = refusal(() => parseProfile(AT, "example", VERBS, profile({
+      crossChecks: [{
+        verbs: ["test"],
+        dependencies: ["@example/test"],
+        markers: [{ pattern: "package.json", why: "manifest file" }],
+        why: "local runner",
+      }],
+    })));
+    expect(error.pointer).toBe("crossChecks[0].dependencies");
   });
 
   // ── `crossChecks[].plugin`, the shape zheref/nen#128 added ───────────────

@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.scaffold.template/v0.1",
+  "$schema": "nen.scaffold.template/v1",
   "$comment": "Documentation CI: one caller-declared lint command; no native or source tree is generated.",
   "name": "prose",
   "why": "the pack's `scaffoldTemplate: \"prose\"` -- nen writes the nen-owned slice (declaration, hook, a lint-only CI workflow, .gitignore) and never a framework marker: a documentation tree is the caller's own.",

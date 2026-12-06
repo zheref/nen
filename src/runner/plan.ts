@@ -18,7 +18,7 @@
 // plan for a Windows pool reads `C:\GithubRunners\nen-runners\Runner1` even
 // when it is computed on a Mac -- the script that reads it runs on Windows.
 //
-// THE PLAN IS A CONTRACT (`nen.runner.plan/v0.2`; a v0.1 plan still reads), because a PROGRAM reads it
+// THE PLAN IS A CONTRACT (`nen.runner.plan/v1`; saved 0.x plans still read), because a PROGRAM reads it
 // back: `runner script` renders a script that runs elevated on a real machine
 // from it. `validatePlan` below is the refusal that contract earns -- every
 // field that reaches the script is re-checked against the same shape the
@@ -33,6 +33,7 @@
 // `dailyAccount: true`, which `runner script` refuses to render without
 // `--accept-daily-account`.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { posix } from "node:path";
 import type { Target } from "../github/target.js";
 import { renderPipeTable } from "../cli/table.js";
@@ -55,8 +56,7 @@ import { RunnerFailure } from "./github.js";
 import type { DownloadRow, RunnerRow } from "./inventory.js";
 
 /** v0.2 adds `mode` and `dailyAccount` (#333); a v0.1 plan still reads, as a service plan. */
-export const PLAN_CONTRACT = "nen.runner.plan/v0.2";
-const PLAN_CONTRACT_V01 = "nen.runner.plan/v0.1";
+export const PLAN_CONTRACT = "nen.runner.plan/v1";
 
 /** `--machine-code`: one to eight upper-case letters or digits, after upper-casing. */
 export const MACHINE_CODE = /^[A-Z0-9]{1,8}$/;
@@ -415,8 +415,9 @@ export function validatePlan(value: unknown, source: string): RunnerPlan {
     throw new VerbUsageError(`${source} is not a runner plan this build can render (${what}). Re-run 'nen runner plan --out' rather than editing one by hand.`);
   };
   const plan = value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : bad("not a JSON object");
-  const v01 = plan["contract"] === PLAN_CONTRACT_V01;
-  if (plan["contract"] !== PLAN_CONTRACT && !v01) bad(`contract is ${JSON.stringify(plan["contract"])}, expected '${PLAN_CONTRACT}'`);
+  // Saved service and interactive plans from 0.x remain usable without rewriting them.
+  const v01 = plan["contract"] === LEGACY_STATE_IDS.runnerServicePlan;
+  if (plan["contract"] !== PLAN_CONTRACT && plan["contract"] !== LEGACY_STATE_IDS.runnerPlan && !v01) bad(`contract is ${JSON.stringify(plan["contract"])}, expected '${PLAN_CONTRACT}'`);
   const str = (key: string, pattern: RegExp): string => {
     const field = plan[key];
     if (typeof field !== "string" || !pattern.test(field)) bad(`'${key}' is ${JSON.stringify(field)}`);

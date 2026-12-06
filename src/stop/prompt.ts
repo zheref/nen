@@ -1,3 +1,4 @@
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { GIT, type Seams } from "../seam/exec.js";
@@ -5,7 +6,7 @@ import { realContainment } from "../repo/contain.js";
 import { assertEffortId, encodeEffortId } from "../ledger/effort.js";
 import { VerbUsageError } from "../cli/command.js";
 
-const PROMPT_CONTRACT = "nen.stop.prompt/v0.1";
+const PROMPT_CONTRACT = "nen.stop.prompt/v1";
 
 export interface PromptIdentity { readonly effort: string; readonly pr: number; readonly head: string; readonly gate: string }
 export type PromptRead = { readonly ok: true; readonly present: boolean; readonly where: string | null } | { readonly ok: false; readonly reason: string };
@@ -31,7 +32,8 @@ export function readPrompt(seams: Seams, root: string, identity: PromptIdentity)
     const path = location(seams, root, identity);
     if (state(path) === null) return { ok: false, reason: `prompt receipt missing: ${path}` };
     const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-    if (!raw || raw["contract"] !== PROMPT_CONTRACT || raw["effort"] !== identity.effort || raw["pr"] !== identity.pr || raw["head"] !== identity.head.toLowerCase() || raw["gate"] !== identity.gate || raw["shown"] !== true || typeof raw["at"] !== "string" || Number.isNaN(Date.parse(raw["at"]))) throw new Error(`prompt receipt malformed or mismatched: ${path}`);
+    // Read legacy prompt receipts without modifying them.
+    if (!raw || (raw["contract"] !== PROMPT_CONTRACT && raw["contract"] !== LEGACY_STATE_IDS.stopPrompt) || raw["effort"] !== identity.effort || raw["pr"] !== identity.pr || raw["head"] !== identity.head.toLowerCase() || raw["gate"] !== identity.gate || raw["shown"] !== true || typeof raw["at"] !== "string" || Number.isNaN(Date.parse(raw["at"]))) throw new Error(`prompt receipt malformed or mismatched: ${path}`);
     return { ok: true, present: true, where: path };
   } catch (error) { return { ok: false, reason: String(error) }; }
 }

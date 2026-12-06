@@ -476,7 +476,7 @@ describe("a report whose rows name absolute paths", () => {
       writeFileSync(
         join(root, "nen", "contract.json"),
         JSON.stringify({
-          $schema: "nen.contract/v0.1",
+          $schema: "nen.contract/v1",
           project: {
             lanes: { web: { stack: "nextjs", cwd: "." } },
             defaultLane: "web",
@@ -532,7 +532,7 @@ describe("a declared report a symlink walks out of the tree", () => {
       writeFileSync(
         join(root, "nen", "contract.json"),
         JSON.stringify({
-          $schema: "nen.contract/v0.1",
+          $schema: "nen.contract/v1",
           project: {
             lanes: { web: { stack: "nextjs", cwd: "." } },
             defaultLane: "web",

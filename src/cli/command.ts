@@ -40,6 +40,9 @@ export interface Command {
   readonly usage: string;
   /** Flags this family accepts, ON TOP of the global ones. */
   readonly flags: FlagSpec;
+  /** A protocol adapter may translate parser errors before its run method.
+   * Return null to keep the ordinary CLI refusal; other families are unchanged. */
+  readonly parseFailure?: (argv: readonly string[], message: string, io: Io) => number | null;
   /**
    * The subcommands this family answers, when it declares them. Read by
    * ../index.ts's `runFamily` so that `--help` on a subcommand the family does
@@ -79,7 +82,7 @@ export interface Command {
    */
   readonly exits?: readonly ExitCode[];
   /**
-   * The subcommands whose refusals are a `nen.refusal/v0.1` envelope on
+   * The subcommands whose refusals are a `nen.refusal/v1` envelope on
    * stdout under `--json` instead of `nen: <reason>` prose on stderr (Hatsu
    * SDD plan N5, finding B3). Read by ../index.ts's `runFamily` for a refusal
    * that is THROWN; a verb that refuses by returning a code calls ./refusal.ts's

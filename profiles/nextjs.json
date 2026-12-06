@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.profile/v0.1",
+  "$schema": "nen.profile/v1",
   "$comment": "A CATALOGUE ENTRY, NOT AN AUTHORITY. Both observed repositories route every verb through a Makefile and both make it authoritative -- and THE PACK PROPOSES THE LEAF COMMANDS, NEVER `make`. Whether a declaration routes through a Makefile is that repository's call, written into its own nen/contract.json. Anonymized source aliases preserve the original snapshot observations and line references; they do not name live public repositories or assert new live verification.",
   "id": "nextjs",
   "displayName": "Next.js",

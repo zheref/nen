@@ -12,7 +12,7 @@ const START = Date.parse("2026-01-01T00:00:00Z");
 async function archive(options: { before?: (root: string) => void; during?: (root: string) => void; artifacts?: string[]; extra?: string[]; json?: boolean; exit?: number; spawnFailed?: boolean; twoSteps?: boolean } = {}): Promise<{ code: number; out: string[]; err: string[]; root: string; report: () => { artifacts: Record<string, unknown>[] } }> {
   const root = makeTempDir("nen-archive-");
   mkdirSync(join(root, "nen"));
-  writeFileSync(join(root, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v0.1", project: {
+  writeFileSync(join(root, "nen", "contract.json"), JSON.stringify({ $schema: "nen.contract/v1", project: {
     lanes: { unit: { stack: "placeholder-stack", cwd: "." } }, defaultLane: "unit",
     verbs: { unit: { archive: { ...(options.twoSteps === true
       ? { steps: [{ exe: "placeholder-tool", argv: ["first"] }, { exe: "placeholder-tool", argv: ["package"] }] }

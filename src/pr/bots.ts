@@ -425,6 +425,8 @@ export interface RequestBotReviewsResult {
   readonly ok: boolean;
   /** The head returned by the mutation, when GitHub reported it. */
   readonly observedHead?: string;
+  /** GitHub included NO_QUOTA_REMAINING in the accepted, unlisted response. */
+  readonly quotaExhausted?: boolean;
   readonly message: string;
   /** The bot logins `gh`'s OWN response says are now pending review -- see the module header. */
   readonly pendingBotLogins: readonly string[];
@@ -534,11 +536,12 @@ export function requestBotReviews(
         .map(describeBot)
         .join(", ")} -- the mutation's own response lists no pending review request from ${
         plural ? "those bots" : "that bot"
-      }. This response cannot determine allowance exhaustion versus an otherwise unrecorded request; its first:100 page may omit a pending bot. Pending bot review requests it does list: ${
+      }. The request is unconfirmed. The missing listing alone cannot determine allowance exhaustion versus an otherwise unrecorded request or a delayed listing. The response's first:100 page may omit a pending bot. Pending bot review requests it does list: ${
         pendingBotLogins.length > 0 ? pendingBotLogins.join(", ") : "(none)"
       }.`,
       pendingBotLogins,
       unrecordedBots,
+      ...(/\bNO_QUOTA_REMAINING\b/.test(result.stdout) ? { quotaExhausted: true } : {}),
       ...(typeof pr?.headRefOid === "string" ? { observedHead: pr.headRefOid } : {}),
     };
   }
