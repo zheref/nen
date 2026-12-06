@@ -1,10 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 import { defaultSeams, type CommandResult } from "../seam/exec.js";
 import { ScriptedSeams } from "../seam/scripted.js";
 import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
+import { makeTempDir } from "../testing/tempdir.js";
 import { scrubbedGitEnv } from "../wc/worktree.js";
 import { readLocalMerge, type LocalMergeRead } from "./integration.js";
 
@@ -106,8 +105,7 @@ describe("local integration Git proof", () => {
 
 describe("local integration proof with real Git", REAL_PROCESS_SUITE_OPTIONS, () => {
   function fixture(): { run: (...args: string[]) => string; prove: () => LocalMergeRead } {
-    const root = mkdtempSync(join(tmpdir(), "nen-local-integration-"));
-    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const root = makeTempDir("nen-local-integration-");
     const seams = defaultSeams();
     const env = {
       ...scrubbedGitEnv(seams.env),
