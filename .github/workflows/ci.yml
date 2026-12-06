@@ -155,9 +155,17 @@ jobs:
           # Only the supply suite is re-run, with a machine-readable reporter --
           # it is the one that skips itself, so it is the only one worth paying
           # a second run for.
+          suite_status=0
           bunx vitest run src/supply/bootstrap.test.ts \
-            --reporter=json --outputFile=vitest-supply.json >/dev/null
-          skipped="$(bun -e 'const r = await Bun.file("vitest-supply.json").json(); console.log(r.numPendingTests ?? 0)')"
+            --reporter=default --reporter=json --outputFile.json=vitest-supply.json || suite_status=$?
+          if [ "$suite_status" -ne 0 ]; then
+            echo "::error::supply test rerun failed on ${{ matrix.os }} (exit $suite_status); see Vitest output above"
+            exit "$suite_status"
+          fi
+          skipped="$(bun -e 'const r = await Bun.file("vitest-supply.json").json(); console.log(r.numPendingTests ?? 0)')" || {
+            echo "::error::could not read supply test report vitest-supply.json on ${{ matrix.os }}"
+            exit 1
+          }
           echo "skipped in the supply suite on ${{ matrix.os }}: ${skipped}"
           if [ "${skipped}" != "0" ]; then
             echo "::error::${skipped} supply test(s) skipped on ${{ matrix.os }} — the shell coverage must never skip here"
@@ -294,9 +302,17 @@ jobs:
           # Only the supply suite is re-run, with a machine-readable reporter --
           # it is the one that skips itself, so it is the only one worth paying
           # a second run for.
+          suite_status=0
           bunx vitest run src/supply/bootstrap.test.ts \
-            --reporter=json --outputFile=vitest-supply.json >/dev/null
-          skipped="$(bun -e 'const r = await Bun.file("vitest-supply.json").json(); console.log(r.numPendingTests ?? 0)')"
+            --reporter=default --reporter=json --outputFile.json=vitest-supply.json || suite_status=$?
+          if [ "$suite_status" -ne 0 ]; then
+            echo "::error::supply test rerun failed on ${{ matrix.os }} (exit $suite_status); see Vitest output above"
+            exit "$suite_status"
+          fi
+          skipped="$(bun -e 'const r = await Bun.file("vitest-supply.json").json(); console.log(r.numPendingTests ?? 0)')" || {
+            echo "::error::could not read supply test report vitest-supply.json on ${{ matrix.os }}"
+            exit 1
+          }
           echo "skipped in the supply suite on ${{ matrix.os }}: ${skipped}"
           if [ "${skipped}" != "0" ]; then
             echo "::error::${skipped} supply test(s) skipped on ${{ matrix.os }} — the shell coverage must never skip here"
