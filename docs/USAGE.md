@@ -7208,7 +7208,7 @@ at or after it **frees** the slot and the issue is listed under `parkedClaims`; 
 delivery PR is that PR's effort, counted once. For a claim with a recorded `fork` and one recorded integration PR
 branch, Git must prove that the effort tip descends from the fork, differs from it, and reaches the integration
 tip through a side branch. A tip on the integration branch's first-parent history stays held. Proof uses local
-refs and Git 2.44 or later, with a five-second deadline per Git read. Missing prerequisites and unreadable
+refs and Git 2.45 or later, with a five-second deadline per Git read. Missing prerequisites and unreadable
 Git facts keep the slot held and appear in `fromRun.unread`. See [#565](https://github.com/zheref/nen/issues/565).
 
 `fromRun.claims` reports `read`,

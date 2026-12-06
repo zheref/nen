@@ -82,7 +82,7 @@ optional 'fork' is its full commit id at branch creation. With one recorded
 integration PR branch, a changed tip frees only when Git proves the fork is
 its ancestor and the tip is an ancestor of that integration branch off its
 first-parent chain. A tip caught up along the integration branch stays held. Local
-proof requires Git 2.44 or later and uses the selected repository without
+proof requires Git 2.45 or later and uses the selected repository without
 replacement objects or lazy fetching. Missing forks, missing or ambiguous
 integration branches, and unreadable Git facts stay held under 'unread'. A manifest
 with no 'claims' key counts its PRs only and says 'claims: not recorded'; claim
