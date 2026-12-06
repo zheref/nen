@@ -288,6 +288,38 @@ function clientWith(fetchStub: (url: string, init?: RequestInit) => Promise<Resp
   return new GitHubClient("ghs_x", { request: { fetch: fetchStub } });
 }
 
+describe("GitHubClient.headWorkflowRuns", () => {
+  it("GETs runs for the requested head and follows the next page", async () => {
+    const next = "https://api.github.com/repos/zheref/nen/actions/runs?head_sha=abc&per_page=100&page=2";
+    const { fetch: stub, calls } = recordingFetch((_call, index) => ({
+      body: { total_count: 2, workflow_runs: [{ id: index + 1 }] },
+      ...(index === 0 ? { link: `<${next}>; rel="next"` } : {}),
+    }));
+
+    expect(await drive(clientWith(stub).headWorkflowRuns(REPO, "abc"))).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(calls.map((call) => call.method)).toEqual(["GET", "GET"]);
+    const first = new URL(calls[0]!.url);
+    expect(first.pathname).toBe("/repos/zheref/nen/actions/runs");
+    expect(first.searchParams.get("head_sha")).toBe("abc");
+    expect(first.searchParams.get("per_page")).toBe("100");
+    expect(calls[1]?.url).toBe(next);
+  });
+
+  it("refuses a filtered history of 1,000 workflow runs even when the last page has no next link", async () => {
+    const { fetch: stub, calls } = recordingFetch((_call, index) => {
+      const next = `https://api.github.com/repos/zheref/nen/actions/runs?head_sha=abc&per_page=100&page=${index + 2}`;
+      return {
+        body: { total_count: 1000, workflow_runs: Array.from({ length: 100 }, (_, offset) => ({ id: index * 100 + offset + 1 })) },
+        ...(index < 9 ? { link: `<${next}>; rel="next"` } : {}),
+      };
+    });
+
+    expect(await rejection(clientWith(stub).headWorkflowRuns(REPO, "abc")))
+      .toEqual(new Error("head workflow run search reached GitHub's result limit"));
+    expect(calls).toHaveLength(10);
+  });
+});
+
 describe("GitHubClient.pullRequestCommits -- the PR's commits, paginated (E7 option B)", () => {
   it("GETs pulls/{n}/commits with per_page:100 and follows Link: rel=\"next\" across pages", async () => {
     const { fetch: stub, calls } = recordingFetch((_call, index) =>

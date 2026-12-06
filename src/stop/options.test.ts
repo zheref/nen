@@ -1,3 +1,4 @@
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import { runFamily, type Io } from "../index.js";
 import { spawnRunner, type CommandResult, type Seams } from "../seam/exec.js";
 import { noPortProbe } from "../seam/scripted.js";
-import { MARKER_FILE, STOP_MARK_CONTRACT, STOP_MARK_CONTRACT_V2, stopCommand } from "./command.js";
+import { MARKER_FILE, STOP_MARK_CONTRACT, stopCommand } from "./command.js";
 
 const SEAMS: Seams = {
   // Only git, to find the per-gate markers' home (zheref/nen#513).
@@ -46,7 +47,7 @@ function repoWith(files: Record<string, unknown>): string {
 }
 
 describe("nen stop --options / --propose-issue / --report-url -- Crazy Slots (zheref/nen#216)", () => {
-  it("renders lettered options with one star, links the report, and writes a v0.2 marker", async () => {
+  it("renders lettered options with one star, links the report, and writes a v1 marker", async () => {
     const root = repoWith({ "options.json": OPTIONS, "issue.json": { title: "breath: carry by default", body: "why", labels: ["enhancement"] } });
     const result = await capture(
       ["stop", "--who", "k", "--gate", "G5", "--title", "dirty tree", "--body", "which door?", "--report-url", "https://x/report", "--options", "options.json", "--propose-issue", "issue.json", "--mark"],
@@ -59,7 +60,7 @@ describe("nen stop --options / --propose-issue / --report-url -- Crazy Slots (zh
     expect(text).toMatch(/ {3}B -- exclude the paths/);
     expect(text).toMatch(/proposed process issue: breath: carry by default/);
     const marker = JSON.parse(readFileSync(join(root, MARKER_FILE), "utf8")) as Record<string, unknown>;
-    expect(marker["contract"]).toBe(STOP_MARK_CONTRACT_V2);
+    expect(marker["contract"]).toBe(STOP_MARK_CONTRACT);
     expect(marker["reportUrl"]).toBe("https://x/report");
     expect((marker["options"] as unknown[]).length).toBe(3);
     expect((marker["proposedIssue"] as { title: string }).title).toBe("breath: carry by default");
@@ -68,13 +69,13 @@ describe("nen stop --options / --propose-issue / --report-url -- Crazy Slots (zh
     expect(text).toMatch(/proposed issue written:/);
   });
 
-  it("a plain --mark still writes the v0.1 shape, byte-compatible", async () => {
+  it("a plain --mark writes the full v1 shape with nulls", async () => {
     const root = repoWith({});
     const result = await capture(["stop", "--who", "k", "--gate", "G2", "--mark"], root);
     expect(result.code).toBe(0);
     const marker = JSON.parse(readFileSync(join(root, MARKER_FILE), "utf8")) as Record<string, unknown>;
     expect(marker["contract"]).toBe(STOP_MARK_CONTRACT);
-    expect(Object.keys(marker)).toEqual(["contract", "who", "gate", "notified", "at"]);
+    expect(Object.keys(marker)).toEqual(["contract", "who", "gate", "notified", "at", "title", "body", "reportUrl", "options", "proposedIssue", "effort"]);
   });
 
   it("refuses an option that names the report, an option with no command, and no star", async () => {
@@ -108,21 +109,21 @@ describe("nen stop --options / --propose-issue / --report-url -- Crazy Slots (zh
     expect(again.out.join("\n")).toMatch(/nothing to clear/);
   });
 
-  it("nen stop show validates the marker: a v0.2 marker reads back, a corrupted one exits 1", async () => {
+  it("nen stop show validates the marker: a v1 marker reads back, a corrupted one exits 1", async () => {
     const root = repoWith({ "o.json": OPTIONS });
     await capture(["stop", "--who", "k", "--gate", "G5", "--title", "t", "--report-url", "https://x", "--options", "o.json", "--mark"], root);
     const shown = await capture(["stop", "show"], root);
     expect(shown.code).toBe(0);
-    expect(shown.out.join("\n")).toMatch(/nen\.stop\.mark\/v0\.2/);
+    expect(shown.out.join("\n")).toMatch(/nen\.stop\.mark\/v1/);
     expect(shown.out.join("\n")).toMatch(/options: 3/);
-    writeFileSync(join(root, MARKER_FILE), JSON.stringify({ contract: STOP_MARK_CONTRACT, who: "k", gate: "G9", notified: true, at: "2026-01-01T00:00:00Z" }));
+    writeFileSync(join(root, MARKER_FILE), JSON.stringify({ contract: LEGACY_STATE_IDS.stopMarker, who: "k", gate: "G9", notified: true, at: "2026-01-01T00:00:00Z" }));
     const bad = await capture(["stop", "show"], root);
     expect(bad.code).toBe(1);
     expect(bad.err.join("\n")).toMatch(/gate 'G9' is not one of/);
     // An absent key is not a null: a v0.2 marker missing 'options' is refused, and so is a key no contract names.
-    writeFileSync(join(root, MARKER_FILE), JSON.stringify({ contract: STOP_MARK_CONTRACT_V2, who: "k", gate: "G5", notified: true, at: "2026-01-01T00:00:00Z", title: null, body: null, reportUrl: null, proposedIssue: null }));
+    writeFileSync(join(root, MARKER_FILE), JSON.stringify({ contract: LEGACY_STATE_IDS.stopRichMarker, who: "k", gate: "G5", notified: true, at: "2026-01-01T00:00:00Z", title: null, body: null, reportUrl: null, proposedIssue: null }));
     expect((await capture(["stop", "show"], root)).err.join("\n")).toMatch(/options is missing/);
-    writeFileSync(join(root, MARKER_FILE), JSON.stringify({ contract: STOP_MARK_CONTRACT, who: "k", gate: "G5", notified: true, at: "2026-01-01T00:00:00Z", extra: 1 }));
+    writeFileSync(join(root, MARKER_FILE), JSON.stringify({ contract: LEGACY_STATE_IDS.stopMarker, who: "k", gate: "G5", notified: true, at: "2026-01-01T00:00:00Z", extra: 1 }));
     expect((await capture(["stop", "show"], root)).err.join("\n")).toMatch(/unexpected key\(s\) extra/);
     const none = await capture(["stop", "show"], repoWith({}));
     expect(none.code).toBe(0);

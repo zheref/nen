@@ -52,13 +52,15 @@ import { blockingExit, blocksWrite, type PrivateNameCheck } from "../issue/priva
 import { guardPrivateNames, PRIVATE_NAME_FLAGS, readIgnoreFlag } from "../issue/privacyguard.js";
 import {
   decideActions,
+  pickSwallowedRuns,
   flagBody,
+  hasActiveRun,
   type PlannedAction,
   type StampedComment,
   type WorkflowRun,
 } from "./detect.js";
 
-const USAGE = `nen wake verify --repo-slug <owner/name> --now <ISO-8601> --author-pattern <regex> [--max-prs <n>] [--max-runs-per-pr <n>] [--flag-marker <text>] [--redrive-marker <text>] [--run] [--skip-private-name-check] [--private-names-ignore-file <path> [--allow-all-ignored]]
+const USAGE = `nen wake verify --repo-slug <owner/name> --now <ISO-8601> --author-pattern <regex> [--pr <number> --run-id <id>] [--max-prs <n>] [--max-runs-per-pr <n>] [--flag-marker <text>] [--redrive-marker <text>] [--run] [--skip-private-name-check] [--private-names-ignore-file <path> [--allow-all-ignored]]
 nen wake fire --repo-slug <owner/name> --ref <object-ref> --label <name> [--comment <text>] [--run] [--skip-private-name-check] [--private-names-ignore-file <path> [--allow-all-ignored]]
 
 PRIVATE REPOSITORY NAMES (zheref/nen#363). Both subcommands post caller text
@@ -81,10 +83,11 @@ opt-out, named on stderr every time; --private-names-ignore-file <path> and
 
 verify:
   Scans open pull requests whose author matches --author-pattern for a
-  workflow run that concluded 'action_required' or 'startup_failure' and never
-  executed -- and auto-redrives what can safely be redriven, at most once per
-  run, falling back to a comment flag for a human
-  otherwise. --now is the sweep's own instant (env NOW in the source), read
+  cancelled or never-executed workflow run. A cancelled or action_required
+  run (including one triggered by a bot review) is redrivable once for a
+  supported review/self-heal event, with no active sibling of its workflow.
+  Startup failures and other events get a human flag. Omit --run to preview
+  every action without writing. --now is the sweep's own instant (env NOW in the source), read
   once and never the live clock, so a replay is reproducible.
   --author-pattern <regex>  Which PR authors are in scope. Nen carries no
                             repository's agent-login list; this is a required
@@ -95,6 +98,10 @@ verify:
                             one string two ways, e.g. (a+)+ -- is refused at
                             the flag rather than risking a hang partway
                             through the sweep.
+  --pr <number> --run-id <id>  Select one run on a named open PR's current
+                            head. Required for cancellation recovery. The PR
+                            must also match the author pattern and be non-draft
+                            and same-repository.
   --flag-marker <text>      The full idempotency-stamp phrase a detect-only
                             flag comment is recognised by (default
                             nen-wake-guard). NOT interoperable at its default
@@ -127,6 +134,11 @@ fire:
 
 interface RawRun {
   readonly id: number;
+  readonly head_sha?: string;
+  readonly head_branch?: string;
+  readonly head_repository?: { readonly id: number } | null;
+  readonly pull_requests?: readonly { readonly number: number }[];
+
   readonly conclusion: string | null;
   readonly html_url: string;
   readonly event: string;
@@ -141,10 +153,17 @@ interface RawComment {
 
 interface RawPr {
   readonly number: number;
+  readonly state?: string;
   readonly draft: boolean;
   readonly user: { readonly login?: string | null } | null;
-  readonly head: { readonly ref: string; readonly repo: { readonly id: number } | null };
+  readonly head: { readonly ref: string; readonly sha?: string; readonly repo: { readonly id: number } | null };
   readonly base: { readonly repo: { readonly id: number } | null };
+}
+
+function runMatchesPr(run: RawRun, pr: RawPr): boolean {
+  return pr.head.sha !== undefined && pr.head.sha === run.head_sha &&
+    run.head_branch === pr.head.ref && run.head_repository?.id === pr.head.repo?.id &&
+    (run.pull_requests?.length === 0 || run.pull_requests?.some((pull) => pull.number === pr.number) === true);
 }
 
 function toRun(raw: RawRun): WorkflowRun {
@@ -200,6 +219,12 @@ function verify(context: CommandContext): number {
   // exact phrases so each recognises the other's stamps.
   const flagMarker = context.args.values["flag-marker"] ?? "nen-wake-guard";
   const redriveMarker = context.args.values["redrive-marker"] ?? "nen-wake-redrive";
+  const prNumber = context.args.values["pr"];
+  const runId = context.args.values["run-id"];
+  if ((prNumber === undefined) !== (runId === undefined) ||
+      [prNumber, runId].some((value) => value !== undefined && !/^[1-9][0-9]*$/.test(value))) {
+    throw new VerbUsageError("--pr and --run-id must be supplied together as positive integers.");
+  }
   const maxPrs = readInteger(context.args, "max-prs", 6);
   const maxRunsPerPr = readInteger(context.args, "max-runs-per-pr", 3);
   // MUTATES GITHUB ONLY WHEN --run IS GIVEN. This is a scan that reruns
@@ -236,13 +261,15 @@ function verify(context: CommandContext): number {
     return blockingExit(privateNameCheck);
   }
 
-  const prs = mustJson<RawPr[]>(context.seams, GH, [
-    "api",
-    `repos/${repo}/pulls?state=open&per_page=100`,
+  const readPr = (number: string): RawPr => mustJson<RawPr>(context.seams, GH, [
+    "api", "--method", "GET", `repos/${repo}/pulls/${number}`,
   ]);
+  const prs = prNumber === undefined ? mustJson<RawPr[]>(context.seams, GH, [
+    "api", `repos/${repo}/pulls?state=open&per_page=100`,
+  ]) : [readPr(prNumber)];
 
   const scoped = prs.filter((pr): boolean => {
-    if (pr.draft) return false;
+    if (pr.draft || (prNumber !== undefined && pr.state !== "open")) return false;
     if (pr.head.repo === null || pr.base.repo === null || pr.head.repo.id !== pr.base.repo.id) return false;
     return authorPattern.test(pr.user?.login ?? "");
   });
@@ -258,25 +285,64 @@ function verify(context: CommandContext): number {
     if (scanned >= maxPrs) break;
     scanned += 1;
 
-    const rawRuns = mustJson<{ workflow_runs?: readonly RawRun[] }>(context.seams, GH, [
-      "api",
-      `repos/${repo}/actions/runs?branch=${pr.head.ref}&per_page=50`,
+    const branchQuery = `branch=${encodeURIComponent(pr.head.ref)}`;
+    const readSelected = (id: string): RawRun => mustJson<RawRun>(context.seams, GH, [
+      "api", "--method", "GET", `repos/${repo}/actions/runs/${id}`,
     ]);
-    const runs = (rawRuns.workflow_runs ?? []).map(toRun);
-    if (pickSwallowedCount(runs) === 0) continue;
+    const readSiblings = (workflowId: number): RawRun[] => {
+      const pages = mustJson<readonly { workflow_runs: readonly RawRun[] }[]>(context.seams, GH, [
+        "api", "--method", "GET", "--paginate", "--slurp",
+        `repos/${repo}/actions/workflows/${workflowId}/runs?${branchQuery}&per_page=100`,
+      ]);
+      return pages.flatMap((page) => page.workflow_runs);
+    };
 
-    const rawComments = mustJson<readonly RawComment[]>(context.seams, GH, [
-      "api",
-      `repos/${repo}/issues/${pr.number}/comments?per_page=100`,
-    ]);
+    let runs: WorkflowRun[];
+    if (runId !== undefined) {
+      const selected = readSelected(runId);
+      if (String(selected.id) !== runId || !runMatchesPr(selected, pr) || selected.status !== "completed" ||
+          !Number.isSafeInteger(selected.workflow_id) || selected.workflow_id < 1 ||
+          !pickSwallowedRuns([toRun(selected)]).length) {
+        warnings.push(`#${pr.number}: run ${runId} is not a cancelled or never-executed run on the current head.`);
+        continue;
+      }
+      const siblings = readSiblings(selected.workflow_id);
+      if (siblings.length >= 1000) {
+        warnings.push(`#${pr.number}: GitHub capped the workflow history. Active siblings could not be ruled out.`);
+        continue;
+      }
+      runs = [toRun(selected), ...siblings.filter((run) => run.id !== selected.id).map(toRun)];
+    } else {
+      const raw = mustJson<{ workflow_runs?: readonly RawRun[] }>(context.seams, GH, [
+        "api", "--method", "GET", `repos/${repo}/actions/runs?${branchQuery}&per_page=50`,
+      ]);
+      runs = (raw.workflow_runs ?? []).map(toRun);
+      if (!pickSwallowedRuns(runs).some((run) => run.conclusion !== "cancelled")) continue;
+    }
+
+    const commentsPath = `repos/${repo}/issues/${pr.number}/comments?per_page=100`;
+    const rawComments = runId === undefined
+      ? mustJson<readonly RawComment[]>(context.seams, GH, ["api", "--method", "GET", commentsPath])
+      : mustJson<readonly RawComment[][]>(context.seams, GH, [
+        "api", "--method", "GET", "--paginate", "--slurp", commentsPath,
+      ]).flat();
     const comments: StampedComment[] = rawComments.map((comment): StampedComment => ({
       body: comment.body ?? "",
     }));
 
-    const actions = decideActions({ runs, comments, now, flagMarker, redriveMarker, maxRunsPerPr });
+    const actions = decideActions({ runs, comments, now, flagMarker, redriveMarker, maxRunsPerPr,
+      ...(runId === undefined ? { includeCancelled: false } : { runId }),
+    });
     results.push({ prNumber: pr.number, actions });
 
     if (!write) continue;
+    if (prNumber !== undefined) {
+      const current = readPr(prNumber);
+      if (current.state !== "open" || current.draft || current.head.sha !== pr.head.sha) {
+        warnings.push(`#${pr.number}: the PR changed before redrive. Inspect its current head and try again.`);
+        continue;
+      }
+    }
     // A FAILED REDRIVE OR A FAILED COMMENT POST MUST NEVER TAKE THE WHOLE
     // SWEEP DOWN (bankai-core#398/PR #411, ported behaviour): the source uses
     // `seams.run` here rather than `must`, warns, and moves on to the next PR
@@ -284,6 +350,16 @@ function verify(context: CommandContext): number {
     // unscanned.
     for (const action of actions) {
       if (action.kind === "redrive") {
+        if (runId !== undefined) {
+          const selected = readSelected(runId);
+          const live = readSiblings(Number(action.run.workflowId));
+          if (String(selected.id) !== runId || !runMatchesPr(selected, pr) || selected.conclusion !== action.run.conclusion ||
+              selected.status !== "completed" || String(selected.workflow_id) !== action.run.workflowId ||
+              live.length >= 1000 || hasActiveRun(live.map(toRun), runId, action.run.workflowId)) {
+            warnings.push(`#${pr.number}: run ${runId} changed or its workflow has an active sibling. Inspect it before retrying.`);
+            continue;
+          }
+        }
         const rerun = context.seams.run(GH, ["run", "rerun", action.run.id, "--repo", repo]);
         if (rerun.spawnFailed || rerun.code !== 0) {
           warnings.push(`#${pr.number}: gh run rerun ${action.run.id} failed -- falling back to a human flag.`);
@@ -366,10 +442,6 @@ function postCommentBestEffort(
 /** `YYYY-MM-DDTHH:MM[:SS[.fff]]` and a zone (`Z` or `±HH:MM`). */
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
-function pickSwallowedCount(runs: readonly WorkflowRun[]): number {
-  return runs.filter((run): boolean => run.conclusion === "action_required" || run.conclusion === "startup_failure").length;
-}
-
 function fire(context: CommandContext): number {
   const repo = requireValue(context.args, "repo-slug", "The owner/name to fire against.");
   const refToken = requireValue(context.args, "ref", "The object to fire the wake on.");
@@ -443,6 +515,8 @@ export const wakeCommand: Command = {
       "repo-slug",
       "now",
       "author-pattern",
+      "pr",
+      "run-id",
       "flag-marker",
       "redrive-marker",
       "max-prs",

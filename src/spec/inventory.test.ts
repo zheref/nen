@@ -36,7 +36,7 @@ describe("nen spec inventory", () => {
     expect(run.code).toBe(0);
     const report = run.json();
     expect(Object.keys(report)).toEqual(["contract", "verdict", "repo", "origin", "lane", "cwd", "scenario", "handbook", "sha", "membership", "excluded", "rows", "totals", "unread", "reason"]);
-    expect(report).toMatchObject({ contract: "nen.spec.inventory/v0.1", verdict: "read", origin: MEMBER_SLUG, sha: member.sha, scenario: "react-uzf-v1" });
+    expect(report).toMatchObject({ contract: "nen.spec.inventory/v1", verdict: "read", origin: MEMBER_SLUG, sha: member.sha, scenario: "react-uzf-v1" });
     expect(report["membership"]).toEqual({ source: "tsconfig", read: ["tsconfig.json"], files: 5, classified: 3, joined: 1, unclassified: 1 });
     const rows = report["rows"] as { id: string; kind: string; lines: number[]; tier: string; ruleId: string; excerptSha256: string; sha: string }[];
     expect(rows.map((row) => row.id)).toEqual([

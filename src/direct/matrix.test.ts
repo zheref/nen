@@ -88,7 +88,7 @@ describe("nen direct matrix -- the real registry, every cell held to resolve", (
 
   it("enumerates every job in every domain, the shared column and each language", async () => {
     const matrix = await matrixJson(repo, REAL_REGISTRY, REAL_TAXONOMY);
-    expect(matrix["contract"]).toBe("nen.direct.matrix/v0.1");
+    expect(matrix["contract"]).toBe("nen.direct.matrix/v1");
     expect(matrix["languages"][0]).toBe("*");
     expect(matrix["counts"]).toMatchObject({ jobs: 39, domains: 5, unreachable: 2, skipped: 0 });
     expect(matrix["counts"]["reachable"] + matrix["counts"]["unreachable"]).toBe(39 * 5);

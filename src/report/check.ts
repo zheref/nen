@@ -24,7 +24,7 @@ import { loadWorkflow, type ReportSection } from "../schema/workflow.js";
 import { graphInjection, parseGraph } from "./graph.js";
 import { renderFilled } from "./render.js";
 
-export const CHECK_CONTRACT = "nen.report.check/v0.1";
+export const CHECK_CONTRACT = "nen.report.check/v1";
 
 /** A marker prefix is any policy slug. The templates already in the wild write their own; `nen` is the one the self-test writes. */
 const MARKER_SLUG = "[a-z][a-z0-9-]*";
@@ -530,7 +530,7 @@ function selfCases(): readonly SelfCase[] {
         [pageMd]: `${SELF_MD}{{#if sections.delta}}<!-- nen:block delta -->\n{{{graphMermaid}}}\n{{/if}}\n`,
         [pageHtml]: `${SELF_HTML}{{#if sections.delta}}<section id="delta">{{{graphMermaid}}}</section>{{/if}}\n`,
         [reportPath("graph.example.json")]: `${JSON.stringify({
-          contract: "nen.report.graph/v0.1",
+          contract: "nen.report.graph/v1",
           nodes: [{ id: "page", label: "page", kind: "template", change: "added" }],
           edges: [],
         })}\n`,

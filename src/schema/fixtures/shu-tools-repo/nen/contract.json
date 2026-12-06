@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "TEST FIXTURE -- the TOOLCHAIN repository, for `nen shu tools`. It carries a dependency block (so the nen row has somewhere to come from), and a project.toolchain that covers all four versionFrom members and four installers between them: one nen runs, one that is declared and not enabled in this release, one with nothing to install, and one verify-only. Its lane's stack is `nextjs` so the advisory packMinimum column has a profile to read. Not shipped; see ../../README.md.",
 
   "dependency": {

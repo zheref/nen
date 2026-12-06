@@ -14,7 +14,7 @@ describe("nen spec check --folder", () => {
     const run = await spec(["check", "--folder", "specs/001-sample-feature", "--vocabulary", VOCABULARY], FIXTURE_REPO, seams(), true);
     expect(run.code).toBe(1);
     const report = run.json();
-    expect(report["contract"]).toBe("nen.spec.check/v0.1");
+    expect(report["contract"]).toBe("nen.spec.check/v1");
     expect(Object.keys(report)).toEqual(["contract", "repo", "mode", "path", "files", "vocabulary", "requirements", "markers", "open", "ranked", "tasks", "findings", "counts"]);
     expect(report["requirements"]).toEqual({ total: 9, cited: 4, marked: 4, ruled: 0, stale: 0, FR: 5, SC: 2, US: 2 });
     expect(report["markers"]).toEqual({ needsClarification: 2, needsRuling: 2, unverified: 2, total: 6 });

@@ -38,7 +38,7 @@ import { VerbUsageError } from "../cli/command.js";
 import { plainLine } from "../cli/plain.js";
 import type { Target } from "../github/target.js";
 
-export const MARK_READY_CONTRACT = "nen.pr.mark-ready/v0.1";
+export const MARK_READY_CONTRACT = "nen.pr.mark-ready/v1";
 
 /**
  * The pull request is CLOSED or MERGED: nothing was sent. Three, the code

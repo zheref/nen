@@ -103,7 +103,7 @@ function repo(options: RepoOptions = {}): string {
   writeFileSync(
     join(dir, "nen", "contract.json"),
     JSON.stringify({
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       project: { lanes: { only: { stack: "nextjs", cwd: "." } }, defaultLane: "only", verbs: { only: verbs } },
     }),
   );
@@ -136,7 +136,7 @@ describe.skipIf(!HAVE_GIT)("--from-capture, against the real git", () => {
     const ran = await nen(dir, MEASURE);
     expect(ran.code, ran.err.join("\n")).toBe(0);
     const sidecar = JSON.parse(readFileSync(join(dir, ".nen/coverage-capture/only.json"), "utf8")) as Record<string, unknown>;
-    expect(sidecar["contract"]).toBe("nen.shu.coverage-capture/v0.1");
+    expect(sidecar["contract"]).toBe("nen.shu.coverage-capture/v1");
     expect(sidecar["lane"]).toBe("only");
     expect(sidecar["verb"]).toBe("coverage");
     expect(sidecar["head"]).toBe(git(dir, ["rev-parse", "HEAD"]).trim());

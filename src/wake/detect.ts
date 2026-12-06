@@ -65,7 +65,7 @@ export function isSwallowed(conclusion: string): conclusion is SwallowedConclusi
  * (bankai-core#671, measured 4-for-4) -- so it is detected but never redriven.
  */
 export function isRedrivableConclusion(conclusion: string): boolean {
-  return conclusion === "action_required";
+  return conclusion === "action_required" || conclusion === "cancelled";
 }
 
 // The finite, cited whitelist of SELF-HEAL/REVIEW wake events (bankai-core#398
@@ -101,7 +101,7 @@ export interface WorkflowRun {
 /** Every SWALLOWED run, newest first (bankai-core#624: examine every one, not just the latest). */
 export function pickSwallowedRuns(runs: readonly WorkflowRun[]): WorkflowRun[] {
   return runs
-    .filter((run): boolean => run.conclusion !== null && isSwallowed(run.conclusion))
+    .filter((run): boolean => run.conclusion !== null && (isSwallowed(run.conclusion) || run.conclusion === "cancelled"))
     .slice()
     .sort((a, b): number => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 }
@@ -120,7 +120,7 @@ export function hasActiveRun(
     (run): boolean =>
       run.id !== runId &&
       run.workflowId === workflowId &&
-      (run.status === "in_progress" || run.status === "queued"),
+      ["in_progress", "queued", "pending", "requested", "waiting"].includes(run.status),
   );
 }
 
@@ -183,6 +183,9 @@ export function flagBody(params: {
   if (conclusion === "startup_failure") {
     lead = `Dead run detected -- a workflow run on this PR's branch concluded 'startup_failure' and never executed: ${htmlUrl}`;
     detail = `The workflow could not start: zero jobs, no log, no annotation, and no check run. Do not 'gh run rerun' it -- re-firing the same event against the same tree reproduces the failure; this has been measured to reproduce every time.`;
+  } else if (conclusion === "cancelled") {
+    lead = `Cancelled workflow run detected: ${htmlUrl}`;
+    detail = "Inspect the cancellation and the workflow concurrency group before re-running.";
   } else {
     lead = `Swallowed wake detected -- a workflow run on this PR's branch concluded 'action_required' and never executed: ${htmlUrl}`;
     detail = `GitHub gated this run's triggering actor and no approval followed, so it sat at 0 job runs -- indistinguishable from silence to every downstream consumer. Re-run it by hand ('gh run rerun ${runId}') once you've confirmed why it was gated, or re-trigger the underlying event.`;
@@ -197,9 +200,11 @@ export function redriveBody(params: {
   readonly htmlUrl: string;
   readonly now: string;
   readonly event: string;
+  readonly conclusion: string;
 }): string {
-  const { redriveMarker, runId, htmlUrl, now, event } = params;
-  const lead = `Swallowed wake auto-redriven -- a '${event}' self-heal/review run on this PR's branch concluded 'action_required' and never executed; it has been auto-redriven via 'gh run rerun ${runId}': ${htmlUrl}`;
+  const { redriveMarker, runId, htmlUrl, now, event, conclusion } = params;
+  const subject = conclusion === "cancelled" ? "Cancelled workflow run" : "Swallowed wake";
+  const lead = `${subject} auto-redriven -- a '${event}' self-heal/review run on this PR's branch concluded '${conclusion}'; it has been auto-redriven via 'gh run rerun ${runId}': ${htmlUrl}`;
   const detail = `This run is redriven at most once -- if it is STILL swallowed on the next sweep, this falls back to a detect-only flag for a human ('gh run rerun ${runId}' by hand once you've confirmed why it keeps gating).`;
   return `${lead}\n\n${detail}\n\n${redriveStamp(redriveMarker, runId, now)}`;
 }
@@ -230,6 +235,8 @@ export interface DecideInput {
   readonly flagMarker: string;
   readonly redriveMarker: string;
   readonly maxRunsPerPr: number;
+  readonly runId?: string;
+  readonly includeCancelled?: boolean;
 }
 
 /**
@@ -239,7 +246,10 @@ export interface DecideInput {
  * actionable run behind a persistently already-handled one).
  */
 export function decideActions(input: DecideInput): PlannedAction[] {
-  const swallowed = pickSwallowedRuns(input.runs);
+  const swallowed = pickSwallowedRuns(input.runs).filter((run) =>
+    (input.runId === undefined || run.id === input.runId) &&
+    (input.includeCancelled !== false || run.conclusion !== "cancelled"));
+
   const actions: PlannedAction[] = [];
   const redrivenThisTick = new Set<string>();
   let handled = 0;
@@ -360,13 +370,14 @@ export function decideActions(input: DecideInput): PlannedAction[] {
     actions.push({
       kind: "redrive",
       run,
-      reason: `swallowed '${conclusion}' on a redrivable event -- auto-redriving via 'gh run rerun ${run.id}'`,
+      reason: `'${conclusion}' on a redrivable event -- auto-redriving via 'gh run rerun ${run.id}'`,
       commentBody: redriveBody({
         redriveMarker: input.redriveMarker,
         runId: run.id,
         htmlUrl: run.htmlUrl,
         now: input.now,
         event: run.event,
+        conclusion,
       }),
     });
     handled += 1;

@@ -301,7 +301,7 @@ export interface DetectReport {
   readonly exitCode: number;
 }
 
-export const DETECT_CONTRACT = "nen.shu.detect/v0.1";
+export const DETECT_CONTRACT = "nen.shu.detect/v1";
 
 function readText(path: string): string | null {
   try {
@@ -728,7 +728,7 @@ function anySpellingMatches(spellings: ReadonlySet<string>, name: string): boole
  * that, so this reads a shape rather than parses a glob language.
  */
 function isNestedPattern(pattern: string): boolean {
-  return pattern.includes("/");
+  return pattern.includes("/") && !pattern.startsWith("./");
 }
 
 /** A marker that is a filename PLUS a literal the file must carry. */
@@ -1505,6 +1505,7 @@ interface Manifest {
   /** Set when this lane is a workspace ROOT, which never answers `{package}`. */
   readonly workspace: WorkspaceShape | null;
   readonly declares: (name: string) => boolean;
+  readonly dependsOn: (name: string) => boolean;
   readonly scripts: ReadonlySet<string>;
   /**
    * Each declared script, KEY INCLUDED, its command split on whitespace, in
@@ -1728,6 +1729,7 @@ function readManifest(repoRoot: string, laneDirectory: string): Manifest {
     packageName: typeof name === "string" && name !== "" ? name : null,
     workspace: readWorkspace(repoRoot, laneDirectory, document),
     declares: (dependency): boolean => carriesDependency(document, dependency),
+    dependsOn: (dependency): boolean => dependsOn(document, dependency),
     scripts,
     scriptWords,
     runnerTasks: (runner): RunnerTasks => readRunnerTasks(laneDirectory, runner),
@@ -3407,8 +3409,13 @@ function runClause(step: ProposedStep): RunClause | null {
  * vocabulary -- a table that drifts and that no test could notice was stale --
  * so it reads only the three shapes above, each of which is a form rather than
  * a name.
+ * `node node_modules/<package>/...` instead names the exact installed package.
  */
 function managerTool(step: ProposedStep, manifest: Manifest): string | null {
+  // A Node entrypoint under node_modules identifies the package by its path.
+  if (step.exe === "node") {
+    return /^(?:\.\/)?node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(step.argv[0] ?? "")?.[1] ?? null;
+  }
   const words = [step.exe, ...step.argv];
   const manager = manifest.packageManager?.executable;
   const isManager = step.exe === "npx" || (manager !== undefined && step.exe === manager);
@@ -3614,6 +3621,11 @@ function walkLaneFiles(repoRoot: string, laneDirectory: string): readonly TreeFi
   return files;
 }
 
+function matchesEvidenceMarker(pattern: string, file: TreeFile): boolean {
+  // The standard matcher expands the filename. A ./ prefix also requires the lane root.
+  return (!pattern.startsWith("./") || file.laneRelative === file.name) && matchesPattern(pattern, file.name);
+}
+
 /**
  * Every file in the lane that matches ANY of these markers' patterns AND
  * carries that marker's literal.
@@ -3626,7 +3638,7 @@ function filesCarrying(files: readonly TreeFile[], ...markers: readonly ProfileM
   return files.filter((file): boolean =>
     markers.some(
       (marker): boolean =>
-        matchesPattern(marker.pattern, file.name) &&
+        matchesEvidenceMarker(marker.pattern, file) &&
         (marker.contains === null || (file.markup() ?? "").includes(marker.contains)),
     ),
   );
@@ -4071,13 +4083,12 @@ function pluginCandidates(
   return files.filter((file): boolean =>
     markers.some(
       (marker): boolean =>
-        matchesPattern(marker.pattern, file.name) &&
+        matchesEvidenceMarker(marker.pattern, file) &&
         // `*/<file>` NEVER MEANS THE LANE'S OWN `<file>`, and here that is the
         // difference between a plugin a module APPLIES and one a root
         // `plugins` block names `apply false` -- which declares a version for
         // the modules and applies it nowhere, so the task it would create does
-        // not exist. `filesCarrying` above does not honour the prefix because
-        // no rule that goes through it states one; this rule does.
+        // not exist.
         (!isNestedPattern(marker.pattern) || file.laneRelative.includes("/")),
     ),
   );
@@ -4950,7 +4961,20 @@ export function readStack(
   // Reading it after would walk the graph of the build and then propose a row
   // addressing a file outside it.
   const evidenceRoots: TreeFile[] = [];
+  const packageJson = profile.crossChecks.some((check): boolean => check.dependencies !== null)
+    ? readJson(join(laneDirectory, "package.json"))
+    : null;
   for (const check of profile.crossChecks) {
+    if (check.dependencies !== null) {
+      const missing = check.dependencies.filter((dependency) => !dependsOn(packageJson, dependency));
+      if (missing.length > 0) {
+        const names = missing.map((dependency) => JSON.stringify(dependency)).join(", ");
+        const noun = missing.length === 1 ? "dependency" : "dependencies";
+        const reason = `${check.why} This lane's package.json declares no ${names} ${noun}.`;
+        for (const verb of check.verbs) withheld.set(verb, reason);
+      }
+      continue;
+    }
     // THE OTHER KIND OF EVIDENCE, ASKED FIRST BECAUSE IT IS A DIFFERENT
     // QUESTION ENTIRELY: not "does a file in this tree contain this word" but
     // "does this build APPLY this plugin", three-valued, comments stripped, and
@@ -6054,15 +6078,22 @@ function proposeVerbs(
       continue;
     }
     const unknownTool = steps
-      .filter((step): boolean => !runsVerbatim(step, manifest))
+      .filter((step): boolean => step.exe === "node" || !runsVerbatim(step, manifest))
       .map((step): { step: ProposedStep; tool: string | null } => ({
         step,
         tool: managerTool(step, manifest),
       }))
-      .find(({ tool }): boolean => tool !== null && !manifest.declares(tool));
+      .find(({ step, tool }): boolean =>
+        tool !== null && !(step.exe === "node" ? manifest.dependsOn(tool) : manifest.declares(tool)),
+      );
     if (unknownTool !== undefined && unknownTool.tool !== null) {
+      const isNode = unknownTool.step.exe === "node";
+      const runner = isNode ? "uses a local entrypoint from" : "asks the package manager to run";
+      const reason = isNode
+        ? "The Node runtime does not provide the package named by that path."
+        : "The manager being present says nothing about the tool it hands the work to -- that is the program that has to be there.";
       notes.push(
-        `'${verb}' withheld: '${[unknownTool.step.exe, ...unknownTool.step.argv].join(" ")}' asks the package manager to run '${unknownTool.tool}', and this lane's package.json declares no such dependency. The manager being present says nothing about the tool it hands the work to -- that is the program that has to be there, and a tool the project does not visibly carry is a warning, never a proposal.`,
+        `'${verb}' withheld: '${[unknownTool.step.exe, ...unknownTool.step.argv].join(" ")}' ${runner} '${unknownTool.tool}', and this lane's package.json declares no such dependency. ${reason} A tool the project does not visibly carry is a warning, never a proposal.`,
       );
       continue;
     }
@@ -6107,12 +6138,26 @@ function proposeVerbs(
     // the row, and rewriting it here would make it nen's reason rather than the
     // catalogue's.
     const why = packWhy;
+    // A catalogue recipe writes in its lane cwd. Declarations name artifacts
+    // relative to the repository root, including when this lane is nested.
+    // ../profiles/pack.ts has already refused a non-string, absolute or `..`
+    // entry by pointer, so every entry here stays inside its lane.
+    const rawArtifacts = cell.invocation.raw["artifacts"];
+    const artifactFields =
+      Array.isArray(rawArtifacts) && rawArtifacts.length > 0
+        ? {
+            artifacts: rawArtifacts
+              .filter((path): path is string => typeof path === "string")
+              .map((path): string => relative(repoRoot, join(laneDirectory, path)).split(sep).join("/")),
+          }
+        : {};
     verbs[verb] =
       steps.length === 1
-        ? { exe: first.exe, argv: first.argv, why }
+        ? { exe: first.exe, argv: first.argv, why, ...artifactFields }
         : {
             steps: steps.map((step): unknown => ({ exe: step.exe, argv: step.argv })),
             why,
+            ...artifactFields,
           };
   }
 
@@ -6688,7 +6733,7 @@ export function detect(
     lanes.length === 0
       ? null
       : {
-          $schema: "nen.contract/v0.1",
+          $schema: "nen.contract/v1",
           project: {
             lanes: Object.fromEntries(
               lanes.map((lane): [string, unknown] => [lane.lane, { stack: lane.stack, cwd: lane.cwd }]),

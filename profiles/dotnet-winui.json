@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.profile/v0.1",
+  "$schema": "nen.profile/v1",
   "$comment": "A CATALOGUE ENTRY, NOT AN AUTHORITY -- and the one profile in the pack whose observed repository invokes NO COMMAND ANYWHERE: no Makefile, no `.cmd`/`.ps1`/`.sh`, no `.github/`. Every verb below is therefore `unsupported` with its reason, WITH EXACTLY TWO EXCEPTIONS, both approved by the maintainer as decisions v3 q7 rather than read off the tree: `build` is `dotnet build <project> -c Debug` -- the SDK's own documented entry point, with MSIX packaging left `unsupported` because packaging here is a Visual Studio gesture -- and `test` is `dotnet test <project>`, gated by a crossCheck so it is proposed only where a project file in the tree actually declares a test SDK or framework. `msbuild <solution> /p:Configuration=Release /p:Platform=x64` is the OTHER string a .NET developer would type and it stays out: it names a Platform, a Configuration and a toolchain this repository states nowhere, and inventing those three is nen deciding the project's build rather than reading it. Anonymized source aliases preserve the original snapshot observations and line references; they do not name live public repositories or assert new live verification.",
   "id": "dotnet-winui",
   "displayName": ".NET / WinUI 3",

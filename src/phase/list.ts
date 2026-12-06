@@ -34,6 +34,7 @@
 // each is a row marked `unreadable` with its file and a short reason, and the
 // other rows still print at exit 0.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, type Stats } from "node:fs";
 import { join, resolve } from "node:path";
 import { plainLine } from "../cli/plain.js";
@@ -42,7 +43,7 @@ import { encodeEffortId, isEffortId } from "../ledger/effort.js";
 import type { EffortHome } from "../ledger/home.js";
 import { PHASE_CONTRACT } from "./ledger.js";
 
-export const PHASE_LIST_CONTRACT = "nen.phase.list/v0.1";
+export const PHASE_LIST_CONTRACT = "nen.phase.list/v1";
 
 /** Which home a copy sits in: the common dir, --repo's own (outside git), or an older checkout-local one. */
 export type PhaseLedgerLocation = "common-dir" | "repo" | "worktree";
@@ -324,7 +325,8 @@ function readCopy(copy: Copy): { readonly phaseCount: number; readonly newest: P
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { reason: "not a JSON object" };
   const doc = parsed as { contract?: unknown; effort?: unknown; phases?: unknown };
-  if (doc.contract !== PHASE_CONTRACT) {
+  // Legacy on-disk ledgers can be listed without changing the file.
+  if (doc.contract !== PHASE_CONTRACT && doc.contract !== LEGACY_STATE_IDS.phase) {
     const ours = ledgerVersion(PHASE_CONTRACT) as readonly [number, number];
     const theirs = typeof doc.contract === "string" ? ledgerVersion(doc.contract) : null;
     if (theirs !== null && (theirs[0] > ours[0] || (theirs[0] === ours[0] && theirs[1] > ours[1]))) {

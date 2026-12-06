@@ -238,6 +238,12 @@ describe("validatePlan -- the contract's refusal", () => {
     expect(read).toEqual(nzPlan());
   });
 
+  it("reads the saved v0.2 plan as a v1 plan without changing its input", () => {
+    const old = { ...nzPlan(), contract: "nen.runner.plan/v0.2" };
+    expect(validatePlan(old, "<plan>")).toEqual(nzPlan());
+    expect(old.contract).toBe("nen.runner.plan/v0.2");
+  });
+
   it("refuses a plan written before the pool's own label, naming it (#340)", () => {
     const plan = JSON.parse(JSON.stringify(nzPlan())) as Record<string, unknown>;
     expect(() => validatePlan({ ...plan, labels: ["self-hosted", "Windows", "X64"] }, "<plan>")).toThrow(

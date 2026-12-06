@@ -81,7 +81,7 @@ import { endOfOptionsRefusal, fetchArgv, refuseBranchName, REMOTE } from "./publ
 import { findPublishedCommit, parseFolded, SquashStateError } from "./squash.js";
 
 /** v0.2 (zheref/nen#326): `conflicted[].class`, and `declaration`, `declarationError`, `classes`, `mechanical`, `resolve`, `cwd` at the end. */
-export const CATCH_UP_CONTRACT = "nen.wc.catch-up/v0.2";
+export const CATCH_UP_CONTRACT = "nen.wc.catch-up/v1";
 
 export type Strategy = "rebase" | "merge";
 export type RequestedStrategy = Strategy | "auto";

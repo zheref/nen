@@ -40,9 +40,9 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { GIT, type Seams } from "../seam/exec.js";
 import { globToRegex, headingNumber, lineAt, parseDoc, titleMatches, type Doc, type Para } from "./markdown.js";
 
-export const CANON_LINT_CONTRACT = "nen.canon.lint/v0.1";
+export const CANON_LINT_CONTRACT = "nen.canon.lint/v1";
 /** The `$schema` a rules contract may carry; any other value is refused. */
-export const PROSE_LINT_SCHEMA = "nen.prose-lint/v0.1";
+export const PROSE_LINT_SCHEMA = "nen.prose-lint/v1";
 
 export type Severity = "fail" | "advisory";
 

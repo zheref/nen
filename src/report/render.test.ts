@@ -62,7 +62,7 @@ async function capture(argv: readonly string[], repoFlag: string): Promise<Captu
 }
 
 const DATA = {
-  contract: "nen.report.data/v0.1",
+  contract: "nen.report.data/v1",
   repo: "nen",
   branch: "opus/kurapika/report-family",
   base: "main",
@@ -145,7 +145,7 @@ describe("nen report render", () => {
     ]);
     expect(document["variant"]).toBeNull();
     expect(document["injected"]).toEqual([]);
-    expect(document["contract"]).toBe("nen.report.render/v0.1");
+    expect(document["contract"]).toBe("nen.report.render/v1");
     expect(document["out"]).toBe("Reports/final.html");
     expect(document["written"]).toBe(true);
     expect(document["tokens"]).toEqual([
@@ -198,6 +198,13 @@ describe("--dry-run", () => {
     expect(captured.code).toBe(2);
     expect(captured.err.join("\n")).toMatch(/resolves outside the repository/);
   });
+});
+
+it("refuses legacy report data on the live render path", async () => {
+  const root = stagedRepo({ ...DATA, contract: "nen.report.data/v0.1" });
+  const result = await capture(["report", "render", "--template", join(FIXTURES, "report.html"), "--data", "data.json", "--out", "Reports/final.html"], root);
+  expect(result.code).toBe(2);
+  expect(result.err.join("\n")).toContain("nen.report.data/v1");
 });
 
 describe("nen report render refuses", () => {
@@ -495,7 +502,7 @@ describe("nen report render --graph", () => {
     ]);
     const written = readFileSync(join(root, "out.html"), "utf8");
     // `{{{graphJson}}}` lands RAW inside the script block, and carries no `</`.
-    expect(written).toContain('<script type="application/json" id="graph">{"contract":"nen.report.graph/v0.1"');
+    expect(written).toContain('<script type="application/json" id="graph">{"contract":"nen.report.graph/v1"');
     expect(written.split('id="graph">')[1]?.split("</script>")[0]).not.toContain("</");
     expect(written).toContain("<li>report-render changed</li>");
     expect(written).toContain("<li>report-render-&gt;report-graph</li>");
@@ -505,7 +512,7 @@ describe("nen report render --graph", () => {
 
   it("refuses a malformed graph at exit 2, writing nothing", async () => {
     const root = variantRepo(DATA, GRAPH_TEMPLATE);
-    writeFileSync(join(root, "bad-graph.json"), JSON.stringify({ contract: "nen.report.graph/v0.1", nodes: [], edges: [{ from: "a", to: "b", change: "added" }] }), "utf8");
+    writeFileSync(join(root, "bad-graph.json"), JSON.stringify({ contract: "nen.report.graph/v1", nodes: [], edges: [{ from: "a", to: "b", change: "added" }] }), "utf8");
     const captured = await capture(
       ["report", "render", "--template", "page.html", "--data", "data.json", "--out", "out.html", "--graph", "bad-graph.json"],
       root,

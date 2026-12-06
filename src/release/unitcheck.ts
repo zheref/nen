@@ -35,7 +35,7 @@ import { RefError, resolveProductCode } from "../verbs/pr_ready.js";
 
 export type { ReleaseUnitEntry, ReleaseUnitKeyedPath, ReleaseUnitLinedPath, ReleaseUnitDeletedPath } from "../schema/workflow.js";
 
-export const UNIT_CHECK_CONTRACT = "nen.release.unit-check/v0.1";
+export const UNIT_CHECK_CONTRACT = "nen.release.unit-check/v1";
 
 export class UnitCheckRefError extends Error {
   constructor(message: string) {

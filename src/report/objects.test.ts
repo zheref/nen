@@ -210,6 +210,18 @@ describe("countChecks", () => {
     detailsUrl: null,
   });
 
+  it.each([
+    ["CANCELLED after SUCCESS", "SUCCESS", "CANCELLED", { green: 0, red: 1, pending: 0 }],
+    ["all attempts cancelled", "CANCELLED", "CANCELLED", { green: 0, red: 1, pending: 0 }],
+    ["an in-flight rerun after SUCCESS", "SUCCESS", null, { green: 0, red: 0, pending: 1 }],
+    ["SUCCESS after CANCELLED", "CANCELLED", "SUCCESS", { green: 1, red: 0, pending: 0 }],
+  ] as const)("#728: counts %s by the latest attempt", (_case, first, latest, expected) => {
+    expect(countChecks([
+      run("build", first, "2026-09-20T09:00:00Z"),
+      run("build", latest, "2026-09-20T10:00:00Z"),
+    ])).toEqual({ total: 1, ...expected });
+  });
+
   it("counts the LATEST run per name, and never folds a missing conclusion into green", () => {
     const counted = countChecks([
       run("build", "FAILURE", "2026-09-20T09:00:00Z"),

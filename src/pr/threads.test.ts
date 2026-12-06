@@ -145,7 +145,7 @@ describe("nen pr threads list", () => {
       thread: null;
       threads: { id: string; line: number | null; author: string; firstComment: string }[];
     };
-    expect(document.contract).toBe("nen.pr.threads/v0.1");
+    expect(document.contract).toBe("nen.pr.threads/v1");
     expect(document.head).toBe(HEAD_SHA);
     expect(document.thread).toBeNull();
     expect(document.threads.map((thread): string => thread.id)).toEqual(["T1", "T2"]);

@@ -243,9 +243,14 @@ describe("nen stop answer show", () => {
     expect(empty.out[0]).toMatch(/^no stop answers recorded for 'HA-IS-#401'/);
     await run([...BASE, "--pick", "A"], root);
     await run([...BASE, "--typed-file", "typed.txt"], root);
+    const first = join(root, ".git", ".nen", "stops", "HA-IS-%23401", "1.json");
+    const legacy = readFileSync(first, "utf8").replace("nen.stop.answer/v1", "nen.stop.answer/v0.1");
+    writeFileSync(first, legacy);
     const listed = await run(["stop", "answer", "show", "HA-IS-#401"], root, seams(), true);
+    expect(readFileSync(first, "utf8")).toBe(legacy);
     expect(listed.code).toBe(0);
     const doc = JSON.parse(listed.out.join("\n"));
+    expect(doc.records[0].contract).toBe("nen.stop.answer/v1");
     expect(doc.records.map((r: { id: string; kind: string }): string => `${r.id}:${r.kind}`)).toEqual(["R-2026-10-22-01:picked", "R-2026-10-22-02:typed"]);
     const text = await run(["stop", "answer", "show", "HA-IS-#401"], root);
     expect(text.out[1]).toMatch(/^R-2026-10-22-02  G5  kurapika  typed: Take the/);

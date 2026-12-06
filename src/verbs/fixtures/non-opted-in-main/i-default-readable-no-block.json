@@ -1,5 +1,5 @@
 {
-  "contract": "nen.pr.ready/v0.1",
+  "contract": "nen.pr.ready/v1",
   "verdict": "ready",
   "gateLine": "ready",
   "firstFailing": null,

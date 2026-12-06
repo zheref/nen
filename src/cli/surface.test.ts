@@ -148,7 +148,7 @@ describe("effort ledger contract inventory (#437)", () => {
     expect(ids.length).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
     for (const name of ["phase", "usage", "session"]) {
-      expect(ids.filter((id) => id === `nen.${name}.ledger/v0.1`)).toHaveLength(1);
+      expect(ids.filter((id) => id === `nen.${name}.ledger/v1`)).toHaveLength(1);
     }
     // usage-contracts.test.ts derives and verifies the complete inventory and counts.
   });

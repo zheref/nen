@@ -2,7 +2,7 @@
 // version out of what a probe answered, and decide whether it satisfies the pin
 // a declaration states. Pure: no seam, no filesystem, no clock, no catalogue.
 //
-// IT READS TWO LITERALS FROM ../version.ts AND NOTHING ELSE FROM ANYWHERE.
+// The build version and compatibility floor come from ../version.ts.
 // `VERSION` and `COMPATIBLE_MINOR_FLOOR` are compiled INTO the binary, so
 // reading them is arithmetic on a constant rather than a fourth kind of input:
 // the `dependency.minimum` rule cannot be evaluated without knowing which
@@ -33,7 +33,7 @@
 
 import { VerbUsageError } from "../cli/command.js";
 import type { VersionFrom } from "../schema/contract.js";
-import { COMPATIBLE_MINOR_FLOOR, VERSION } from "../version.js";
+import { COMPATIBLE_MINOR_FLOOR, V1_REPIN, VERSION } from "../version.js";
 
 /**
  * What one tool's row says about the host.
@@ -425,13 +425,20 @@ function buildMinor(build: Build): number {
  * report or a comparison.
  */
 export function parseMinimum(minimum: string, pointer: string): Floor {
-  const floor = parseVersion(minimum);
-  if (floor === null || floor.numbers.length !== 2) {
+  const floor = readMinimum(minimum);
+  if (floor === null) {
     throw new VerbUsageError(
       `${pointer} is '${minimum}', which is not the MAJOR.MINOR floor this block states. It is exactly two components: at major zero it means '>=0.M.0' up to the minor of the build reading it, and no further back than that build's compatibility floor -- the minor is the breaking-change vehicle there -- and above zero it means '>=X.Y.0 <(X+1).0.0'. A third component has no reading under either rule and is refused rather than dropped, because a floor nen quietly widened is a comparison nobody made.`,
     );
   }
-  return { major: floor.numbers[0] ?? 0, minor: floor.numbers[1] ?? 0 };
+  return floor;
+}
+
+/** Recognize the same pin grammar for callers that already have a diagnostic. */
+export function readMinimum(minimum: string): Floor | null {
+  const version = parseVersion(minimum);
+  if (version === null || version.numbers.length !== 2) return null;
+  return { major: version.numbers[0] ?? 0, minor: version.numbers[1] ?? 0 };
 }
 
 /**
@@ -504,6 +511,7 @@ function ceilingOf(floor: Floor, build: Build): ParsedVersion {
  * tuple, and a `minimum` names none.
  */
 export function satisfiesMinimum(floor: Floor, found: string, build: Build = thisBuild()): boolean {
+  if (needsV1Repin(floor, build)) return false;
   const observed = parseVersion(found);
   if (observed === null) return false;
   if (compareVersions(observed, { numbers: [floor.major, floor.minor, 0], prerelease: null }) < 0) {
@@ -511,6 +519,10 @@ export function satisfiesMinimum(floor: Floor, found: string, build: Build = thi
   }
   const asReleased: ParsedVersion = { numbers: observed.numbers, prerelease: null };
   return compareVersions(asReleased, ceilingOf(floor, build)) < 0;
+}
+
+function needsV1Repin(floor: Floor, build: Build): boolean {
+  return floor.major === 0 && build.version.numbers[0] === 1;
 }
 
 /**
@@ -529,6 +541,9 @@ export function satisfiesMinimum(floor: Floor, found: string, build: Build = thi
  * again in a fortnight".
  */
 export function minimumBelowFloor(floor: Floor, build: Build = thisBuild()): string | null {
+  if (needsV1Repin(floor, build)) {
+    return `minimum '${renderFloor(floor)}' pins a 0.x binary and cannot be satisfied by this 1.x build. ${V1_REPIN}`;
+  }
   if (!floorApplies(floor, build) || floor.minor >= build.floor.minor) return null;
   const wanted = renderFloor(build.floor);
   return `minimum '${renderFloor(floor)}' is below this build's compatibility floor '${wanted}' -- the ${wanted} line declared breaking consumer notes, so no ${VERSION} binary satisfies a pin under '${wanted}', whatever the host answers. Repin to '${wanted}'. A pin at or above the floor is satisfied by every later 0.x release that keeps it, so a repin is owed again when the floor moves and not when the minor does.`;

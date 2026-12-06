@@ -24,7 +24,7 @@ import { emit, VerbUsageError, type Command, type CommandContext, type ExitCode 
 import { COMMANDS } from "../cli/registry.js";
 import { BootstrapExit } from "../supply/bootstrap.js";
 
-export const EXITS_CONTRACT = "nen.exits/v0.1";
+export const EXITS_CONTRACT = "nen.exits/v1";
 
 /** The three codes every verb shares; USAGE § Exit codes states why 1 and 2 are not one code. */
 export const SHARED_SCHEME: readonly ExitCode[] = [

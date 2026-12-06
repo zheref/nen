@@ -266,9 +266,9 @@ export interface ShuReport {
   readonly selection: ResolvedSelection | null;
 }
 
-/** `nen.shu.<verb>/v0.1` -- one versioned contract string per verb. */
+/** `nen.shu.<verb>/v1` -- one versioned contract string per verb. */
 export function contractName(verb: string): string {
-  return `nen.shu.${verb}/v0.1`;
+  return `nen.shu.${verb}/v1`;
 }
 
 // "Is something there?" -- `lstatSync`, not `existsSync`, and not `statSync`.

@@ -36,7 +36,7 @@ export function runLabels(context: CommandContext): number {
     context.io.out(
       JSON.stringify(
         {
-          contract: "nen.classify.labels/v0.1",
+          contract: "nen.classify.labels/v1",
           taxonomy: taxonomy.path,
           axes,
           families,

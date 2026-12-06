@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "TEST FIXTURE -- the BOTH-BLOCKS shape, adapted from the kro-pwa example in zheref/nen#91's proposal to this fixture's own placeholder vocabulary. Not shipped; see ../../README.md. Nothing in nen ACTS on either block yet (zheref/nen#108): this file exists so the loader, the shadow check and `nen schema check`'s contract row are proved against a document that uses every field the schema declares.",
 
   "dependency": {

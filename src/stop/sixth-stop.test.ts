@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -102,7 +102,11 @@ describe("run-derived sixth-stop slot accounting", () => {
     expect(await stop("--prompt-shown")).toBe(0);
     expect(await stop("--sixth-stop-from", file, "--target", REPO)).toBe(0);
     expect(await stop("--sixth-stop-from", file, "--target", REPO)).toBe(0);
+    const handoff = recordSixthStop(seams, root, identity, REPO, "handoff", evidence);
+    const legacy = readFileSync(handoff, "utf8").replace("nen.stop.sixth-stop/v1", "nen.stop.sixth-stop/v0.1");
+    writeFileSync(handoff, legacy);
     const { built, slots } = await count();
+    expect(readFileSync(handoff, "utf8")).toBe(legacy);
     expect(slots.occupied).toBe(0);
     expect(slots.free).toBe(7);
     expect(built.efforts[0]).toMatchObject({ ready: false, prompted: true, sixthStopHead: HEAD });
