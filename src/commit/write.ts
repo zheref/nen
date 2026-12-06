@@ -93,7 +93,7 @@ import { declaredBodyWidth, lineLengthFindings, readLineLengthRules } from "./bo
 import { SchemaError } from "../schema/errors.js";
 import { attributionRefusalMessages, loadWorkflow, type LoadedWorkflow } from "../schema/workflow.js";
 
-export const WRITE_CONTRACT = "nen.commit.write/v0.1";
+export const WRITE_CONTRACT = "nen.commit.write/v1";
 
 /** Where the composed message is written for `git commit -F`, repo-relative. */
 export const COMMIT_MESSAGE_PATH = ".nen/commit/message.txt";

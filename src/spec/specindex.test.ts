@@ -17,7 +17,7 @@ describe("nen spec index", () => {
     expect(before.code).toBe(1);
     const report = before.json();
     expect(Object.keys(report)).toEqual(["contract", "repo", "layout", "path", "rows", "ignored", "state", "action", "reason"]);
-    expect(report).toMatchObject({ contract: "nen.spec.index/v0.1", layout: "specs/{nnn}-{slug}", path: "specs/INDEX.md", state: "absent", action: "none", ignored: ["specs/notes"] });
+    expect(report).toMatchObject({ contract: "nen.spec.index/v1", layout: "specs/{nnn}-{slug}", path: "specs/INDEX.md", state: "absent", action: "none", ignored: ["specs/notes"] });
     expect(report["rows"]).toEqual([
       { nnn: "001", slug: "sample-feature", folder: "specs/001-sample-feature", title: "Sample feature", status: "Draft", created: "2026-10-22", openMarkers: 6, error: null },
       { nnn: "002", slug: "other-feature", folder: "specs/002-other-feature", title: "Other | feature", status: "Specified", created: "2026-10-21", openMarkers: 0, error: null },

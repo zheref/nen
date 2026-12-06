@@ -118,6 +118,6 @@ describe("the bundled default policy document", () => {
     const document = defaultWorkflowDocument({ lane: null, allowedAttributionTrailers: [], runTrailer: null });
     expect(typeof document["$comment"]).toBe("string");
     expect(String(document["$comment"])).toContain("nen/contract.json");
-    expect(document["$schema"]).toBe("nen.workflow/v0.1");
+    expect(document["$schema"]).toBe("nen.workflow/v1");
   });
 });

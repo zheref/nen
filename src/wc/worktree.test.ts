@@ -7,6 +7,7 @@
 // the staging in the git dir, retention, and the post-rename identity check.
 // ./worktree.integration.test.ts proves the same table against the real git.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { closeSync, existsSync, mkdirSync, openSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
@@ -23,7 +24,6 @@ import {
   KEY_FILE,
   manageWorktree,
   MANIFEST_CONTRACT,
-  MANIFEST_CONTRACT_V1,
   MANIFEST_FILE,
   nativeWorktreeFs,
   nameRefusal,
@@ -283,7 +283,7 @@ describe("manageWorktree over scripted git", () => {
     ];
   }
   const record = (copies: ReadonlyArray<{ path: string; hmac: string | null }>, contract = MANIFEST_CONTRACT): string =>
-    JSON.stringify({ contract, copies: contract === MANIFEST_CONTRACT ? copies : copies.map((copy) => ({ path: copy.path, sha256: copy.hmac })) });
+    JSON.stringify({ contract, copies: contract === LEGACY_STATE_IDS.worktreeCopiesSha ? copies.map((copy) => ({ path: copy.path, sha256: copy.hmac })) : copies });
 
   it("retention: an unnamed copy whose bytes verify is removed, an edited one kept, a vanished one forgotten; --dry-run removes nothing", () => {
     const same = "d".repeat(64);
@@ -315,7 +315,7 @@ describe("manageWorktree over scripted git", () => {
 
   it("retention NEVER deletes a tracked file whose bytes verify -- planted, or tracked by the trunk later (R1)", () => {
     const same = "d".repeat(64);
-    const manifest = record([{ path: "README", hmac: same }, { path: "a.env", hmac: same }]);
+    const manifest = record([{ path: "README", hmac: same }, { path: "a.env", hmac: same }], LEGACY_STATE_IDS.worktreeCopiesHmac);
     const entries = { [PARENT]: "dir", [PATH]: "dir", [join(PATH, "README")]: "file", [join(PATH, "a.env")]: "file" } as const;
     const hashes = { [join(PATH, "README")]: same, [join(PATH, "a.env")]: same };
     const fs = fakeFs(entries, { hashes, texts: { [join(GITDIR, MANIFEST_FILE)]: manifest } });
@@ -333,10 +333,10 @@ describe("manageWorktree over scripted git", () => {
     expect(fs.unlinked).toEqual([]);
   });
 
-  it("a v0.1 record's entries are kept as unverifiable, and the record is rewritten as v0.2 (N3)", () => {
+  it("a v0.1 record's entries are kept as unverifiable, and the record is rewritten as v1 (N3)", () => {
     const fs = fakeFs({ [PARENT]: "dir", [PATH]: "dir", [join(PATH, "a.env")]: "file" }, {
       hashes: { [join(PATH, "a.env")]: "d".repeat(64) },
-      texts: { [join(GITDIR, MANIFEST_FILE)]: record([{ path: "a.env", hmac: "d".repeat(64) }], MANIFEST_CONTRACT_V1) },
+      texts: { [join(GITDIR, MANIFEST_FILE)]: record([{ path: "a.env", hmac: "d".repeat(64) }], LEGACY_STATE_IDS.worktreeCopiesSha) },
     });
     const outcome = manageWorktree(new ScriptedSeams(retentionScript("", ["a.env"])), CORE, OPTIONS, fs);
     expect(outcome.report).toMatchObject({ removed: [], kept: [{ path: "a.env", reason: "unverifiable record" }] });

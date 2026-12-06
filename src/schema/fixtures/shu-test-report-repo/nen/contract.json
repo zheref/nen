@@ -1,5 +1,5 @@
 {
-  "$schema": "nen.contract/v0.1",
+  "$schema": "nen.contract/v1",
   "$comment": "TEST FIXTURE -- the TEST-REPORT verb's repository. It declares no 'test-report' verb anywhere, on purpose: that verb runs project.verbs.<lane>.test and reads THAT row's artifacts, because a repository which has said how its tests run has said enough. Ten lanes, one per answer the verb has to have. Separate from shu-repo because that one is the EXECUTOR's fixture and declares no test artifacts -- folding the two together would delete the 'declares none' case. Not shipped; see ../../README.md.",
 
   "project": {

@@ -300,6 +300,17 @@ describe("classifyCommand -- nen's own verbs (#31)", () => {
     expect(classifyCommand("nen --version").classification).toBe("read-only");
   });
 
+  // zheref/nen#456: the two open-PR reads are `pr` verbs, so their rows sit in
+  // the `pr` family -- a row filed under `backlog` would certify a spelling no
+  // dispatcher accepts while the real `nen pr added-lines` fell to `unknown`.
+  it("classifies nen pr added-lines and nen pr next-id read-only, and keeps backlog to fetch and order (#456)", () => {
+    expect(classifyCommand("nen pr added-lines --target o/r --path docs/PAIRS.md --pattern PT-[0-9]+ --json").classification).toBe("read-only");
+    expect(classifyCommand("nen pr next-id --target o/r --path docs/PAIRS.md --prefix PT --json").classification).toBe("read-only");
+    expect(classifyCommand("nen backlog added-lines --target o/r --path p").classification).toBe("unknown");
+    expect(classifyCommand("nen backlog next-id --target o/r --path p --prefix PT").classification).toBe("unknown");
+    expect(Object.keys(NEN_VERB_TABLE["backlog"]?.subcommands ?? {}).sort()).toEqual(["fetch", "order"]);
+  });
+
   it("classifies session writes and reads by subcommand (#437)", () => {
     expect(classifyCommand("nen session record --effort e --surface codex --title title").classification).toBe("mutating");
     expect(classifyCommand("nen session show --effort e --json").classification).toBe("read-only");
@@ -979,6 +990,7 @@ describe("write-flag-gated rows -- coupled to what ../cli/args.ts accepts (#31 r
     "classify install": "nen classify install --taxonomy t.json --repo .",
     "direct resolve": "nen direct resolve --registry r.json --taxonomy t.json --repo . --lang a --job b --kind product",
     "epic next-wave": "nen epic next-wave --body-file b.md",
+    "goal check": "nen goal check --spec goal.json",
     // zheref/nen#510: read writes the phase ledger only under --restore.
     "pr ledger read": "nen pr ledger read --target o/r --pr 1 --effort a",
     "runner plan": "nen runner plan --target o/r --pool p --machine-code NZ --count 1",
@@ -2177,6 +2189,17 @@ describe("izanami's read-only row for wc ahead is tied to doAhead's refusals (zh
 
 it("classifies the desk starter as read-only", () => {
   expect(classifyCommand("nen report desk --row pr#1").classification).toBe("read-only");
+});
+
+describe("goal commands are read-only only without local writes", () => {
+  it("permits ordinary checks but refuses freeze and hook state writes", () => {
+    expect(classifyCommand("nen goal check --spec goal.json").classification).toBe("read-only");
+    expect(classifyCommand("nen goal freeze --spec goal.json --session-id s").classification).toBe("mutating");
+    for (const flag of ["--hook codex", "--hook=codex", "-hook codex", "-hook=codex"]) {
+      expect(classifyCommand(`nen goal check --spec goal.json ${flag}`).classification).toBe("mutating");
+    }
+    expect(classifyCommand("nen goal check --spec goal.json '--hook' codex").classification).not.toBe("read-only");
+  });
 });
 
 it("classifies runner summary as read-only", () => {

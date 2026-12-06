@@ -44,6 +44,13 @@ const PROJECT = {
   verbs: { web: { build: { exe: "pnpm", argv: ["run", "build"] } } },
 } as const;
 
+it("refuses a legacy contract schema and names the repin", () => {
+  const error = refusal({ $schema: "nen.contract/v0.1", dependency: DEPENDENCY });
+  expect(error.pointer).toBe("$schema");
+  expect(error.message).toContain("nen.contract/v1");
+  expect(error.message).toContain("Repin to '1.0'");
+});
+
 describe("lane cwd is repository-relative (#404)", () => {
   for (const cwd of ["../..", "app/../outside", "..\\outside", "/abs", "\\rooted", "C:/abs", "C:\\abs", "C:relative", "\\\\server\\share"]) {
     it("refuses " + JSON.stringify(cwd) + " at the lane pointer", () => {
@@ -96,7 +103,7 @@ describe("the three blocks, and the empty file", () => {
   });
 
   it("does not count a $-prefixed key as a block", () => {
-    expect(refusal({ $schema: "nen.contract/v0.1" }).message).toContain("The file is empty of both");
+    expect(refusal({ $schema: "nen.contract/v1" }).message).toContain("The file is empty of both");
   });
 
   it("does not REFUSE a $schema that is not a string, because no `$`-key is data", () => {
@@ -110,8 +117,8 @@ describe("the three blocks, and the empty file", () => {
     expect(object.schema).toBeNull();
     expect(object.raw["$schema"]).toEqual({ id: "nen.contract", version: 1 });
     expect(parse({ $schema: 7, dependency: DEPENDENCY }).schema).toBeNull();
-    expect(parse({ $schema: "nen.contract/v0.1", dependency: DEPENDENCY }).schema).toBe(
-      "nen.contract/v0.1",
+    expect(parse({ $schema: "nen.contract/v1", dependency: DEPENDENCY }).schema).toBe(
+      "nen.contract/v1",
     );
   });
 });
@@ -938,7 +945,7 @@ describe("loadContract, against the bundled fixtures", () => {
   it("reads the both-blocks fixture and records where it came from", () => {
     const contract = loadContract(BANKAI_REPO);
     expect(contract.location).toBe("nen");
-    expect(contract.schema).toBe("nen.contract/v0.1");
+    expect(contract.schema).toBe("nen.contract/v1");
     expect(contract.dependency?.versionProbe).toEqual(["nen", "--version"]);
     expect(Object.keys(contract.project?.lanes ?? {})).toEqual(["web", "android"]);
     expect(contract.project?.lanes["android"]?.stack).toBe("gradle-android");
@@ -1647,7 +1654,7 @@ describe("a stall block on the 'test' row is refused at load: tests are untimed"
   const STALL = { elapsedMs: 1000, quietMs: 500, onStall: { exe: "placeholder-killer", argv: ["-9"] } };
   function withTest(test: unknown): unknown {
     return {
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       project: {
         lanes: { only: { stack: "placeholder-stack", cwd: "." } },
         defaultLane: "only",
@@ -1670,7 +1677,7 @@ describe("a stall block on the 'test' row is refused at load: tests are untimed"
   it("leaves a 'test' row with no stall, and a guarded build row, exactly as they were", () => {
     expect(parse(withTest({ exe: "placeholder-tool", argv: ["check"] })).project?.verbs["only"]?.["test"]?.kind).toBe("command");
     const contract = parse({
-      $schema: "nen.contract/v0.1",
+      $schema: "nen.contract/v1",
       project: {
         lanes: { only: { stack: "placeholder-stack", cwd: "." } },
         defaultLane: "only",

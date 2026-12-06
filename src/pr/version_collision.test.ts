@@ -1148,7 +1148,7 @@ describe("SC-1: one evaluator -- both surfaces agree on every fixture", () => {
     expect((await run({ "gh-repo": SLUG, "require-head": "xyz" })).code).toBe(2);
     const mismatch = await run({ "gh-repo": SLUG, "require-head": "abcdef1" });
     expect(mismatch.code).toBe(8);
-    expect(JSON.parse(mismatch.out.join("\n"))).toMatchObject({ contract: "nen.pr.ready.head-mismatch/v0.1", githubHead: SUBJECT_HEAD });
+    expect(JSON.parse(mismatch.out.join("\n"))).toMatchObject({ contract: "nen.pr.ready.head-mismatch/v1", githubHead: SUBJECT_HEAD });
     expect((await run({ "gh-repo": SLUG, "require-head": SUBJECT_HEAD.slice(0, 7) })).code).toBe(0);
     const noToken = await run({ "gh-repo": SLUG }, null);
     expect(noToken.code).toBe(1);

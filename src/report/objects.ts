@@ -1203,7 +1203,7 @@ function readThreadCounts(
  * call (zheref/nen#331), not a display count's.
  */
 export function countChecks(entries: readonly RollupEntry[]): ObjectChecks {
-  const latest = latestChecks(entries);
+  const latest = latestChecks(entries, "judge-latest");
   let green = 0;
   let red = 0;
   let pending = 0;

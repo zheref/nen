@@ -108,7 +108,7 @@ export function nextBlocker(
   );
   const checks = excludeCheckNames(snapshot.checks, declared.labels);
   if (!checksAllGreen(checks)) {
-    const latest = latestChecks(checks);
+    const latest = latestChecks(checks, "judge-latest");
     if (latest.length === 0 && declared.labels.length > 0 && snapshot.checks.length > 0) {
       return {
         kind: "red-check",

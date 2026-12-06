@@ -230,12 +230,12 @@ describe("nen scaffold migrate -- CLI wiring", () => {
     ]);
   });
 
-  it("publishes nen.scaffold.migrate/v0.1 under --json", async () => {
+  it("publishes nen.scaffold.migrate/v1 under --json", async () => {
     const root = repo();
     const result = await capture(["scaffold", "migrate", "--dry-run"], root, true);
     expect(result.code).toBe(0);
     const document = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
-    expect(document).toMatchObject({ contract: "nen.scaffold.migrate/v0.1", dryRun: true, exitCode: 0 });
+    expect(document).toMatchObject({ contract: "nen.scaffold.migrate/v1", dryRun: true, exitCode: 0 });
     expect(document["files"]).toHaveLength(2);
   });
 

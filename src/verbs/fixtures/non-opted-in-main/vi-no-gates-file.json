@@ -1,6 +1,6 @@
 {
   "authority": "caller-supplied",
-  "contract": "nen.pr.ready/v0.1",
+  "contract": "nen.pr.ready/v1",
   "verdict": "ready",
   "gateLine": "caller-supplied judgement (not an authoritative verdict): ready",
   "firstFailing": null,

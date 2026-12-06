@@ -83,7 +83,7 @@ describe("nen classify install -- report", () => {
     const result = await capture(install(copyPartialRepo(), "--json"));
     expect(result.code).toBe(1);
     const json = JSON.parse(result.out.join("\n")) as Record<string, unknown>;
-    expect(json["contract"]).toBe("nen.classify.install/v0.1");
+    expect(json["contract"]).toBe("nen.classify.install/v1");
     expect(json["mode"]).toBe("report");
     expect(json["labelsFile"]).toMatch(/nen[\\/]labels\.json$/);
     expect(json["entries"]).toEqual([

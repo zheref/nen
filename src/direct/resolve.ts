@@ -376,7 +376,7 @@ export interface Aggregate {
    * the rule it is the runner-up when that sits in another pool (provider or surface)
    * than the winner; otherwise the highest-precedence other-pool alias among the
    * counted pairs' winners and runner-ups (basis `aggregate`), or null when none is.
-   * The runner-up itself is never rewritten (nen.direct.resolve/v0.1 is additive).
+   * The runner-up itself is never rewritten (nen.direct.resolve/v1 is additive).
    */
   readonly fallback: string | null;
   readonly fallbackSides: readonly PairSide[];

@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BANKAI_REPO, LEGACY_REPO } from "./fixtures/paths.js";
-import { SchemaError } from "./errors.js";
+import { SchemaError, SchemaFileAbsentError } from "./errors.js";
 import {
   COLORS_FILE,
   CONTRACT_FILE,
@@ -15,7 +15,7 @@ import {
   resolveSchemaFile,
   schemaPath,
 } from "./source.js";
-import { ABSENT_FILE_MARKER } from "./taxonomy.js";
+const ABSENT_FILE_MARKER = "no such file.";
 
 // The POSIX-only cases below build entries that CANNOT be built on Windows: a
 // self-referential symlink (ELOOP) needs the developer-mode privilege Windows
@@ -302,15 +302,7 @@ describe("readSchemaFile", () => {
     }
   });
 
-  it("phrases an ABSENT file with the marker checkTaxonomy branches on, and names NO legacy path when there is none", () => {
-    // LOAD-BEARING WORDING, not prose. `checkTaxonomy` distinguishes "the file
-    // is not there" (tolerable for an optional schema) from "the file is there
-    // and is wrong" (never tolerable) by looking for this marker. If the ENOENT
-    // message is ever reworded without updating ABSENT_FILE_MARKER, a CORRUPT
-    // optional schema would start reporting as merely absent and stop failing
-    // the report -- silently, which is the whole failure class this repository's
-    // loaders exist to avoid.
-    //
+  it("returns a typed absence with no legacy hint when neither file exists", () => {
     // A REPOSITORY WITH NEITHER COPY GETS NO MIGRATION SENTENCE. There is
     // nothing to migrate, so naming `schemas/labels.json` here would send an
     // operator looking for a file that was never there.
@@ -319,7 +311,7 @@ describe("readSchemaFile", () => {
       readSchemaFile(root, LABELS_FILE);
       expect.unreachable();
     } catch (error) {
-      expect(error).toBeInstanceOf(SchemaError);
+      expect(error).toBeInstanceOf(SchemaFileAbsentError);
       const message = (error as SchemaError).message;
       expect(message).toContain(ABSENT_FILE_MARKER);
       expect(message.split(ABSENT_FILE_MARKER).length - 1).toBe(1);

@@ -181,6 +181,7 @@ export interface PrStateSource {
    * UNVERIFIED -- owed with that reason, never counted by name.
    */
   checkSuiteWorkflowRuns?(repo: PrRef, checkSuiteId: number): Promise<unknown>;
+  headWorkflowRuns?(repo: PrRef, sha: string): Promise<unknown[]>;
   /**
    * One page of ONE workflow run's jobs, the RAW REST payload of
    * `actions/runs/{run_id}/jobs?filter=all` -- `{ total_count, jobs: [{ id
@@ -968,6 +969,7 @@ export interface TimelineRequest {
   readonly reviewer: string;
   /** The requester's login (`actor`), `null` when the event names none. */
   readonly actor: string | null;
+  readonly createdAt?: string;
 }
 
 /**
@@ -996,7 +998,8 @@ export async function reviewRequestEvents(
     const login = digPath(event, "requested_reviewer", "login");
     if (typeof login !== "string" || login === "") continue;
     const actor = digPath(event, "actor", "login");
-    requests.push({ reviewer: login, actor: typeof actor === "string" && actor !== "" ? actor : null });
+    const createdAt = timestampOf(event);
+    requests.push({ reviewer: login, actor: typeof actor === "string" && actor !== "" ? actor : null, ...(createdAt === "" ? {} : { createdAt }) });
   }
   return requests;
 }
@@ -1764,6 +1767,15 @@ export async function fetchPrState(
   const budgetWarnings =
     workflowWalk.unread.length === 0 ? [] : [budgetWarning(`${repo.owner}/${repo.repo}`, workflowScope.label, workflowWalk.unread)];
   const workflowRuns = [...headWorkflow.runs, ...(earlier.workflowRuns ?? [])];
+  const required = snapshot.requiredCheckContexts;
+  let requiredWorkflowRuns: readonly unknown[] | null = [];
+  if (required != null && required.length > 0) {
+    try {
+      requiredWorkflowRuns = await source.headWorkflowRuns?.(repo, head) ?? null;
+    } catch {
+      requiredWorkflowRuns = null;
+    }
+  }
 
   return {
     ok: true,
@@ -1775,9 +1787,14 @@ export async function fetchPrState(
       // CON-42/1's draft clause (zheref/nen#331): a draft is never ready.
       is_draft: node.isDraft,
       head_sha: head,
+      ...(snapshot.headObservedAt === undefined ? {} : { head_observed_at: snapshot.headObservedAt }),
       // The FULLY PAGINATED rollup -- see the pagination block above. Never
       // `snapshot.checkRollup`, which is page one only.
       checks: checkRollupNodes,
+      ...(required === undefined ? {} : {
+        required_check_contexts: required,
+        required_workflow_runs: requiredWorkflowRuns,
+      }),
       reviews,
       review_requests: requests,
       unresolved_threads: threads.count,

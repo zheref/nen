@@ -23,7 +23,9 @@
 // catches the honest version of the same mistake, a second loop reusing an id
 // that already belongs to a different task.
 
-export const LOOP_LEDGER_CONTRACT = "nen.loop.iterate/v0.1";
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
+
+export const LOOP_LEDGER_CONTRACT = "nen.loop.iterate/v1";
 
 export interface LoopLedger {
   readonly contract: string;
@@ -188,7 +190,8 @@ export function loopIdSegment(id: string): string | null {
 export function parseLedger(value: unknown): LoopLedger | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
-  if (record["contract"] !== LOOP_LEDGER_CONTRACT) return null;
+  // Legacy loop state can be read. Its next normal update writes the current id.
+  if (record["contract"] !== LOOP_LEDGER_CONTRACT && record["contract"] !== LEGACY_STATE_IDS.loop) return null;
   const text = (key: string): string | null =>
     typeof record[key] === "string" ? (record[key] as string) : null;
   const whole = (key: string): number | null =>

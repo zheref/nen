@@ -19,7 +19,7 @@ import type { ProductFamily, RepoRegistry } from "../schema/repos.js";
 import { resolveProductCode } from "../verbs/pr_ready.js";
 import type { GateId } from "../schema/decisions.js";
 
-export const FAMILY_CONTRACT = "nen.repo.family/v0.1";
+export const FAMILY_CONTRACT = "nen.repo.family/v1";
 
 export interface ResolvedMember {
   readonly code: string;

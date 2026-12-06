@@ -34,6 +34,7 @@
 // its closed list of installer, preflight and supported-tool names.
 
 import { VerbUsageError } from "../cli/command.js";
+import type { DependencyPin } from "../schema/schema-id.js";
 import { loadProfilesPack, profileById } from "../profiles/pack.js";
 import type { Installer, ProjectBlock, RepositoryContract, VersionFrom } from "../schema/contract.js";
 import { PROGRAM, VERSION } from "../version.js";
@@ -63,8 +64,8 @@ import {
   type ToolState,
 } from "./toolchain.js";
 
-/** `nen.shu.tools/v0.1` -- this verb's own versioned contract string. */
-export const TOOLS_CONTRACT = "nen.shu.tools/v0.1";
+/** `nen.shu.tools/v1` -- this verb's own versioned contract string. */
+export const TOOLS_CONTRACT = "nen.shu.tools/v1";
 
 /**
  * Which of the three things this invocation is doing.
@@ -345,12 +346,7 @@ export function buildPlans(
       satisfiedBy: (found): boolean => satisfiesMinimum(floor, found, build),
       install: {
         kind: "by-hand",
-        // THE ONE ROW WHOSE WAY OUT CAN BE "THE PIN IS WRONG, NOT THE HOST".
-        // A `minimum` below this build's compatibility floor cannot be
-        // satisfied by any version of this binary, so a reader told only
-        // "WRONG" beside the version they have just installed would go and
-        // install it again. The sentence is a fact about the declaration and
-        // is appended before any probe runs.
+        // A refused declaration needs a repin even if the operator retries the bootstrap.
         why: `the bootstrap this repository pins installs ${dependency.pinnedRef}. Re-pinning ${dependencyName} is the bootstrap's job and this repository's decision; this verb reports the version and never changes it.${belowFloor === null ? "" : ` ${belowFloor}`}`,
       },
       why: dependency.raw["minimum_semantics"] === undefined ? null : String(dependency.raw["minimum_semantics"]),
@@ -621,6 +617,42 @@ function summarise(rows: readonly ToolRow[], assessed: readonly AssessedTool[]):
     ).length,
     behind: counted("present-but-behind-pin"),
   };
+}
+
+/**
+ * A rejected 0.x pin is diagnosed using this running binary's version.
+ * No probes from the old declaration are needed, even if its schema is invalid.
+ */
+export function v1PinRefusal(dependency: DependencyPin, mode: ToolsMode, schemaError?: string): ToolsReport | null {
+  const build = thisBuild();
+  if (build.version.numbers[0] !== 1) return null;
+  const floor = parseMinimum(dependency.minimum, "dependency.minimum");
+  const reason = minimumBelowFloor(floor, build);
+  if (reason === null) return null;
+  const observed = build.version.numbers.join(".");
+  const name = dependency.name ?? PROGRAM;
+  const [exe = name, ...argv] = dependency.versionProbe.length === 0
+    ? [name, "--version"]
+    : dependency.versionProbe;
+  return assembleToolsReport([{
+    plan: {
+      name,
+      required: true,
+      probe: { exe, argv, stdoutTo: null },
+      versionFrom: "first-semver-on-stdout",
+      pinned: renderMinimum(floor, build),
+      satisfiedBy: () => false,
+      installer: "verify-only",
+      install: { kind: "refused", why: schemaError ?? reason },
+      why: null,
+      pinnedRef: dependency.pinnedRef,
+      behindBy: () => null,
+      behindRemedy: null,
+    },
+    assessment: { state: "present-but-wrong-version", satisfied: false, found: observed, behindPinnedRef: null, probeOutput: null },
+    packMinimum: null,
+    install: null,
+  }], null, null, mode, EXIT_TOOL_NOT_INSTALLED);
 }
 
 /** The report, in the one key order this contract publishes. */

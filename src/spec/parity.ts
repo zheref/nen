@@ -34,7 +34,7 @@ import { assertInsideRepo } from "./check.js";
 import { matchFolder, type SpecLayout } from "./layout.js";
 import { citationsIn, paddedId, proseLines, qualifiedId, requirementOf } from "./lines.js";
 
-export const SPEC_PARITY_CONTRACT = "nen.spec.parity/v0.1";
+export const SPEC_PARITY_CONTRACT = "nen.spec.parity/v1";
 
 export const PARITY_STATES = ["present", "mirror", "map", "drop-with-note", "target-only", "differs", "absent", "open"] as const;
 export type ParityState = (typeof PARITY_STATES)[number];

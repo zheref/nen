@@ -35,7 +35,7 @@ import type { CriteriaReport, Criterion } from "../issue/criteria.js";
 import type { TestCase, TestStatus } from "../shu/test-report/shape.js";
 
 /** The `--json` contract of `nen tests map`. */
-export const TESTS_MAP_CONTRACT = "nen.tests.map/v0.1";
+export const TESTS_MAP_CONTRACT = "nen.tests.map/v1";
 
 export type MapMode = "after" | "require-red" | "before-after";
 export type MapVerdict = "met" | "unmet" | "not-verifiable" | "could-not-read";

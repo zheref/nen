@@ -40,11 +40,13 @@
 // carries the developer's account name and directory layout out of the machine
 // that ran it (the leak ../shu/coverage.ts's `relativiseName` closes).
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { join } from "node:path";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { VerbUsageError } from "../cli/command.js";
 import { containedPath } from "../repo/contain.js";
-import { proofRelativePath } from "../shu/proof.js";
+import { PROOF_CONTRACT, proofRelativePath } from "../shu/proof.js";
+import { parseMarker } from "../stop/marker.js";
 import { idleWait, PHASE_CONTRACT } from "../phase/ledger.js";
 import { commonDirOrNull, EFFORT_COMMON_SEGMENTS, type EffortFamily } from "../ledger/home.js";
 import { EFFORT_WORKTREE_LEGACY } from "../ledger/roots.js";
@@ -60,7 +62,7 @@ import { plainLine } from "../cli/plain.js";
 import { ownerNameFromRemote, resolveToken } from "../repo/resolve.js";
 import { loadRepoRegistry } from "../schema/repos.js";
 
-export const DATA_CONTRACT = "nen.report.data/v0.1";
+export const DATA_CONTRACT = "nen.report.data/v1";
 
 export interface ReportCommit {
   readonly sha: string;
@@ -594,7 +596,13 @@ export function assembleData(
   const wanted = options.efforts ?? null;
   const keep = <T extends { readonly effort: string }>(rows: readonly T[]): readonly T[] =>
     wanted === null ? rows : rows.filter((row): boolean => wanted.includes(row.effort));
-  const lastStop = containedPath(root, ".nen/last-stop.json");
+  const stopPath = containedPath(root, ".nen/last-stop.json");
+  const lastStop = stopPath === null ? null : readJsonArtifact(stopPath, ".nen/last-stop.json", warn);
+  const stop = parseMarker(lastStop);
+  const proof = options.lane === null
+    ? null
+    : readJsonArtifact(proofPath(root, options.lane), proofRelativePath(options.lane), warn);
+  const proofRecord = proof as Record<string, unknown> | null;
   const branch = readBranch(seams, root);
   return {
     contract: DATA_CONTRACT,
@@ -606,13 +614,10 @@ export function assembleData(
     files: readFiles(seams, root, options.base, options.tiers),
     evidence: evidenceRows(),
     coverage: readCoverage(root, options.lane, warn),
-    proof:
-      options.lane === null
-        ? null
-        : readJsonArtifact(proofPath(root, options.lane), proofRelativePath(options.lane), warn),
+    // Legacy artifacts are read in place. The new report carries the current ids.
+    proof: proofRecord?.["contract"] === LEGACY_STATE_IDS.proof ? { ...proofRecord, contract: PROOF_CONTRACT } : proof,
     phases: keep(readPhaseLedgers(ledgerDirs(common(), root, "phases"), warn)),
-    /* c8 ignore next -- containedPath cannot reject a literal relative path */
-    lastStop: lastStop === null ? null : readJsonArtifact(lastStop, ".nen/last-stop.json", warn),
+    lastStop: stop.ok ? stop.marker : lastStop,
     usage: keep(readUsageLedgers(ledgerDirs(common(), root, "usage"), warn)),
     sessions: keep(readSessionLedgers(ledgerDirs(common(), root, "sessions"), warn)),
   };
@@ -684,7 +689,8 @@ export function readUsageLedgers(source: LedgerSource, warn: (line: string) => v
     const display = `${where}/${name}`;
     const doc = readJsonArtifact(join(dir, name), display, warn) as { contract?: unknown; effort?: unknown; entries?: unknown } | null;
     if (doc === null) continue;
-    if (doc.contract !== USAGE_CONTRACT || typeof doc.effort !== "string" || !Array.isArray(doc.entries)) {
+    // Keep earlier usage ledgers readable when assembling a fresh report.
+    if ((doc.contract !== USAGE_CONTRACT && doc.contract !== LEGACY_STATE_IDS.usage) || typeof doc.effort !== "string" || !Array.isArray(doc.entries)) {
       warn(`${display}: not a '${USAGE_CONTRACT}' ledger -- skipped`);
       continue;
     }
@@ -718,7 +724,8 @@ export function readPhaseLedgers(source: LedgerSource, warn: (line: string) => v
     const display = `${where}/${name}`;
     const doc = readJsonArtifact(join(dir, name), display, warn) as { contract?: unknown; effort?: unknown; phases?: unknown } | null;
     if (doc === null) continue;
-    if (doc.contract !== PHASE_CONTRACT || typeof doc.effort !== "string" || !Array.isArray(doc.phases)) {
+    // Keep earlier phase ledgers readable when assembling a fresh report.
+    if ((doc.contract !== PHASE_CONTRACT && doc.contract !== LEGACY_STATE_IDS.phase) || typeof doc.effort !== "string" || !Array.isArray(doc.phases)) {
       warn(`${display}: not a '${PHASE_CONTRACT}' ledger -- skipped`);
       continue;
     }
@@ -790,7 +797,8 @@ function readSessionDir(dir: string, where: string, warn: (line: string) => void
     const display = `${where}/${name}`;
     const doc = readJsonArtifact(join(dir, name), display, warn, readSessionLedgerText) as { contract?: unknown; effort?: unknown; entries?: unknown } | null;
     if (doc === null) continue;
-    if (doc.contract !== SESSION_CONTRACT || typeof doc.effort !== "string" || !Array.isArray(doc.entries)) {
+    // Keep earlier session ledgers readable when assembling a fresh report.
+    if ((doc.contract !== SESSION_CONTRACT && doc.contract !== LEGACY_STATE_IDS.session) || typeof doc.effort !== "string" || !Array.isArray(doc.entries)) {
       warn(`${display}: not a '${SESSION_CONTRACT}' ledger -- skipped`);
       continue;
     }

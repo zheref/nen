@@ -90,6 +90,12 @@ describe("nen commit check --require-proof", () => {
     expect(run.err).toEqual([]);
   });
 
+  it("accepts a legacy proof for the current tree and reports it as v1", async () => {
+    const run = await check(["check", "--require-proof", "web", "--json"], { proof: { contract: "nen.shu.proof/v0.1" } });
+    expect(run.code).toBe(0);
+    expect(JSON.parse(run.out.join("\n"))).toMatchObject({ proof: { contract: "nen.shu.proof/v1" }, ok: true });
+  });
+
   it("publishes one document with a pinned key order", async () => {
     const run = await check(["check", "--require-proof", "web", "--json"]);
     const report = JSON.parse(run.out.join("\n")) as Record<string, unknown>;
@@ -159,7 +165,7 @@ describe("nen commit check --require-proof", () => {
       proof: { contract: "nen.shu.proof/v9.9" } as Proof,
     });
     expect(other.code).toBe(1);
-    expect(other.err.join("\n")).toContain("this release reads 'nen.shu.proof/v0.1'");
+    expect(other.err.join("\n")).toContain("this release reads 'nen.shu.proof/v1'");
 
     const red = await check(["check", "--require-proof", "web"], { proof: { exitCode: 1 } as Proof });
     expect(red.code).toBe(1);

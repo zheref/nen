@@ -12,7 +12,7 @@
 //
 // THE ANSWER BELONGS TO A RESOLUTION THAT EXISTS: a missing record is a failure (exit 1,
 // naming the path), never a created file. A record that is not JSON, not an object, not
-// a `nen.direct.resolve/v0.1` document, or one whose `effortId` is not the id asked for
+// a `nen.direct.resolve/v1` document, or one whose `effortId` is not the id asked for
 // (a copied or stale record under this name) is refused the same way and never rewritten.
 // The read, the edit and the write happen under the ledger lock (../ledger/lock.ts) and
 // the write replaces the file by rename, so two answers, or an answer racing a new
@@ -23,6 +23,7 @@
 // EXIT CODES (docs/USAGE.md, "Exit codes"): 0 answered, 1 a missing or unreadable
 // record, 2 a missing flag, an answer that is not one of the two, or a refused --record.
 
+import { LEGACY_STATE_IDS } from "../schema/legacy-state-ids.js";
 import { existsSync, readFileSync } from "node:fs";
 import { requireRepoFlag, requireValue, VerbUsageError, type CommandContext } from "../cli/command.js";
 import { assertRepoRoot } from "../repo/root.js";
@@ -32,7 +33,7 @@ import { legacyLine, locateEffortLedger, resolveEffortHome } from "../ledger/hom
 import { assertRecordContained, recordPath, writeRecord } from "./record.js";
 import { RESOLVE_CONTRACT } from "./resolve-verb.js";
 
-export const ANSWER_CONTRACT = "nen.direct.answer/v0.1";
+export const ANSWER_CONTRACT = "nen.direct.answer/v1";
 
 /** The picker's two outcomes. */
 export const ANSWERS: readonly string[] = ["continue", "stop"];
@@ -69,13 +70,14 @@ export function runAnswer(context: CommandContext): number {
     }
     if (typeof document !== "object" || document === null || Array.isArray(document)) return "is not a JSON object";
     const record = document as Record<string, unknown>;
-    if (record["contract"] !== RESOLVE_CONTRACT) {
+    // Accept a legacy on-disk resolution. The answer write upgrades its id.
+    if (record["contract"] !== RESOLVE_CONTRACT && record["contract"] !== LEGACY_STATE_IDS.directResolve) {
       return `is not a ${RESOLVE_CONTRACT} record (contract: ${JSON.stringify(record["contract"] ?? null)})`;
     }
     if (record["effortId"] !== id) {
       return `records the effort ${JSON.stringify(record["effortId"] ?? null)}, not '${id}'`;
     }
-    writeRecord(home.base, path, { ...record, decision });
+    writeRecord(home.base, path, { ...record, contract: RESOLVE_CONTRACT, decision });
     return null;
   }, { warn: context.io.err });
   if (refused !== null) {

@@ -39,6 +39,6 @@ export function changedLanes(context: CommandContext, root: string): number {
   const covered = new Set(selected.flatMap(lane => lane.paths));
   const uncovered = paths.filter(path => !covered.has(path));
   const undeclared = Object.values(project.lanes).filter(lane => !lane.paths?.length).map(lane => lane.name);
-  emit(context.io, context.json, { contract: "nen.shu.changed/v0.1", base, paths, selected, uncovered, undeclared, executed: false }, [...selected.map(row => `selected ${plainLine(row.lane)}: ${row.paths.map(plainLine).join(", ")}`), ...uncovered.map(path => `uncovered: ${plainLine(path)}`), ...undeclared.map(lane => `undeclared: ${plainLine(lane)}`), "selection only: no lane executed"]);
+  emit(context.io, context.json, { contract: "nen.shu.changed/v1", base, paths, selected, uncovered, undeclared, executed: false }, [...selected.map(row => `selected ${plainLine(row.lane)}: ${row.paths.map(plainLine).join(", ")}`), ...uncovered.map(path => `uncovered: ${plainLine(path)}`), ...undeclared.map(lane => `undeclared: ${plainLine(lane)}`), "selection only: no lane executed"]);
   return 0;
 }

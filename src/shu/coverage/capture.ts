@@ -38,6 +38,7 @@
 // are gathered by ../capture-provenance.ts and handed in; this module hashes
 // and compares, and touches neither a filesystem nor a subprocess.
 
+import { LEGACY_STATE_IDS } from "../../schema/legacy-state-ids.js";
 import { createHash } from "node:crypto";
 
 /**
@@ -50,7 +51,7 @@ export const CAPTURE_LIMITS =
   "Not caught: a change to an IGNORED file; an edit made during the run and undone byte for byte before the reuse; the contents of a NESTED untracked repository (it counts only as present); a difference a clean filter or end-of-line normalisation hides from 'git diff'; an exec-bit change under core.fileMode=false; and two edits to a non-UTF-8 text file that differ only in bytes UTF-8 cannot decode.";
 
 /** The sidecar's own contract name. */
-export const CAPTURE_CONTRACT = "nen.shu.coverage-capture/v0.1";
+export const CAPTURE_CONTRACT = "nen.shu.coverage-capture/v1";
 
 /** Where the sidecars live, repo-relative, `/`-separated. */
 export const CAPTURE_DIRECTORY = ".nen/coverage-capture";
@@ -151,7 +152,8 @@ export function parseSidecar(text: string): CaptureSidecar | string {
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return "it is not an object";
   const value = raw as Record<string, unknown>;
-  if (value["contract"] !== CAPTURE_CONTRACT) return `its contract is not '${CAPTURE_CONTRACT}'`;
+  // Legacy sidecars still have to prove the freshness of their coverage artifacts.
+  if (value["contract"] !== CAPTURE_CONTRACT && value["contract"] !== LEGACY_STATE_IDS.coverageCapture) return `its contract is not '${CAPTURE_CONTRACT}'`;
   for (const key of ["lane", "verb", "head", "startedAt", "fingerprint"]) {
     if (typeof value[key] !== "string") return `its '${key}' is not a string`;
   }
@@ -164,7 +166,7 @@ export function parseSidecar(text: string): CaptureSidecar | string {
   if (!Array.isArray(artifacts) || !artifacts.every(wellFormed)) {
     return "its 'artifacts' is not a list of { path, sha256 }";
   }
-  return value as unknown as CaptureSidecar;
+  return { ...(value as unknown as CaptureSidecar), contract: CAPTURE_CONTRACT };
 }
 
 /** Why a capture cannot be reused. Every applicable reason is collected. */

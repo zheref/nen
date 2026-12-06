@@ -48,7 +48,7 @@ describe("nen tests map", () => {
     expect(result.code).toBe(1);
     const report = JSON.parse(result.out) as Record<string, unknown> & { criteria: { id: string; count: number; status: string }[]; counts: { tests: number } };
     expect(Object.keys(report)).toEqual(["contract", "verdict", "mode", "issueBody", "issue", "testReports", "beforeReports", "criteria", "unrequested", "foreign", "loadFailures", "duplicates", "unrecognised", "counts", "blocking", "reason"]);
-    expect(report.contract).toBe("nen.tests.map/v0.1");
+    expect(report.contract).toBe("nen.tests.map/v1");
     expect(report.criteria.map((row) => [row.id, row.status, row.count])).toEqual([
       ["AC-1", "mapped", 1],
       ["AC-2", "unmapped", 0],
