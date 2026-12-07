@@ -303,7 +303,11 @@ nen schema check --repo .
 ```
 
 Expect a 1.x version that meets the minimum, a satisfied Nen dependency and
-no schema failures. Run the consumer's tests and readiness checks as well.
+no schema failures. For example, Nen 1.0.0 satisfies a minimum of `"1.0"`
+but is [behind a pin of `"v1.1.0"`](#behind-the-pinned-ref). In that case
+`nen shu tools` reports `BEHIND` and exits 7 if all tools are satisfied.
+Select the verified 1.1.0 binary on `PATH` and rerun the checks to confirm
+the pinned build. Run the consumer's tests and readiness checks as well.
 
 **Rollback.** Revert the migration PR as a unit through review. Restore the
 previous binary and any matching plugin version, then repeat the checks and
