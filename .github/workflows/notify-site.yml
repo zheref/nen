@@ -1,0 +1,117 @@
+# notify-site — tell the Bankai site that a release was published here, so its
+# sources refresh starts now instead of at its next poll (zheref/nen#660).
+#
+# The receiver is zheref/bankai-site's .github/workflows/sources-refresh.yml,
+# which already declares `repository_dispatch: types: [source-released]`. This
+# file is only the sender. The credential is the maintainer's ruling
+# R-2026-11-17-03: a dedicated GitHub App under the persona Jiraiya, Contents
+# read and write and nothing else, installed on zheref/bankai-site ONLY. Its id
+# and key are the secrets JIRAIYA_APP_ID and JIRAIYA_APP_PRIVATE_KEY of this
+# repository's ENVIRONMENT `bankai-site-notify`, never repository secrets. The
+# maintainer restricts that environment to `v*` tags; nothing in this file can
+# set or check that rule. The job names the environment below. Until those
+# secrets exist, every published release fails this run on purpose, saying the
+# site was not notified (the release itself is never touched: this workflow
+# holds no GITHUB_TOKEN permission at all).
+#
+# WHY A WORKFLOW OF ITS OWN, NOT A JOB OF release-assets.yml: that workflow also
+# runs on tag pushes and by hand, its build job queues on the self-hosted macOS
+# pool, and a red notify job would read as a failed asset upload on the same
+# run. Here a notify failure is its own red run and the assets are unaffected.
+#
+# PRERELEASES AND DRAFTS: GitHub fires `published` for a prerelease too, so
+# every step carries the draft/prerelease guard. The guard sits on the steps,
+# not the job, because src/ci/runner-policy.test.ts requires every job's `if:`
+# to be exactly the canonical-repository binding. A prerelease therefore runs a
+# green job with every step skipped and sends nothing.
+#
+# A PRERELEASE PROMOTED LATER to a full release fires `released`, never
+# `published` again, so it is NOT notified here; the site's daily fallback poll
+# (or a manual run of its sources refresh) picks it up. Adding `released` to the
+# trigger would double-send every ordinary release, which fires both
+# `published` and `released`. So: at most one notification per release, from
+# its one publication.
+#
+# PAYLOAD: event_type source-released, with `client_payload` {repository, tag}
+# for traceability on the receiving run. The receiver reads no client_payload
+# field today (it lists the latest published releases itself), so the payload
+# cannot steer it. The tag name is attacker-influenced text: it reaches the
+# script only through `env:` and jq's --arg, never inside the script body.
+name: notify-site
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+# One run per release tag at a time; a second publication of the same tag waits
+# instead of racing. Never cancel a dispatch half-sent.
+concurrency:
+  group: notify-site-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: notify the Bankai site
+    if: github.repository == 'zheref/nen'
+    runs-on: ubuntu-latest
+    # The two secrets belong in this environment only; the maintainer
+    # restricts it to v* tags.
+    environment: bankai-site-notify
+    timeout-minutes: 5
+    steps:
+      # The secrets' VALUES never enter this script: each expression is "true"
+      # or "false". It cannot tell an environment secret from a repository
+      # secret of the same name, so it says only that they are set.
+      - name: Require the Jiraiya App credential
+        if: github.event.release.draft == false && github.event.release.prerelease == false
+        env:
+          HAS_APP_ID: ${{ secrets.JIRAIYA_APP_ID != '' }}
+          HAS_APP_PRIVATE_KEY: ${{ secrets.JIRAIYA_APP_PRIVATE_KEY != '' }}
+        shell: bash
+        run: |
+          missing=""
+          [ "$HAS_APP_ID" = true ] || missing="JIRAIYA_APP_ID"
+          [ "$HAS_APP_PRIVATE_KEY" = true ] || missing="${missing:+$missing and }JIRAIYA_APP_PRIVATE_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error title=Bankai site not notified::Not set in this repository's bankai-site-notify environment: $missing. So the Bankai site was NOT notified of this release; the release itself stays published."
+            exit 1
+          fi
+          echo "JIRAIYA_APP_ID and JIRAIYA_APP_PRIVATE_KEY are set."
+
+      # Scoped to one repository of one owner (AC-4) and narrowed to contents
+      # write, the only permission a repository_dispatch needs.
+      - name: Mint a token for zheref/bankai-site only
+        id: token
+        if: github.event.release.draft == false && github.event.release.prerelease == false
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.JIRAIYA_APP_ID }}
+          private-key: ${{ secrets.JIRAIYA_APP_PRIVATE_KEY }}
+          owner: zheref
+          repositories: bankai-site
+          permission-contents: write
+
+      - name: Send source-released to zheref/bankai-site
+        if: github.event.release.draft == false && github.event.release.prerelease == false
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          payload="$(jq -n --arg repository "$SOURCE_REPOSITORY" --arg tag "$RELEASE_TAG" \
+            '{event_type: "source-released", client_payload: {repository: $repository, tag: $tag}}')"
+          if ! response="$(printf '%s' "$payload" | gh api --method POST repos/zheref/bankai-site/dispatches --input - 2>&1)"; then
+            echo "::error title=Bankai site not notified::zheref/bankai-site refused the source-released dispatch, so the Bankai site was NOT notified of this release. The release itself stays published."
+            printf '%s\n' "$response"
+            exit 1
+          fi
+          printf 'Sent source-released for %s %s to zheref/bankai-site.\n' "$SOURCE_REPOSITORY" "$RELEASE_TAG"
+
+      - name: Say the site was not notified when the token was refused
+        if: failure() && steps.token.outcome == 'failure'
+        shell: bash
+        run: echo "::error title=Bankai site not notified::The Jiraiya App token was refused (is the App installed on zheref/bankai-site?), so the Bankai site was NOT notified of this release. The release itself stays published."
