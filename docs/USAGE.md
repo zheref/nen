@@ -266,14 +266,52 @@ and live report data and graphs use the current schema ids.
 
 ### Upgrading a consumer to Nen 1.0
 
-Use one PR to set `dependency.minimum` to `"1.0"`, set `dependency.pinned_ref` to `"v1.0.0"`,
-and refresh the bootstrap pins for that release. Change the Nen `$schema` values in
-`nen/contract.json`, `nen/workflow.json`, `nen/decisions.json`, and any prose lint
-rules file to their `/v1` ids. Update the versioned `contract` field in
-`nen/decisions.json` if present. For `nen/gates.json`, add
-`"$schema": "nen.gates/v1"` and keep the required integer `"version": 1`.
-Update consumers of Nen output to expect the current ids, then check the
-same PR with `nen shu tools` and `nen schema check` using the 1.0 binary.
+**Already on 1.x?** A `dependency.minimum` of `"1.0"` accepts any 1.x build.
+`dependency.pinned_ref` selects the exact build for a fresh install. Patch
+releases correct defects. Minor releases can add optional features while
+preserving existing defaults. Raise the minimum before relying on a new
+feature. Changing documented arguments, exit codes, configuration keys or
+required output fields in an incompatible way requires a new major release.
+
+**Moving from 0.x?** Record the current pins, checksums and verified binary
+path for rollback. Nen 1.x refuses a 0.x minimum. On a shared Hatsu machine,
+set `HATSU_NEN_GLOBAL=0` before starting the session and put each checkout's
+verified binary first on its own `PATH`. The [joint Hatsu and Nen guide](https://github.com/zheref/hatsu/blob/main/docs/UPGRADING-TO-1.md)
+also covers plugin pins and generated files.
+
+1. **Prepare the base branch.** Readiness checks read the base branch's
+   `nen/gates.json`. If it lacks `"$schema": "nen.gates/v1"`, add that field
+   alongside the integer `"version": 1`. Preserve the reviewer policy and 0.x
+   pin. Validate with the existing toolchain and merge this PR separately.
+   Skip this step if the base already has both fields.
+2. **Migrate from that base.** Set `dependency.minimum` to `"1.0"` and
+   `dependency.pinned_ref` to a [published 1.x release](https://github.com/zheref/nen/releases),
+   such as `"v1.1.0"`. Verify the bootstrap script digest and refresh each
+   platform checksum from the release's `SHA256SUMS`. Update the Nen
+   `$schema` values in `nen/contract.json`, `nen/workflow.json`,
+   `nen/decisions.json` and any prose lint rules file to their `/v1` ids
+   where present. Update the `contract` field in `nen/decisions.json` and
+   readers of versioned Nen output where applicable. Keep both gates fields.
+
+From the consumer root, run these checks with the verified 1.x binary
+before merging the migration PR.
+
+```sh
+nen --version
+nen shu tools --repo .
+nen schema check --repo .
+```
+
+Expect a 1.x version that meets the minimum, a satisfied Nen dependency and
+no schema failures. For example, Nen 1.0.0 satisfies a minimum of `"1.0"`
+but is [behind a pin of `"v1.1.0"`](#behind-the-pinned-ref). In that case
+`nen shu tools` reports `BEHIND` and exits 7 if all tools are satisfied.
+Select the verified 1.1.0 binary on `PATH` and rerun the checks to confirm
+the pinned build. Run the consumer's tests and readiness checks as well.
+
+**Rollback.** Revert the migration PR as a unit through review. Restore the
+previous binary and any matching plugin version, then repeat the checks and
+tests. The gates annotation can stay if the previous toolchain accepts it.
 
 **The list is derived from the code, not chosen from it.** It is held to the
 binary by `src/cli/usage-contracts.test.ts`, which has no registry of its own to
