@@ -474,17 +474,42 @@ describe("--models", () => {
     expect(json(antigravity)["modelMapped"]).toEqual([]);
   });
 
-  it("names an alias outside antigravity's documented set without failing", async () => {
+  it("refuses a lead-only alias before writing any Antigravity files, then uses the persona override", async () => {
     const out = tempDir();
-    const economy = tempDir();
-    writeFileSync(join(economy, "cheap.md"), "---\nname: cheap\ndescription: Cheap.\nmodel: economy\n---\n\nCheap.\n");
-    const result = await capture([
-      "surface", "mirror", "generate", "--source", SKILLS, "--agents", economy, "--surface", "antigravity", "--out", out,
-      "--models", join(PACKS, "workflow.json"), "--json",
-    ]);
-    expect(result.code).toBe(0);
-    expect(json(result)["undocumentedAliases"]).toEqual(["cheap: flash_lite"]);
-    expect(readFileSync(join(out, "agents", "cheap.md"), "utf8")).toContain("model: flash_lite");
+    const path = join(tempDir(), "workflow.json");
+    const agents = tempDir();
+    writeFileSync(join(agents, "review.md"), "---\nname: review\ndescription: Review.\nmodel: opus\n---\nReview.\n");
+    writeFileSync(join(agents, "worker.md"), "---\nname: worker\ndescription: Work.\nmodel: fast\n---\nWork.\n");
+    const argv = (verb: string): string[] => [
+      "surface", "mirror", verb, "--source", SKILLS, "--agents", agents, "--surface", "antigravity", "--out", out,
+      "--models", path, "--json",
+    ];
+    const lead = { deep: "gemini-pro-orchestrator-neon", fast: "gemini-4-hydrogen", frontier: "gemini-4-carbon" };
+    const configure = (persona?: Record<string, string>): void => {
+      writeFileSync(path, JSON.stringify({ models: { claude: { deep: "opus" }, antigravity: { ...lead, persona } } }));
+    };
+    configure();
+    const refused = await capture(argv("generate"));
+    expect(refused.code).toBe(2);
+    expect(refused.err.join("\n")).toMatch(/models\.antigravity\.deep.*gemini-pro-orchestrator-neon.*persona\.deep/);
+    expect(readdirSync(out)).toEqual([]);
+    configure({ deep: "pro" });
+    const partial = await capture(argv("generate"));
+    expect(partial.code).toBe(2);
+    expect(partial.err.join("\n")).toContain("gemini-4-hydrogen");
+    expect(readdirSync(out)).toEqual([]);
+    configure({ deep: "pro", fast: "flash" });
+    const generated = await capture(argv("generate"));
+    expect(generated.code).toBe(0);
+    expect(json(generated)["undocumentedAliases"]).toEqual([]);
+    expect(readFileSync(join(out, "agents", "review.md"), "utf8")).toContain("model: pro\n");
+    expect(readFileSync(join(out, "agents", "worker.md"), "utf8")).toContain("model: flash\n");
+    expect((await capture(argv("check"))).code).toBe(0);
+    configure({ deep: "inherit", fast: "flash" });
+    expect((await capture(argv("check"))).code).toBe(1);
+    configure({ deep: "neon" });
+    expect((await capture(argv("check"))).code).toBe(2);
+    expect(readFileSync(join(out, "agents", "review.md"), "utf8")).toContain("model: pro\n");
   });
 
   it("gives codex the [agents] fragment and one TOML persona apiece, dropping inherit with a line", async () => {

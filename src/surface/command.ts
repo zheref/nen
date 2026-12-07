@@ -204,6 +204,9 @@ ${SURFACE_LIST}
                               the target alias; 'inherit' is carried where the
                               surface documents it and dropped (named)
                               elsewhere; anything else is refused by pointer.
+                              Antigravity uses models.antigravity.persona.<tier>
+                              before the lead alias. Only inherit, flash and pro
+                              are valid agent keys (exit 2 on invalid values).
                               Codex also gets config.toml.fragment
                               (default_subagent_model = the 'fast' alias) and
                               one agents/<name>.toml per persona.

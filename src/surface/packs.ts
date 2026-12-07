@@ -695,6 +695,8 @@ export function renderRules(rule: RulesRule, source: RulesSource, marker: string
 export interface ModelMaps {
   /** `models.<surface>`: tier -> the TARGET surface's alias. */
   readonly target: Readonly<Record<string, string>>;
+  /** Optional per-tier loader values. Source lookup always uses the lead map. */
+  readonly persona?: Readonly<Record<string, string>>;
   /** The target surface's name, for a pointer. */
   readonly surface: string;
   /**
@@ -737,7 +739,7 @@ export function readModelMaps(path: string, surface: string, sourceSurface: stri
       `--models '${path}' declares no 'models.${surface}' -- the tier-to-alias map this surface's personas are rewritten through. Known surfaces in the file: ${known.join(", ") || "(none)"}.`,
     );
   }
-  return { target, surface, source: policy.surfaces[sourceSurface] ?? null, sourceSurface, known, surfaces: policy.surfaces };
+  return { target, surface, persona: policy.persona[surface] ?? {}, source: policy.surfaces[sourceSurface] ?? null, sourceSurface, known, surfaces: policy.surfaces };
 }
 
 export interface ModelRewrite {
@@ -832,10 +834,15 @@ export function rewriteModel(
       mappedToInherit: tier,
     };
   }
-  const alias = maps.target[tier];
+  const alias = maps.persona && Object.hasOwn(maps.persona, tier) ? maps.persona[tier] : maps.target[tier];
   /* c8 ignore next 3 -- resolveTier returns only a key of the target map */
   if (alias === undefined) {
     throw new SurfacePackError(`'${relative}': tier '${tier}' has no 'models.${row.surface}.${tier}'.`);
+  }
+  if (row.agentModelMap && row.modelAliases !== null && !row.modelAliases.includes(alias)) {
+    throw new SurfacePackError(
+      `'${relative}': models.${row.surface}.${tier} resolves to '${alias}', which the agent loader rejects. Set models.${row.surface}.persona.${tier} to one of ${row.modelAliases.join(", ")}.`,
+    );
   }
   const rewritten = entries.map((candidate): FrontmatterEntry =>
     candidate === entry ? { key: "model", lines: [`model: ${alias}`] } : candidate,

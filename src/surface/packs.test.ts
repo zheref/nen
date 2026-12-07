@@ -424,13 +424,12 @@ describe("models", () => {
     expect(dropped.entries).toEqual([]);
   });
 
-  it("refuses an unresolvable value by pointer, and names an alias outside the documented set", () => {
+  it("refuses an unresolvable value by pointer, and refuses an alias outside the documented set", () => {
     expect(() => rewriteModel(row("antigravity"), maps("antigravity"), entries("---\nmodel: gigantic\n---\n"), "x.md")).toThrow(
       /'x\.md' says 'model: gigantic'/,
     );
-    const economy = rewriteModel(row("antigravity"), maps("antigravity"), entries("---\nmodel: haiku\n---\n"), "x.md");
-    expect(economy.alias).toBe("flash_lite");
-    expect(economy.undocumentedAlias).toBe("flash_lite");
+    expect(() => rewriteModel(row("antigravity"), maps("antigravity"), entries("---\nmodel: haiku\n---\n"), "x.md"))
+      .toThrow(/models\.antigravity\.economy.*flash_lite/);
     expect(rewriteModel(row("antigravity"), maps("antigravity"), entries("---\nmodel: opus\n---\n"), "x.md")).toMatchObject({ alias: "pro", undocumentedAlias: null });
   });
 

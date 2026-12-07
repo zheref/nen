@@ -49,6 +49,7 @@
 // A `$`-PREFIXED KEY IS GENERALLY METADATA (`$comment`, for example) and
 // preserved by `raw` -- the same convention every loader in this family follows.
 
+import { findSurface } from "../surface/rules.js";
 import { checkNenSchema } from "./schema-id.js";
 import {
   describeValue,
@@ -571,6 +572,8 @@ export interface ModelsPolicy {
   readonly rule: string | null;
   /** surface -> tier -> the alias. BOTH levels are an open key space. */
   readonly surfaces: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** Loader overrides are separate so routing and branch policies see only lead aliases. */
+  readonly persona: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** role -> tier name. */
   readonly roles: Readonly<Record<string, string>>;
   readonly raw: Readonly<Record<string, unknown>>;
@@ -782,7 +785,7 @@ export function defaultWorkflow(): Workflow {
     notifications: { rungs: DEFAULT_RUNGS, sound: DEFAULT_SOUND, turn: DEFAULT_TURN, raw: empty },
     commits: { allowedAttributionTrailers: [], forbiddenTrailers: [], runTrailer: null, subjectCase: null, bodyMaxLineLength: null, stripInjected: [], raw: empty },
     monitor: { maxCycles: DEFAULT_MAX_CYCLES, pollSeconds: DEFAULT_POLL_SECONDS, localSlotFrees: DEFAULT_LOCAL_SLOT_RULE, localSlotFreesDeclared: false, raw: empty },
-    models: { rule: null, surfaces: emptyRecord(), roles: emptyRecord(), raw: empty },
+    models: { rule: null, surfaces: emptyRecord(), persona: emptyRecord(), roles: emptyRecord(), raw: empty },
     review: { scopes: emptyRecord<ReviewScope>(), excludedPersonas: [], raw: empty },
     profile: { default: DEFAULT_PROFILE, allowed: PROFILE_NAMES, raw: empty },
     release: { unitPaths: null, raw: empty },
@@ -2401,31 +2404,43 @@ export function describeIdle(idle: IdlePolicy): string {
 }
 
 /**
- * `models` -- an OPEN map at both levels, validated for TYPE and nothing else.
- *
- * `rule` and `roles` are the two keys nen names; every other key is a SURFACE,
- * and a surface's keys are TIERS. Both are the ecosystem's vocabulary rather
- * than nen's -- which is why no near-miss refusal runs here and no tier name is
- * written down anywhere in this file. What IS checked is that every leaf is a
- * string, because a leaf is an alias a caller pastes into a subagent's model
- * field, and an object there is a caller reading `[object Object]`.
+ * Surfaces and tiers are open names. A surface that maps tiers into a
+ * closed set of agent keys may also declare a partial `persona` map. Keep
+ * those values out of surfaces, including when the alias is shared by tiers.
  */
 export function parseModels(path: string, value: unknown): ModelsPolicy {
   if (value === undefined || value === null) {
-    return { rule: null, surfaces: emptyRecord(), roles: emptyRecord(), raw: {} };
+    return { rule: null, surfaces: emptyRecord(), persona: emptyRecord(), roles: emptyRecord(), raw: {} };
   }
   const raw = requireRecord(path, "models", value);
   const surfaces = emptyRecord<Readonly<Record<string, string>>>();
+  const persona = emptyRecord<Readonly<Record<string, string>>>();
   for (const [name, entry] of Object.entries(raw)) {
     if (name.startsWith("$") || name === "rule" || name === "roles") continue;
     const pointer = `models.${name}`;
     const perSurface = requireRecord(path, pointer, entry);
     const tiers = emptyRecord<string>();
+    const row = findSurface(name);
+    const allowed = row?.agentModelMap ? row.modelAliases : null;
     for (const [tier, alias] of Object.entries(perSurface)) {
+      if (tier === "persona" && allowed !== null) continue;
       if (tier.startsWith("$")) continue;
       tiers[tier] = requireString(path, `${pointer}.${tier}`, alias);
     }
     surfaces[name] = tiers;
+    if (allowed !== null && Object.hasOwn(perSurface, "persona")) {
+      const overrides = requireRecord(path, `${pointer}.persona`, perSurface["persona"]);
+      const keys = emptyRecord<string>();
+      for (const [tier, key] of Object.entries(overrides)) {
+        if (tier.startsWith("$")) continue;
+        const at = `${pointer}.persona.${tier}`;
+        if (!Object.hasOwn(tiers, tier)) throw new SchemaError(path, at, `no matching tier '${pointer}.${tier}'`);
+        const model = requireString(path, at, key);
+        if (!allowed.includes(model)) throw new SchemaError(path, at, `expected one of ${allowed.join(", ")}, got '${model}'`);
+        keys[tier] = model;
+      }
+      persona[name] = keys;
+    }
   }
   const rolesRaw = raw["roles"];
   const roles = emptyRecord<string>();
@@ -2438,6 +2453,7 @@ export function parseModels(path: string, value: unknown): ModelsPolicy {
   return {
     rule: optionalString(path, "models.rule", raw["rule"]),
     surfaces,
+    persona,
     roles,
     raw,
   };
