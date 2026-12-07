@@ -545,7 +545,7 @@ export const SURFACES: readonly SurfaceRow[] = [
       warnSetting: CODEX_PROJECT_DOC_SETTING,
       source: "https://learn.chatgpt.com/docs/agent-configuration/agents-md",
       caveat:
-        "AGENTS.md is read as plain prose by more than this surface: Cursor and Antigravity read it at any level, and Claude Code (v2.1.277+) reads it when the consumer has no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md at or above the root -- so a consumer rendering another surface beside this one loads the canon twice there unless it keeps a CLAUDE.md. The Claude Code setting that reads both files is honoured in user and managed scope only and cannot ship in a repository. This surface stops reading project documents at project_doc_max_bytes (32 KiB by default)",
+        "AGENTS.md is read as plain prose by more than this surface: Grok Build and Antigravity read it at any level, and Claude Code (v2.1.277+) reads it when the consumer has no CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md at or above the root -- so a consumer rendering another surface beside this one loads the canon twice there unless it keeps a CLAUDE.md. The Claude Code setting that reads both files is honoured in user and managed scope only and cannot ship in a repository. This surface stops reading project documents at project_doc_max_bytes (32 KiB by default)",
     },
     descriptionBudget: CODEX_DESCRIPTION_BUDGET,
     descriptionBudgetSource: MEASURED,
@@ -591,7 +591,7 @@ export const SURFACES: readonly SurfaceRow[] = [
     agentToml: null,
     // *Configuration fields*, read 2026-10-21: `readonly` -- "If `true`, the
     // subagent runs with restricted write permissions (no file edits, no
-    // state-changing shell commands)", default `false`. Cursor forum thread
+    // state-changing shell commands)", default `false`. Grok Build forum thread
     // 173787 (open, staff-acknowledged 2026-10-16) reports the key is NOT
     // applied to a subagent shipped inside a plugin; a project's own
     // .cursor/agents/ file honours it.

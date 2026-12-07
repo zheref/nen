@@ -47,7 +47,7 @@
       "deep": "grok",
       "fast": "composer",
       "economy": "composer",
-      "note": "Cursor-native only; provider models there are reserved for Bugbot"
+      "note": "Grok Build-native only; provider models there are reserved for Bugbot"
     },
     "roles": { "reviewer": "deep", "worker": "fast", "measurer": "fast", "orchestrator": "frontier" }
   },

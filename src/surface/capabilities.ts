@@ -4,7 +4,7 @@
 // WHY A TABLE. Eight skills in the consumer plugin branch by hand on which
 // picker, subagent and hook primitive a surface has, and every one of them
 // carries the answer as prose that was true the day it was written. Codex and
-// Cursor both shipped a Stop hook after the prose said they had none. A row
+// Grok Build both shipped a Stop hook after the prose said they had none. A row
 // here is a fact with a citation; a caller reads it and branches on data.
 //
 // FACTS READ 2026-09-19 AND RE-READ 2026-09-20 (zheref/nen#227), each row's
@@ -170,7 +170,7 @@ export const CAPABILITIES: readonly SurfaceCapabilities[] = [
     artifact: false,
     notify: false,
     permissionsFile: ".cursor/cli.json (permissions.allow / permissions.deny)",
-    agentModelKey: "model (inherit, the default, or a Cursor model id; the mirror writes inherit for every persona -- a tier alias from models.cursor is not a documented id)",
+    agentModelKey: "model (inherit, the default, or a Grok Build model id; the mirror writes inherit for every persona -- a tier alias from models.cursor is not a documented id)",
     hookEvents: ["sessionStart", "sessionEnd", "preToolUse", "postToolUse", "beforeShellExecution", "afterShellExecution", "afterFileEdit", "stop"],
     // A plain .md under .cursor/rules is ignored; "Keep rules under 500 lines" is advice, not a limit.
     rulesFile: ".cursor/rules/<name>.mdc",
