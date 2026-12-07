@@ -1,3 +1,0 @@
-### Added
-
-- `.github/workflows/notify-site.yml`: publishing a release (not a draft or a prerelease) sends one `source-released` dispatch to `zheref/bankai-site`, so the site's sources refresh starts at once instead of at its next poll. The token is minted from the Jiraiya GitHub App for that one repository with contents write only. The secrets `JIRAIYA_APP_ID` and `JIRAIYA_APP_PRIVATE_KEY` live in the GitHub Environment `bankai-site-notify` (restricted to `v*` tags), never as repository secrets; while either is unset, or the token or dispatch is refused, the run fails saying the site was not notified and the release stays published (#660).
