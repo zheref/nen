@@ -257,8 +257,8 @@ repository's `maintained_tools` entry, read back by `nen canon pin` and
 moved by `nen canon pin --write <tag>` (one value, every other byte kept) -- and
 `--source`/`--ref` default to it. A hand-written file where canon must land
 refuses the whole run before anything is written; `check` is the CI half and
-fails on a mirror that is missing, orphaned, stale or hand-edited on any
-surface:
+fails on a mirror that is missing, orphaned, stale, hand-edited or left
+mid-merge with a conflict on any surface:
 
 ```bash
 nen canon mirror generate --repo /path/to/repo --rules-dir ../handbooks/handbooks/stacks/swiftui-tca-uzf-v2/rules \

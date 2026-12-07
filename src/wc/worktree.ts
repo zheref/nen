@@ -341,7 +341,7 @@ class Git {
     const flags = this.pinned ? ["--no-replace-objects", ...(this.dryRun ? ["--no-lazy-fetch"] : [])] : [];
     const result = this.seams.run(GIT, [...flags, ...args], { cwd, env: this.env });
     if (this.pinned && this.dryRun && /unknown option:?\s*'?--no-lazy-fetch/.test(result.stderr)) {
-      throw new WorktreeStepError("PR --dry-run needs git >= 2.44 to disable lazy fetching; this git refused --no-lazy-fetch. Nothing was read or written.");
+      throw new WorktreeStepError("PR --dry-run needs git >= 2.45 to disable lazy fetching; this git refused --no-lazy-fetch. Nothing was read or written.");
     }
     const error = result.spawnFailed
       ? `git could not be started (${result.stderr.trim()}); put it on PATH`

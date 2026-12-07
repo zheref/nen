@@ -86,7 +86,7 @@ nen wc ahead --repo <path> --of <reviewed-head> [--head <ref>] [--json]
   ancestor"; never zero, never "nothing new"). Every git call runs with
   --no-lazy-fetch and GIT_NO_LAZY_FETCH=1, and the ambient GIT_DIR/
   GIT_WORK_TREE/... scrubbed, so --repo is the repository read and a partial
-  clone never fetches. Needs git >= 2.44: an older git refuses
+  clone never fetches. Needs git >= 2.45: an older git refuses
   --no-lazy-fetch and the verdict is unreadable, naming the floor. A PARTIAL
   clone missing the blobs the line counts need keeps its count and file
   count, with insertions/deletions null and reason saying why; any other
@@ -555,7 +555,7 @@ worktree:
                     Remote head verification stays pending. If the pinned
                     commit or a required tree is absent, tree/overwrite checks also
                     stay pending; the printed state is conditional on them.
-                    PR dry runs require Git >= 2.44 to disable lazy fetch.
+                    PR dry runs require Git >= 2.45 to disable lazy fetch.
                     All PR reads and placement disable replacement objects.
 
 --onto, --message-file, --strategy, --abort and --set-upstream are refused

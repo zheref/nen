@@ -1239,8 +1239,8 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`canon`](#family-canon) | [`nen canon resolve`](#nen-canon-resolve) | resolve a target repo's always-load handbook set plus its ONE stack handbook, from the scenario nen/repos.json records for it | nen/repos.json | yes |
 | [`canon`](#family-canon) | [`nen canon pin`](#nen-canon-pin) | read the canonical handbooks repository a consumer mirrors and the TAG it is pinned to, from the `pinned` field on that repository's maintained_tools entry -- data a sync checks the canon out at, and a drift check holds the mirror to; with `--write <tag>`, MOVE that pin -- one value, every other byte kept -- only to a tag the canon checkout carries | nen/repos.json; with --write, the canon checkout `canon checkout` resolves (read-only, isolated git; fetches nothing) and an atomic write of nen/repos.json unless --dry-run | yes |
 | [`canon`](#family-canon) | [`nen canon checkout`](#nen-canon-checkout) | resolve WHERE the canon checkout is on this machine -- `--canon-checkout`, then the variable the pinned entry's `checkout_env` names, then its `checkout` path template -- and verify it is a clean checkout of the pinned source at the pinned tag, reporting every step | nen/repos.json + the environment; read-only, isolated git (rev-parse, remote get-url on the checkout and the consumer, status, ls-files); fetches nothing | yes |
-| [`canon`](#family-canon) | [`nen canon mirror generate`](#nen-canon-mirror-generate) | render every canonical rule file, {{TOKEN}}s bound, into the rules location of EACH agent surface the consumer declares (a directory of marked files, or one marked block inside AGENTS.md), writing only changed files, deleting marked orphans, refusing to touch a hand-written file | --rules-dir, or --stack-dir/--leaf inside the canon checkout `canon checkout` resolves (read-only git) + --canon-values; the surface table (src/surface/rules.ts); writes under --repo; no gh | yes |
-| [`canon`](#family-canon) | [`nen canon mirror check`](#nen-canon-mirror-check) | render the mirror in memory and diff every declared surface's committed copy against it: ok / missing / extra / stale / hand-edited per file, foreign for the consumer's own | --rules-dir, or --stack-dir/--leaf inside the resolved canon checkout (read-only git) + --canon-values; the surface table; reads under --repo; --markdown-out writes its table (and its parent directory) there; no gh | yes |
+| [`canon`](#family-canon) | [`nen canon mirror generate`](#nen-canon-mirror-generate) | render every canonical rule file, {{TOKEN}}s bound, into the rules location of EACH agent surface the consumer declares (a directory of marked files, or one marked block inside AGENTS.md), writing only changed files, deleting marked orphans, refusing to touch a hand-written file or a conflicted orphan | --rules-dir, or --stack-dir/--leaf inside the canon checkout `canon checkout` resolves (read-only git) + --canon-values; the surface table (src/surface/rules.ts); writes under --repo; no gh | yes |
+| [`canon`](#family-canon) | [`nen canon mirror check`](#nen-canon-mirror-check) | render the mirror in memory and diff every declared surface's committed copy against it: ok / missing / extra / stale / hand-edited / conflict per file, foreign for the consumer's own | --rules-dir, or --stack-dir/--leaf inside the resolved canon checkout (read-only git) + --canon-values; the surface table; reads under --repo; --markdown-out writes its table (and its parent directory) there; no gh | yes |
 | [`canon`](#family-canon) | [`nen canon lint`](#nen-canon-lint) | a canon repository's prose held to a caller-owned rules contract (each rule's class picks the check) behind a shrink-only baseline; fenced code and quoted words exempt; never green over a file it could not read | nen/workflow.json `canon.lint`, the --rules contract and the files it names (version source, decisions, rulings, declared values), the --baseline and --base-baseline, the Markdown its include globs match under --root; with --base, git (merge-base, diff, show) | yes |
 | [`canon`](#family-canon) | [`nen canon clause cites`](#nen-canon-clause-cites) | read cited IDs and their status/binding, following displacement chains from caller-declared homes and vocabulary | --text, --home, --status-vocabulary | yes |
 | [`canon`](#family-canon) | [`nen canon clause check`](#nen-canon-clause-check) | a clause id space (HR-{n}, CON-{n}) held unique -- definitions counted, citations never, gaps a notice -- and, with --leaves, every changed clause matched by a change in each file citing it or a `no-leaf-change:` line | --file under --repo; --base as a file or `git show <ref>:<path>`; with --leaves, git (ls-files, diff) and the --body-from file | yes |
@@ -6038,7 +6038,7 @@ refused here, and `--name` and `--copy-from-core` are refused on every other
 The [pinned PR guide](WC-PR-WORKTREES.md) covers the selector, caller-owned
 metadata/trust checks and conditional dry-run plans. PR JSON adds `pr` and
 `pinnedHead`, sets `base: null`, and includes `verificationPending` on dry runs.
-PR dry runs require Git 2.44 or newer and disable lazy fetch; all PR reads and
+PR dry runs require Git 2.45 or newer and disable lazy fetch; all PR reads and
 placement disable replacement objects. A pin mismatch refuses as `head-mismatch`;
 an absent PR ref refuses as `pr`. Neither creates or moves a worktree.
 
@@ -6267,7 +6267,7 @@ nen wc ahead --repo <path> --of <reviewed-head> [--head <ref>] [--json]
 
 | Flag | Required | Meaning | Notes |
 |---|---|---|---|
-| `--repo <path>` | yes | The clone whose commits are counted. | Listed unbracketed: omitted, exits 2 by name. Not a git checkout exits 2 with no verdict. Needs **git >= 2.44** (`--no-lazy-fetch`): an older git refuses the option and the verdict is `unreadable`, naming the floor. |
+| `--repo <path>` | yes | The clone whose commits are counted. | Listed unbracketed: omitted, exits 2 by name. Not a git checkout exits 2 with no verdict. Needs **git >= 2.45** (`--no-lazy-fetch`): an older git refuses the option and the verdict is `unreadable`, naming the floor. |
 | `--of <reviewed-head>` | yes | The commit the last review read -- a full or short id, or any ref the clone holds. | Missing, empty, or starting with `-` (git would read it as an option) exits 2. |
 | `--head <ref>` | no | The tip to count up to. | Default `HEAD`. Empty or starting with `-` exits 2. |
 
@@ -6297,7 +6297,7 @@ repository redirects (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, the object d
 scrubs them, so an ambient `GIT_DIR` never wins over `--repo` (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and
 `GIT_CONFIG_NOSYSTEM` are kept, as there: they are the user's own choice of config files, `safe.directory`
 included); and with both `--no-lazy-fetch` and `GIT_NO_LAZY_FETCH=1` (the variable is the precedent
-[`schema check`](#nen-schema-check)'s canon-mirror row sets). **The git floor is 2.44**, the first release
+[`schema check`](#nen-schema-check)'s canon-mirror row sets). **The git floor is 2.45**, the first release
 that honours either: an older git would ignore the variable and fetch, but it refuses the option, so the
 verb fails closed at `unreadable` with the floor in `reason` rather than reading online. So a **partial clone** answers from what it
 holds and never fetches a missing object from its promisor remote: a `--head` it does not hold is
@@ -7201,19 +7201,22 @@ only when both are `<owner/name>#<N>` and equal (case-insensitively), both are `
 code and number, or one of each where the `owner/name` is the run's repository and the code is the one
 `--repo`'s `nen/repos.json` assigns it -- never by number alone, so `NN#5` and `HA#5` are two efforts. With
 no registry, or none naming the run's repository, the two spellings stay two efforts (an over-count, the
-safe direction). Each claimed effort is local, has no PR (`pr: null`) and the id `<issue> (claimed)`,
-and it **holds a slot** (`authored locally, no PR yet`), because a run claims an effort before it opens
-anything. The latest claim per issue decides (on an equal `at`, the later row): a `parked[]` row for that issue
+safe direction). Each claimed effort is local, has no PR (`pr: null`) and has the id `<issue> (claimed)`.
+It **holds a local slot** until the run parks it, a delivery PR takes over its count, or Git proves local integration.
+The latest claim per issue decides (on an equal `at`, the later row): a `parked[]` row for that issue
 at or after it **frees** the slot and the issue is listed under `parkedClaims`; a claim whose issue has a
-delivery PR is that PR's effort, counted once. `fromRun.claims` says which case held: `read`,
+delivery PR is that PR's effort, counted once. For a claim with a recorded `fork` and one recorded integration PR
+branch, Git must prove that the effort tip descends from the fork, differs from it, and reaches the integration
+tip through a side branch. A tip on the integration branch's first-parent history stays held. Proof uses local
+refs and Git 2.45 or later, with a five-second deadline per Git read. Missing prerequisites and unreadable
+Git facts keep the slot held and appear in `fromRun.unread`. See [#565](https://github.com/zheref/nen/issues/565).
+
+`fromRun.claims` reports `read`,
 `not-recorded` (the manifest has no `claims` key -- only its PRs are counted, and the human rendering
-says so) or `unread`. Claim rows that will not read (not an array, a row with a bad `issue`, `branch` or
-`at`) are `claimsUnread` with the reason: the verb **could not look**, so the local plane reports
+says so) or `unread`. An unreadable claims array or malformed `issue`, `branch`, `at`, or `fork` sets
+`claimsUnread` to the reason. The local plane then reports
 `free: 0` and `binding: true` -- `free` is **forced**, not `cap - occupied`, so `occupied + free` may be
-below `cap` and a caller must read `free`, never derive it. A parked claim frees nothing, a `nen:`
-line on stderr names it and the exit is 1. How a run records a claim is not this verb's
-(zheref/nen#564). A claim merged locally into the run's integration branch with no PR still holds here
-until a recorded fork commit can prove the merge (zheref/nen#565).
+below `cap` and a caller must read `free` directly. Stderr names the problem and the verb exits 1.
 
 **A local effort with no PR and `merged: true`** (in an `--efforts` file) is a local integration -- an
 effort that opens no sub-PR and is done once its branch is merged into the run's integration branch
@@ -7246,7 +7249,9 @@ why indented beneath, plus a `"freed: <id>, ..."` line when any effort finished 
 `--json` prints `{ ci, local, done, localSlotFrees: { rule, source } }`, each plane carrying `{ plane,
 cap, occupied, free, holding, binding }`; under `--from-run` the document adds `fromRun: { run, efforts,
 notEfforts, closedUnmerged, unread, claims, parkedClaims, claimsUnread }` (each effort the computed row
-plus `pr` -- null for a claimed effort with no PR --, `issue` and a `facts` line), and the human
+plus `pr` -- null for a claimed effort with no PR --, `issue` and a `facts` line). `fromRun.unread`
+contains `{ pr: <number>, reason }` for PR-backed efforts and `{ pr: null, issue, reason }` for
+claims with no delivery PR. The human
 rendering adds a `from run <id>: <n> effort(s)` block with each effort's facts, every unread reason, the
 parked claims, and a `claims: not recorded ...` or `claims unread: ...` line ahead of the plane lines. Exit 0 when neither budget is fully occupied; exit 1 when
 either plane is fully occupied (`binding: true`) — the caller can stop starting work without
@@ -9845,8 +9850,8 @@ report equality: every reachable object is re-hashed (`git rev-list --objects
 --verify-objects --missing=print --no-walk <sha>`), and any error that call
 prints, even on exit 0, reads `unreadable`. Ambient repository/objects/config-injection environment
 redirects are scrubbed; replacement objects and lazy fetch are disabled.
-Requires **git 2.44 or later**: every Git call passes `--no-lazy-fetch` (added
-in 2.44), so a partial clone never fetches a missing object mid-comparison; an
+Requires **git 2.45 or later**: every Git call passes `--no-lazy-fetch` (added
+in 2.45), so a partial clone never fetches a missing object mid-comparison; an
 older git rejects the flag and the comparison reports `unreadable`.
 
 `--json`: `{ contract: "nen.release.compare/v1", outcome:
@@ -10852,12 +10857,13 @@ point the manifest at another repository.
 `owner/name` every PR lives in; per PR, `head` is the head **commit** and `branch` the head **branch**
 (Hatsu's `hatsu.futon.run/v0.2` keeps the branch under `head`), `issue` the `<CODE>#<N>` string (its
 number is what follows `#`) or null for an integration or release PR; `parked[]` `{ issue, row, at }` is
-HR-5's park state. An optional `claims[]` `{ issue, branch, at }` (`branch` a branch name, or absent or
-null, both read as null; `at` an ISO-8601 instant such as `toISOString` writes, checked by shape before it is
-parsed, as `parked[].at` now is) is the run's **claimed** efforts, read by
-[`loop slots --from-run`](#nen-loop-slots) (zheref/nen#521). No verb here writes it yet
-(zheref/nen#564): every rewrite (`append`, `park`) carries the stored value **verbatim**, readable or
-not, and only the reader judges it. The two manifests are separate records until Hatsu's effort recorder moves onto
+HR-5's park state. The optional `claims` array holds `{ issue, branch, at, fork? }` rows for the run's
+**claimed** efforts, read by [`loop slots --from-run`](#nen-loop-slots). `branch` is a branch name
+and `at` is an ISO-8601 instant such as `toISOString` writes. An absent or null `branch` reads as null.
+`fork`, when supplied, is the full 40- or 64-character hexadecimal commit ID at branch creation. An
+absent or null `fork` leaves the claim readable and makes local integration proof unread. `nen run claim`
+records `issue`, `branch`, and `at`. The `append` and `park` rewrites carry the stored `claims` value
+**verbatim**. The two manifests are separate records until Hatsu's effort recorder moves onto
 these verbs; which one Hatsu's `then` gate reads is Hatsu's to say (today, its own).
 
 **Usage**
@@ -12861,7 +12867,7 @@ Renders the stack's canonical rule set -- every `.md` in `--rules-dir` except `-
 
 **Every file carries a generated-from marker** as its first *markdown* line (under the frontmatter fence where the surface needs one): `<!-- GENERATED by nen canon mirror from <source>@<ref>: <scenario>/<file> -- do not edit; change the canon and regenerate -->`. It is nen's own, not a template: `--source`, `--ref` and the scenario are the caller's, and `check` reads the same line back to tell stale from hand-edited. A document surface's block opens with `<!-- BEGIN GENERATED by nen canon mirror from <source>@<ref>: <scenario> -- ... -->` and closes with `<!-- END GENERATED by nen canon mirror -->`.
 
-**The marker is the ownership claim -- the collision rule.** nen owns exactly the files that carry its marker. A destination that exists and carries none was written by hand: the **whole run is refused (exit 2) before the first byte is written on any surface**, naming the file -- move or rename the consumer's own rule, or delete it in favour of the canon one. An unmarked file in a rules directory with no canon source is the consumer's own (CON-13 leaves repo-specific, non-canon config to the consumer): never deleted, listed as **foreign**, never drift. Only a directory's *immediate* children are the mirror's, so a consumer's own rules can live in a subdirectory (`.claude/rules/local/`, say) untouched. A marked file with no canon source is an orphan and is deleted. A symbolic link at a destination is refused. A document whose block has lost its `END` marker (or gained a second `BEGIN`) is refused, because nen cannot tell where the hand-written prose resumes. A destination caught mid-merge is refused the same way **whether or not its marker survived on line 1** -- never regenerated over -- but the refusal names it as an **unresolved merge conflict** with its first conflict line (`<file> has an unresolved merge conflict (line N: '<<<<<<< HEAD') ...`), never as hand-written: finish the merge, then regenerate (zheref/nen#309). A conflict is a `<<<<<<<` or `>>>>>>>` line; the `|||||||` and `=======` lines git writes between them count only inside such a hunk, so a lone `=======` -- a setext heading underline in a hand-written rule -- is not one.
+**The marker is the ownership claim -- the collision rule.** nen owns exactly the files that carry its marker. A destination that exists and carries none was written by hand: the **whole run is refused (exit 2) before the first byte is written on any surface**, naming the file -- move or rename the consumer's own rule, or delete it in favour of the canon one. An unmarked file in a rules directory with no canon source is the consumer's own (CON-13 leaves repo-specific, non-canon config to the consumer): never deleted, listed as **foreign**, never drift. Only a directory's *immediate* children are the mirror's, so a consumer's own rules can live in a subdirectory (`.claude/rules/local/`, say) untouched. A marked file with no canon source is an orphan and is deleted, unless it holds an unresolved merge conflict: that orphan is refused with the conflict cause and left in place (zheref/nen#349). A symbolic link at a destination is refused. A document whose block has lost its `END` marker (or gained a second `BEGIN`) is refused, because nen cannot tell where the hand-written prose resumes. A destination caught mid-merge is refused the same way **whether or not its marker survived on line 1** -- never regenerated over -- but the refusal names it as an **unresolved merge conflict** with its first conflict line (`<file> has an unresolved merge conflict (line N: '<<<<<<< HEAD') ...`), never as hand-written: finish the merge, then regenerate (zheref/nen#309). A conflict is a `<<<<<<<` or `>>>>>>>` line; the `|||||||` and `=======` lines git writes between them count only inside such a hunk, so a lone `=======` -- a setext heading underline in a hand-written rule -- is not one.
 
 **The pin is data, and the flags default to it.** `--source` and `--ref` may be omitted: they then come from the consumer's own `nen/repos.json` -- the `pinned` tag on the canonical repository's `maintained_tools` entry, the same fact [`canon pin`](#nen-canon-pin) reads -- when exactly one maintained tool is pinned, or the one `--source` names. Given, a flag overrides the recorded pin. Neither given nor recorded is refused by name, saying both ways to supply it. **Pin discipline is enforced** either way: the ref must be tag-shaped (`v1.2`, `v1.2.3`, `v0.6.0-rc1`) -- a canon mirror is rendered from a **tag** of the canonical repository, never a branch or a bare commit -- and the incident `CON-13` records is a consumer pinned to a tag that predated the canon, whose next regen wiped its mirror from an empty source. Cut the tag first, then pin. `--rules-dir` names the stack's `rules/` directory inside a checkout of that repository **at that tag** (`nen canon resolve --leaf rules` derives the path); nen fetches nothing and checks nothing out.
 
@@ -12952,12 +12958,13 @@ Per surface, a file is:
 |---|---|
 | `ok` | byte-identical to a fresh rendering at `--source@--ref` (line endings normalised, so a CRLF checkout is not drift) |
 | `missing` | canon has it; the mirror does not |
-| `extra` | the mirror has a **marked** file (or block section) with no canon source -- an orphan `generate` would delete |
+| `extra` | the mirror has a **marked** file (or block section) with no canon source -- an orphan `generate` would delete; a marked orphan that holds a conflict is `conflict` instead, and `generate` refuses it |
 | `stale` | marked for another source, ref or scenario: generated, never regenerated after the pin moved |
 | `hand-edited` | marked for this pin but not a fresh rendering's bytes -- or carrying no marker at all where a canon file should be |
+| `conflict` | an unresolved merge conflict (`<<<<<<<` or `>>>>>>>`) in a destination, named with its first line; not also counted as hand-edited. A lone `=======` stays `hand-edited` |
 | `foreign` | an unmarked file with no canon source beside the mirror: the consumer's own, reported, **not drift** |
 
-On a document surface the block's sections are classified one canon file at a time (a section canon dropped is `extra`; text between the `BEGIN` line and the first section is `extra` too, as `(text inside the block before its first canon section)`); a document with no block reads `missing` whole, a block whose marker pair is broken reads `hand-edited` whole, and prose outside the block is nobody's drift.
+On a document surface the block's sections are classified one canon file at a time (a section canon dropped is `extra`; text between the `BEGIN` line and the first section is `extra` too, as `(text inside the block before its first canon section)`); a document with no block reads `missing` whole, a block whose marker pair is broken reads `hand-edited` whole, and prose outside the block is nobody's drift -- save a real conflict: a destination that holds one, inside the block or outside it, is reported once, for that whole file, and is not also hand-edited, because `generate` refuses to write over it.
 
 **Usage**
 
@@ -12986,7 +12993,7 @@ nen canon mirror check --repo <consumer> --canon-values <path>
 | `--not-mirrored <a,b>` | no | Same as `generate`. | |
 | `--markdown-out <path>` | no | Also write the drift as a table: `Surface \| File \| Issue`. | Written regardless of `--json`, clean mirror or not, and its **parent directory is created** ([#292](https://github.com/zheref/nen/issues/292)); a relative path resolves against `--repo`, never the shell's directory, so no `mkdir -p` beforehand is needed (one run from the shell's directory would have made it in the wrong tree anyway). An empty value is refused. A table that cannot be written is exit **2** (see below). `--dry-run` is refused here: check writes nothing to begin with. |
 
-**Output and exit codes** -- prints the same `source:`, `canon checkout:`/`rules:` and `root:` lines as `generate`, then per surface `surface: <name> -> <location>` with indented `ok: <n>`, `missing:`, `extra:`, `stale:`, `hand-edited:` lists (each `(none)` when empty) and a `foreign (the consumer's own, not drift):` line when there are any, closing with `drift: none` or `drift: yes`. `--json`: `{ contract: "nen.canon.mirror.check/v1", source, ref, scenario, root, rulesDir, canonCheckout, drift, surfaces: [{ surface, location, ok, missing, extra, stale, handEdited, foreign }] }`. Exit 0 when no surface has drift; exit **1** iff any surface has a missing, extra, stale or hand-edited entry and the run completed. An unreadable `--canon-values`, an unbound token, an unknown surface or a missing flag is exit **2**, not 1 -- a typo and a finding must stay distinguishable by exit code alone ([#101](https://github.com/zheref/nen/issues/101)). So is a `--markdown-out` that cannot be written -- a parent that is a file (`EEXIST`/`ENOTDIR`), a path that is a directory (`EISDIR`), no permission (`EACCES`/`EPERM`), or any other write failure (`ENOSPC`, `EROFS`, …): exit **2** on a clean mirror and a drifting one alike, because a report you asked for and did not get is a failed run, and it is **never** exit 1, which means drift. The refusal names the value as typed, the path it resolved to, the errno and the verdict the check reached, and it is raised before the verdict prints, so stdout carries no `drift` document beside it. Through v0.17.0 each of these -- and a missing parent directory, which is now created -- escaped as a raw error at exit **1**, so a clean mirror whose report could not be written read as drift ([#292](https://github.com/zheref/nen/issues/292)).
+**Output and exit codes** -- prints the same `source:`, `canon checkout:`/`rules:` and `root:` lines as `generate`, then per surface `surface: <name> -> <location>` with indented `ok: <n>`, `missing:`, `extra:`, `stale:`, `hand-edited:` lists (each `(none)` when empty), a `conflicts: <path> (line <n>)` line when a destination holds an unresolved merge conflict, and a `foreign (the consumer's own, not drift):` line when there are any, closing with `drift: none` or `drift: yes`. `--json`: `{ contract: "nen.canon.mirror.check/v1", source, ref, scenario, root, rulesDir, canonCheckout, drift, surfaces: [{ surface, location, ok, missing, extra, stale, handEdited, conflicts: [{ path, line }], foreign }] }`. Exit 0 when no surface has drift; exit **1** iff any surface has a missing, extra, stale, hand-edited or conflict entry and the run completed. Conflict lines are 1-based in the whole destination, including on a document surface. A lone `=======` setext underline is not a conflict, the same rule `generate` uses. An unreadable `--canon-values`, an unbound token, an unknown surface or a missing flag is exit **2**, not 1 -- a typo and a finding must stay distinguishable by exit code alone ([#101](https://github.com/zheref/nen/issues/101)). So is a `--markdown-out` that cannot be written -- a parent that is a file (`EEXIST`/`ENOTDIR`), a path that is a directory (`EISDIR`), no permission (`EACCES`/`EPERM`), or any other write failure (`ENOSPC`, `EROFS`, …): exit **2** on a clean mirror and a drifting one alike, because a report you asked for and did not get is a failed run, and it is **never** exit 1, which means drift. The refusal names the value as typed, the path it resolved to, the errno and the verdict the check reached, and it is raised before the verdict prints, so stdout carries no `drift` document beside it. Through v0.17.0 each of these -- and a missing parent directory, which is now created -- escaped as a raw error at exit **1**, so a clean mirror whose report could not be written read as drift ([#292](https://github.com/zheref/nen/issues/292)).
 
 **Example**
 
