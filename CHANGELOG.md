@@ -14,24 +14,15 @@ Release unit for `v1.0.0..v1.1.0`: [#689](https://github.com/zheref/nen/pull/689
 
 ### Fixed
 
-- Correct the Git minimum to 2.45 for worktree PR dry runs, ahead checks and release comparisons. Older Git versions refuse `--no-lazy-fetch` (#734).
-### Fixed
+- Correct the Git minimum to 2.45 for worktree PR dry runs, ahead checks and release comparisons. Older Git versions refuse `--no-lazy-fetch` ([#734](https://github.com/zheref/nen/issues/734)).
+- Name the configured reviewer when a failed review check has no separate reviewer evidence in the readiness message ([#724](https://github.com/zheref/nen/issues/724)).
+- A running or cancelled workflow no longer overrides a required legacy status solely because the names match. Linked jobs and jobless startup or approval failures still block readiness ([#723](https://github.com/zheref/nen/issues/723)).
+- CI's shell-suite assertion retains Vitest console diagnostics and distinguishes a failed rerun from an unreadable JSON report. A failed test keeps its exit code; skipped shell tests still fail. This improves evidence for [#699](https://github.com/zheref/nen/issues/699) without claiming to fix the historical flake's unknown cause.
+- `nen canon mirror check` reports a destination that holds a merge conflict as a conflict, naming the line, instead of calling it hand-edited. A marked orphan that holds a conflict is reported as a conflict by `check`, and `generate` refuses it and leaves it in place rather than deleting it. A lone `=======` setext underline stays hand-written ([#349](https://github.com/zheref/nen/issues/349)).
 
-- Name the configured reviewer when a failed review check has no separate reviewer evidence in the readiness message (#724).
-### Fixed
-
-- A running or cancelled workflow no longer overrides a required legacy status solely because the names match. Linked jobs and jobless startup or approval failures still block readiness (#723).
-### Fixed
-
-- CI's shell-suite assertion retains Vitest console diagnostics and distinguishes a failed rerun from an unreadable JSON report. A failed test keeps its exit code; skipped shell tests still fail. This improves evidence for #699 without claiming to fix the historical flake's unknown cause.
-### Fixed
-
-- `nen canon mirror check` reports a destination that holds a merge conflict as a conflict, naming the line, instead of calling it hand-edited. A marked orphan that holds a conflict is reported as a conflict by `check`, and `generate` refuses it and leaves it in place rather than deleting it. A lone `=======` setext underline stays hand-written (zheref/nen#349).
 ### Added
 
-- Free a claimed run slot after Git proves local integration of a changed branch tip off the integration branch's first-parent history. Catch-up-only branches and missing or unreadable proof keep their slots held.
-### Added
-
+- Free a claimed run slot after Git proves local integration of a changed branch tip off the integration branch's first-parent history. Catch-up-only branches and missing or unreadable proof keep their slots held. See [#565](https://github.com/zheref/nen/issues/565) and [#717](https://github.com/zheref/nen/pull/717).
 - `nen report desk` prints a valid starting desk (its `null` `generatedAtLocal` and `efforts` keep nen's clock and every recorded effort); desk validation now reports all reachable field errors in one refusal ([#638](https://github.com/zheref/nen/issues/638), [#689](https://github.com/zheref/nen/pull/689)).
 
 ### Changed
