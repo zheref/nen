@@ -59,6 +59,10 @@ see [CHANGELOG.md](CHANGELOG.md) for what changed release to release,
 including every deliberate behaviour change (under each version's "Breaking /
 consumer notes") a caller needs to account for before repinning to a newer tag.
 
+Moving a repository from Nen 0.x? Read the [1.x compatibility, upgrade and
+rollback guide](docs/USAGE.md#upgrading-a-consumer-to-nen-10) before changing
+the pin. A 1.x readiness check reads the gates file on the base branch.
+
 ## Try it
 
 Two commands that need nothing but a clone — no target repository, no
