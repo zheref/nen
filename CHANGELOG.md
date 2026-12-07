@@ -6,7 +6,7 @@ All notable changes to nen. Versions are git tags on `main`; a tag is not a rele
 
 Loop integration proof, readiness fixes and the desk starter
 
-Release unit for `v1.0.0..v1.1.0`: [#689](https://github.com/zheref/nen/pull/689), [#707](https://github.com/zheref/nen/pull/707), [#717](https://github.com/zheref/nen/pull/717), [#735](https://github.com/zheref/nen/pull/735), [#736](https://github.com/zheref/nen/pull/736), [#737](https://github.com/zheref/nen/pull/737), [#738](https://github.com/zheref/nen/pull/738).
+Release unit for `v1.0.0..v1.1.0`: [#689](https://github.com/zheref/nen/pull/689), [#707](https://github.com/zheref/nen/pull/707), [#714](https://github.com/zheref/nen/pull/714), [#717](https://github.com/zheref/nen/pull/717), [#735](https://github.com/zheref/nen/pull/735), [#736](https://github.com/zheref/nen/pull/736), [#737](https://github.com/zheref/nen/pull/737), [#738](https://github.com/zheref/nen/pull/738).
 
 ### Breaking / consumer notes
 
@@ -22,6 +22,7 @@ Release unit for `v1.0.0..v1.1.0`: [#689](https://github.com/zheref/nen/pull/689
 
 ### Added
 
+- `.github/workflows/notify-site.yml`: publishing a release (not a draft or a prerelease) sends one `source-released` dispatch to `zheref/bankai-site`, so the site's sources refresh starts at once instead of at its next poll. The token is minted from the Jiraiya GitHub App for that one repository with contents write only. The secrets `JIRAIYA_APP_ID` and `JIRAIYA_APP_PRIVATE_KEY` live in the GitHub Environment `bankai-site-notify` (restricted to `v*` tags), never as repository secrets; while either is unset, or the token or dispatch is refused, the run fails saying the site was not notified and the release stays published (#660).
 - Free a claimed run slot after Git proves local integration of a changed branch tip off the integration branch's first-parent history. Catch-up-only branches and missing or unreadable proof keep their slots held. See [#565](https://github.com/zheref/nen/issues/565) and [#717](https://github.com/zheref/nen/pull/717).
 - `nen report desk` prints a valid starting desk (its `null` `generatedAtLocal` and `efforts` keep nen's clock and every recorded effort); desk validation now reports all reachable field errors in one refusal ([#638](https://github.com/zheref/nen/issues/638), [#689](https://github.com/zheref/nen/pull/689)).
 
