@@ -10,11 +10,12 @@ Release unit for `v1.1.0..v1.2.0` includes [#740](https://github.com/zheref/nen/
 
 ### Breaking / consumer notes
 
-The compatibility floor remains 1.0. Before regenerating an Antigravity mirror, add persona overrides for any agent tier whose lead ID the loader rejects. Existing string tiers named `persona` remain valid. Rename such a tier before using that key for overrides.
+- **No repin: the compatibility floor stays `1.0`.** Existing consumers can keep their current pin. To use the override map, install `v1.2.0`. Before regenerating an Antigravity mirror, add persona overrides for any agent tier whose lead ID the loader rejects. Existing string tiers named `persona` remain valid. Rename such a tier before using that key for overrides.
 
 ### Changed
 
 - **Antigravity agent models ([#741](https://github.com/zheref/nen/issues/741)).** Set `models.antigravity.persona.<tier>` to `inherit`, `flash` or `pro` to keep a separate CLI ID for the lead. `nen schema check` validates overrides. With `--models`, `nen surface mirror generate` and `check` now exit 2 if a used tier resolves to an unsupported agent value. Add overrides before regenerating existing mirrors that used undocumented aliases.
+
 ### Fixed
 
 - Explain when to prepare the base branch's gates file in a separate PR before migrating from Nen 0.x. The install guide now links to compatibility checks and rollback steps.
