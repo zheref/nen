@@ -49,6 +49,7 @@
 // A `$`-PREFIXED KEY IS GENERALLY METADATA (`$comment`, for example) and
 // preserved by `raw` -- the same convention every loader in this family follows.
 
+import { diagnosticText } from "../cli/plain.js";
 import { findSurface } from "../surface/rules.js";
 import { checkNenSchema } from "./schema-id.js";
 import {
@@ -2422,21 +2423,23 @@ export function parseModels(path: string, value: unknown): ModelsPolicy {
     const tiers = emptyRecord<string>();
     const row = findSurface(name);
     const allowed = row?.agentModelMap ? row.modelAliases : null;
+    // A string named persona was already a valid lead tier before override maps.
+    const hasOverrides = allowed !== null && Object.hasOwn(perSurface, "persona") && typeof perSurface["persona"] !== "string";
     for (const [tier, alias] of Object.entries(perSurface)) {
-      if (tier === "persona" && allowed !== null) continue;
+      if (tier === "persona" && hasOverrides) continue;
       if (tier.startsWith("$")) continue;
       tiers[tier] = requireString(path, `${pointer}.${tier}`, alias);
     }
     surfaces[name] = tiers;
-    if (allowed !== null && Object.hasOwn(perSurface, "persona")) {
+    if (hasOverrides) {
       const overrides = requireRecord(path, `${pointer}.persona`, perSurface["persona"]);
       const keys = emptyRecord<string>();
       for (const [tier, key] of Object.entries(overrides)) {
         if (tier.startsWith("$")) continue;
-        const at = `${pointer}.persona.${tier}`;
-        if (!Object.hasOwn(tiers, tier)) throw new SchemaError(path, at, `no matching tier '${pointer}.${tier}'`);
+        const at = diagnosticText(`${pointer}.persona.${tier}`);
+        if (!Object.hasOwn(tiers, tier)) throw new SchemaError(path, at, `no matching tier '${pointer}.${diagnosticText(tier)}'`);
         const model = requireString(path, at, key);
-        if (!allowed.includes(model)) throw new SchemaError(path, at, `expected one of ${allowed.join(", ")}, got '${model}'`);
+        if (!allowed.includes(model)) throw new SchemaError(path, at, `expected one of ${allowed.join(", ")}, got '${diagnosticText(model)}'`);
         keys[tier] = model;
       }
       persona[name] = keys;

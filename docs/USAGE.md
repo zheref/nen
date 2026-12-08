@@ -20162,6 +20162,10 @@ loader's allowed keys. Generation checks the fallback only for tiers used by
 agents, so a lead-only frontier ID needs no override. Explicit `model: inherit`
 stays unchanged. Upgrade Nen before adding the nested map to an older workflow.
 
+A string at `models.antigravity.persona` still defines a lead tier named
+`persona`. To use the override map in that workflow, rename the tier and its
+references first. A JSON key can hold only one of those values.
+
 **Output and exit codes** — prints `surface:`, `out:`, `stamp:` (when given),
 then `written:`, `unchanged:` and `deleted (orphaned):` (each `(none)` when
 empty), then the report lines that apply: `includes (shared, carried beside

@@ -493,6 +493,15 @@ describe("--models", () => {
     expect(refused.code).toBe(2);
     expect(refused.err.join("\n")).toMatch(/models\.antigravity\.deep.*gemini-pro-orchestrator-neon.*persona\.deep/);
     expect(readdirSync(out)).toEqual([]);
+    const original = lead.deep;
+    lead.deep = "bad\nforged";
+    configure();
+    const unsafe = await capture(argv("generate"));
+    expect(unsafe.code).toBe(2);
+    expect(unsafe.err.join("\n")).toContain("bad\\nforged");
+    expect(unsafe.err.join("\n")).not.toContain("bad\nforged");
+    expect(readdirSync(out)).toEqual([]);
+    lead.deep = original;
     configure({ deep: "pro" });
     const partial = await capture(argv("generate"));
     expect(partial.code).toBe(2);

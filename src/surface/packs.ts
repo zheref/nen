@@ -20,6 +20,7 @@
 
 import { lstatSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
+import { diagnosticText } from "../cli/plain.js";
 import { parseModels } from "../schema/workflow.js";
 import { shellSingleQuote } from "../shu/render.js";
 import { hasValue, inlineValue, type FrontmatterEntry } from "./frontmatter.js";
@@ -840,8 +841,9 @@ export function rewriteModel(
     throw new SurfacePackError(`'${relative}': tier '${tier}' has no 'models.${row.surface}.${tier}'.`);
   }
   if (row.agentModelMap && row.modelAliases !== null && !row.modelAliases.includes(alias)) {
+    const tierName = diagnosticText(tier);
     throw new SurfacePackError(
-      `'${relative}': models.${row.surface}.${tier} resolves to '${alias}', which the agent loader rejects. Set models.${row.surface}.persona.${tier} to one of ${row.modelAliases.join(", ")}.`,
+      `'${diagnosticText(relative)}': models.${row.surface}.${tierName} resolves to '${diagnosticText(alias)}', which the agent loader rejects. Set models.${row.surface}.persona.${tierName} to one of ${row.modelAliases.join(", ")}.`,
     );
   }
   const rewritten = entries.map((candidate): FrontmatterEntry =>

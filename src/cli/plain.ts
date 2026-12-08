@@ -63,6 +63,11 @@ export function escapeInvisibleJson(json: string): string {
   return json.replace(INVISIBLE, (char): string => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
+/** Preserve visible escapes for untrusted values embedded in a diagnostic. */
+export function diagnosticText(value: string): string {
+  return plainLine(escapeInvisibleJson(JSON.stringify(value)).slice(1, -1));
+}
+
 /**
  * One line of text nen did not write, made safe to print.
  *

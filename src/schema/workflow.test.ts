@@ -178,16 +178,32 @@ describe("loadWorkflow -- a present file", () => {
     expect(workflow.models.roles).toEqual({ reviewer: "deep" });
   });
 
+  it("preserves a string-valued Antigravity tier named persona", () => {
+    const antigravity = { persona: "pro", deep: "flash" };
+    const { models } = parseWorkflow("<doc>", { models: { antigravity } });
+    expect(models.surfaces["antigravity"]).toEqual(antigravity);
+    expect(models.persona["antigravity"]).toBeUndefined();
+  });
+
   it("separates Antigravity persona keys from lead aliases and checks each override by pointer", () => {
     const deep = "gemini-pro-orchestrator-neon";
     const { models } = parseWorkflow("<doc>", { models: { antigravity: { persona: { deep: "pro" }, deep } } });
     expect(models.surfaces["antigravity"]).toEqual({ deep });
     expect(models.persona["antigravity"]).toEqual({ deep: "pro" });
     for (const [persona, suffix] of [
-      [null, ""], ["pro", ""], [[], ""], [{ deep: "neon" }, ".deep"], [{ deep: 42 }, ".deep"],
+      [null, ""], [42, ""], [[], ""], [{ deep: "neon" }, ".deep"], [{ deep: 42 }, ".deep"],
       [{ typo: "pro" }, ".typo"], [{ constructor: "flash" }, ".constructor"],
     ] as const) {
       expect(refusal({ models: { antigravity: { deep, persona } } }).pointer).toBe(`models.antigravity.persona${suffix}`);
+    }
+  });
+
+  it("keeps rejected Antigravity keys and tiers on one diagnostic line", () => {
+    const deep = "pro";
+    for (const persona of [{ deep: "bad\nforged" }, { ["bad\nforged"]: "flash" }]) {
+      const error = refusal({ models: { antigravity: { deep, persona } } });
+      expect(error.message).toContain("bad\\nforged");
+      expect(error.message).not.toContain("\n");
     }
   });
 
