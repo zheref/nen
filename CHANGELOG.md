@@ -2,6 +2,20 @@
 
 All notable changes to nen. Versions are git tags on `main`; a tag is not a release — see [Install](README.md#install).
 
+## v1.2.1 — 2026-12-08
+
+Grok Build desktop naming
+
+Release unit for `v1.2.0..v1.2.1` includes [#744](https://github.com/zheref/nen/pull/744).
+
+### Breaking / consumer notes
+
+- **No repin: the compatibility floor stays `1.0`.** Existing consumers can keep their current pin.
+
+### Changed
+
+- Use Grok Build for the desktop app and keep the `cursor` adapter key and `.cursor/` paths.
+
 ## v1.2.0 — 2026-12-08
 
 Antigravity persona overrides and the Nen 1.x upgrade guide
