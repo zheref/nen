@@ -30,14 +30,13 @@ import {
 
 const TARGET: Target = { owner: "zheref", repo: "nen", slug: SLUG };
 
-// The canonical model/ family, as zheref/hatsu and zheref/nen hold it on GitHub
-// (read 2026-10-31 with `gh label list --json name,color,description`).
+// The canonical model/ family follows the descriptions in nen/labels.json.
 const MODEL_LABELS: readonly Declared[] = [
   { name: "model/claude", color: "0e8a16", description: "hatsu:direct's primary pick is on the Claude line (Anthropic)" },
   { name: "model/gpt", color: "0e8a16", description: "hatsu:direct's primary pick is on the GPT line (OpenAI)" },
   { name: "model/gemini", color: "0e8a16", description: "hatsu:direct's primary pick is on the Gemini line (Google)" },
-  { name: "model/grok", color: "0e8a16", description: "hatsu:direct's primary pick is on the Grok line (xAI, served by Cursor)" },
-  { name: "model/composer", color: "0e8a16", description: "hatsu:direct's primary pick is on Cursor's Composer line" },
+  { name: "model/grok", color: "0e8a16", description: "hatsu:direct's primary pick is on the Grok line (xAI, served by Grok Build)" },
+  { name: "model/composer", color: "0e8a16", description: "hatsu:direct's primary pick is on Grok Build's Composer line" },
 ];
 
 const MODEL_FAMILY = {
@@ -86,7 +85,7 @@ describe("taxonomy families -- parsed as data, never as an axis", () => {
     expect(labels.at(-1)).toEqual({
       name: "model/composer",
       color: "0e8a16",
-      description: "hatsu:direct's primary pick is on Cursor's Composer line",
+      description: "hatsu:direct's primary pick is on Grok Build's Composer line",
       family: "model",
       key: "composer",
       axis: null,
