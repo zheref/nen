@@ -2438,7 +2438,10 @@ export function parseModels(path: string, value: unknown): ModelsPolicy {
         if (tier.startsWith("$")) continue;
         const at = diagnosticText(`${pointer}.persona.${tier}`);
         if (!Object.hasOwn(tiers, tier)) throw new SchemaError(path, at, `no matching tier '${pointer}.${diagnosticText(tier)}'`);
-        const model = requireString(path, at, key);
+        if (typeof key !== "string" || key === "") {
+          throw new SchemaError(path, at, `expected a non-empty string, got ${diagnosticText(describeValue(key))}`);
+        }
+        const model = key;
         if (!allowed.includes(model)) throw new SchemaError(path, at, `expected one of ${allowed.join(", ")}, got '${diagnosticText(model)}'`);
         keys[tier] = model;
       }

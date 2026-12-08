@@ -200,7 +200,7 @@ describe("loadWorkflow -- a present file", () => {
 
   it("keeps rejected Antigravity keys and tiers on one diagnostic line", () => {
     const deep = "pro";
-    for (const persona of [{ deep: "bad\nforged" }, { ["bad\nforged"]: "flash" }]) {
+    for (const persona of [{ deep: "bad\nforged" }, { ["bad\nforged"]: "flash" }, { deep: { ["bad\nforged"]: true } }]) {
       const error = refusal({ models: { antigravity: { deep, persona } } });
       expect(error.message).toContain("bad\\nforged");
       expect(error.message).not.toContain("\n");
