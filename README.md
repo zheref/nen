@@ -252,7 +252,7 @@ stack handbook: handbooks/stacks/swiftui-tca-uzf-v2/architecture.md
 
 Then keep the consumer's mirror of that stack's rule set current on **every
 agent surface it declares** (`CON-13`) -- `.claude/rules/` for Claude Code, a
-managed block in `AGENTS.md` for Codex, `.cursor/rules/` for Cursor,
+managed block in `AGENTS.md` for Codex, `.cursor/rules/` for Grok Build,
 `.agents/rules/` for Antigravity; the surface set is a row table, the consumer
 names which rows in its `canon-values.yml` (`surfaces:`), and every rendered
 file carries a marker naming the tag it came from. That tag is data in the
