@@ -291,9 +291,9 @@ export interface SurfaceRow {
    */
   readonly modelInheritOnly: boolean;
   /**
-   * The model values the surface documents, or null for an open id space. An
-   * alias from `--models` outside this list is emitted verbatim -- the
-   * repository's alias is its own -- and named in the generate report.
+   * The model values the surface documents, or null for an open id space. A
+   * mapped surface with a closed list requires an accepted persona key
+   * for each tier used, falling back to the lead alias only when valid.
    */
   readonly modelAliases: readonly string[] | null;
   /**

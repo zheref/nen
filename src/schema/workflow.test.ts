@@ -107,7 +107,7 @@ describe("loadWorkflow -- an absent file is a POLICY, not an error", () => {
     // The line this loader draws: a default for a SHAPE is a number nobody
     // owns; a default for a NAME would be nen deciding somebody's vocabulary.
     const { workflow } = loadWorkflow(tempRoot());
-    expect(workflow.models).toEqual({ rule: null, surfaces: {}, roles: {}, raw: {} });
+    expect(workflow.models).toEqual({ rule: null, surfaces: {}, persona: {}, roles: {}, raw: {} });
     expect(workflow.launch.default).toBeNull();
     expect(workflow.iteration.lane).toBeNull();
   });
@@ -176,6 +176,35 @@ describe("loadWorkflow -- a present file", () => {
       note: "a sentence",
     });
     expect(workflow.models.roles).toEqual({ reviewer: "deep" });
+  });
+
+  it("preserves a string-valued Antigravity tier named persona", () => {
+    const antigravity = { persona: "pro", deep: "flash" };
+    const { models } = parseWorkflow("<doc>", { models: { antigravity } });
+    expect(models.surfaces["antigravity"]).toEqual(antigravity);
+    expect(models.persona["antigravity"]).toBeUndefined();
+  });
+
+  it("separates Antigravity persona keys from lead aliases and checks each override by pointer", () => {
+    const deep = "gemini-pro-orchestrator-neon";
+    const { models } = parseWorkflow("<doc>", { models: { antigravity: { persona: { deep: "pro" }, deep } } });
+    expect(models.surfaces["antigravity"]).toEqual({ deep });
+    expect(models.persona["antigravity"]).toEqual({ deep: "pro" });
+    for (const [persona, suffix] of [
+      [null, ""], [42, ""], [[], ""], [{ deep: "neon" }, ".deep"], [{ deep: 42 }, ".deep"],
+      [{ typo: "pro" }, ".typo"], [{ constructor: "flash" }, ".constructor"],
+    ] as const) {
+      expect(refusal({ models: { antigravity: { deep, persona } } }).pointer).toBe(`models.antigravity.persona${suffix}`);
+    }
+  });
+
+  it("keeps rejected Antigravity keys and tiers on one diagnostic line", () => {
+    const deep = "pro";
+    for (const persona of [{ deep: "bad\nforged" }, { ["bad\nforged"]: "flash" }, { deep: { ["bad\nforged"]: true } }]) {
+      const error = refusal({ models: { antigravity: { deep, persona } } });
+      expect(error.message).toContain("bad\\nforged");
+      expect(error.message).not.toContain("\n");
+    }
   });
 
   it("refuses a models leaf that is not a string, by pointer", () => {
