@@ -4,7 +4,7 @@ aiReviewers required; base basebase: required (workflow file absent); default ti
 
   head cafebabe · reviewers sasuke,tenma,copilot · approvers sasuke,tenma
   policy bounded · delivery PR no · identities <GATES> (--gates, the caller's file)
-  decided by nen 1.2.0 (/opt/nen/nen-linux-x64) at 2025-01-01T00:00:00Z
+  decided by nen 1.2.1 (/opt/nen/nen-linux-x64) at 2025-01-01T00:00:00Z
   pr ready skipped request history because neither round_policy.minRounds nor maxRounds is declared and no request is pending.
 
   The gate is a CONJUNCTION. Every row is evaluated; the verdict is ready only
