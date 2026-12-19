@@ -81,6 +81,27 @@ describe("debug launch plan", () => {
   });
 });
 
+describe("legacy .nen worktree launch warning", () => {
+  it("warns when the worktree sits under a parent repository's gitignored .nen directory", () => {
+    const root = makeTempDir("nen-debug-legacy-");
+    mkdirSync(join(root, ".git"));
+    const worktree = join(root, ".nen", "worktrees", "review");
+    mkdirSync(worktree, { recursive: true });
+    writeFileSync(join(worktree, "package.json"), "{}\n");
+    const plan = buildLaunchPlan({
+      worktree,
+      target: null,
+      ide: null,
+      stack: "nextjs",
+      lane: null,
+      applePlatform: null,
+      platform: "linux",
+      dryRun: true,
+    });
+    expect(plan.notes.some((note) => note.includes("not a git repository"))).toBe(true);
+  });
+});
+
 describe("Xcode AppleScript", () => {
   it("waits until the workspace document is loaded, then debugs", () => {
     const script = xcodeDebugScript("/tmp/App.xcworkspace");

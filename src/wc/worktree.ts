@@ -1,7 +1,8 @@
 // src/wc/worktree.ts -- `nen wc worktree`: ONE detached worktree at a FIXED
-// path, `<core>/.nen/worktrees/<name>`, standing at `origin/<base>`'s fetched
-// tip, plus the copy of the maintainer's own gitignored files from core into
-// it (zheref/nen#299).
+// path, `$HOME/.nen/worktrees/<repo-key>/<name>` (or the legacy
+// `<core>/.nen/worktrees/<name>` when that checkout is already there),
+// standing at `origin/<base>`'s fetched tip, plus the copy of the
+// maintainer's own gitignored files from core into it (zheref/nen#299).
 //
 // WHY A VERB. Hatsu's kagutsuchi § 3b builds and sends from a clean worktree
 // at the trunk's tip, and it carried that as a POSIX shell script of ten raw
@@ -26,15 +27,20 @@
 //     back (a removable disk, a network share) -> refused
 // A repository-wide `git worktree prune` is never run: it would drop OTHER
 // sessions' vanished registrations, which are not this verb's to decide. A
-// --name differing from a registration under .nen/worktrees only by case or
+// --name differing from a registration under the chosen parent only by case or
 // Unicode normalisation is refused: on a folding filesystem the two are one
 // directory, and on any other they are two names a reader cannot tell apart.
 //
 // CORE is the checkout whose `.git` is the common git directory, resolved from
 // ANY checkout through `git rev-parse --git-common-dir` -- the same derivation
 // ./swap.ts's `resolveCore` makes. The parents of the fixed path are proven
-// first: a symlinked `.nen` or `.nen/worktrees` would carry the worktree, and
-// every credential copied into it, wherever the link points.
+// first: a symlinked `.nen` or worktrees directory would carry the worktree,
+// and every credential copied into it, wherever the link points.
+//
+// THE DEFAULT PATH sits outside the parent repository so Cursor / Grok Build
+// recognise the folder as a git worktree. An already-created legacy checkout
+// under `<core>/.nen/worktrees/<name>` is kept: listing, reuse, move, copy
+// and cleanup continue at that path.
 //
 // THE COPY. `--copy-from-core <path>` (repeatable) names a repo-relative path
 // copied FROM CORE, never synthesised and never from any other checkout. A
@@ -105,13 +111,21 @@ import { containedOn, samePath } from "../canon/paths.js";
 import { plainLine } from "../cli/plain.js";
 import { GIT, outputLines, redactRemoteCredentials, type Seams } from "../seam/exec.js";
 import { rawLines } from "../seam/lines.js";
+import {
+  defaultWorktreeParent,
+  defaultWorktreePath,
+  legacyWorktreeParent,
+  legacyWorktreePath,
+  LEGACY_WORKTREES_DIR,
+  userHomeDir,
+} from "./worktree-home.js";
 
 export const WORKTREE_CONTRACT = "nen.wc.worktree/v1";
 export const MANIFEST_CONTRACT = "nen.wc.worktree.copies/v1";
 /** The plain-sha256 record v0.1 wrote; its entries cannot be verified and are kept. */
 
-/** Where every managed worktree lives, relative to core. */
-export const WORKTREES_DIR = ".nen/worktrees";
+/** Historical location, relative to core. Still used when that checkout already exists. */
+export const WORKTREES_DIR = LEGACY_WORKTREES_DIR;
 
 /** The copy record, in the worktree's own git directory. */
 export const MANIFEST_FILE = "nen-wc-worktree-copies.json";
@@ -179,6 +193,8 @@ export type RefusalKind =
   | "base"
   | "pr"
   | "head-mismatch"
+  | "home"
+  | "ambiguous"
   | "name-alias"
   | "parent-symlink"
   | "symlink"
@@ -239,7 +255,7 @@ export interface WorktreeReport {
   readonly contract: string;
   readonly core: string | null;
   readonly name: string;
-  /** `<core>/.nen/worktrees/<name>`. */
+  /** `$HOME/.nen/worktrees/<repo-key>/<name>`, or the legacy `<core>/.nen/worktrees/<name>`. */
   readonly path: string | null;
   readonly base: string | null;
   readonly pr?: number;
@@ -398,7 +414,7 @@ export function nameRefusal(name: string): string | null {
   const problem = NAME_SHAPE.test(name) && !name.includes("..") && !name.endsWith(".lock") ? segmentProblem(name) : "it is not one plain path segment";
   if (problem === null) return null;
   return plainLine(
-    `--name '${name}' is refused: ${problem}. A name is letters, digits, '.', '_' and '-', starts with a letter or digit, has no '..', does not end in '.lock' or a '.', is not a reserved device name, and is at most 100 characters. It becomes the directory ${WORKTREES_DIR}/<name> under core, and nothing in it may move that directory elsewhere.`,
+    `--name '${name}' is refused: ${problem}. A name is letters, digits, '.', '_' and '-', starts with a letter or digit, has no '..', does not end in '.lock' or a '.', is not a reserved device name, and is at most 100 characters. It becomes the worktree directory's last segment, and nothing in it may move that directory elsewhere.`,
   );
 }
 
@@ -1183,8 +1199,28 @@ function worktreeGitDir(git: Git, fs: WorktreeFs, core: string, worktree: string
   return resolved;
 }
 
+/** Directories from `root/.nen` (exclusive of `root`) down to `parent`. */
+function managedParentChain(parent: string, root: string, platform: NodeJS.Platform): string[] {
+  const chain: string[] = [];
+  let current = parent;
+  while (!samePath(current, root, platform) && dirname(current) !== current) {
+    chain.unshift(current);
+    current = dirname(current);
+  }
+  return chain;
+}
+
+function proveParents(fs: WorktreeFs, dirs: readonly string[]): void {
+  for (const dir of dirs) {
+    const stat = fs.lstat(dir);
+    if (stat === null) continue;
+    if (stat.isSymbolicLink()) throw new WorktreeRefusal("parent-symlink", `'${dir}' is a symlink -- the worktree, and every file copied into it, would land wherever it points.`);
+    if (!stat.isDirectory()) throw new WorktreeRefusal("parent-symlink", `'${dir}' is not a directory.`);
+  }
+}
+
 /**
- * Bring `<core>/.nen/worktrees/<name>` to origin/<base>'s tip, retire the
+ * Bring the managed worktree to origin/<base>'s tip, retire the
  * recorded copies no longer named, and copy the named files into it. A
  * refusal comes back as an outcome; a git step that failed part-way throws
  * WorktreeStepError.
@@ -1200,9 +1236,7 @@ export function manageWorktree(
   let report = emptyReport(options);
   try {
     const core = resolveCore(git, fs, repo);
-    const parent = join(core, ".nen", "worktrees");
-    const path = join(parent, options.name);
-    report = { ...report, core, path };
+    report = { ...report, core };
     const pr = options.pr;
     if (pr !== undefined || options.head !== undefined) {
       if (options.base !== undefined || pr === undefined || !Number.isSafeInteger(pr) || pr <= 0 || !/^[0-9a-f]{40}$/.test(options.head ?? "")) {
@@ -1267,20 +1301,39 @@ export function manageWorktree(
 
     if (tipKnown) proveDestinationsAtTip(git, core, tip, label, options.copyFromCore, platform);
 
-    // THE PATH'S PARENTS, by lstat: a symlinked .nen or .nen/worktrees is refused.
-    for (const dir of [join(core, ".nen"), parent]) {
-      const stat = fs.lstat(dir);
-      if (stat === null) continue;
-      if (stat.isSymbolicLink()) throw new WorktreeRefusal("parent-symlink", `'${dir}' is a symlink -- the worktree, and every file copied into it, would land wherever it points.`);
-      if (!stat.isDirectory()) throw new WorktreeRefusal("parent-symlink", `'${dir}' is not a directory.`);
-    }
-
-    // THE REGISTRATION -- an exact path match, never a prefix: a sibling
-    // registration such as '<name>2' must never read as ours.
+    // THE REGISTRATION -- listed first so a legacy checkout already on disk
+    // or in git's books keeps its historical path.
     const porcelain = git.must(core, ["worktree", "list", "--porcelain"], "listing the worktrees");
     const registrations = parseRegistrations(porcelain);
-    // A NAME THAT IS ANOTHER REGISTRATION'S UNDER CASE OR NFC (Nobunaga N12).
+
+    const legacyParent = legacyWorktreeParent(core);
+    const legacyPath = legacyWorktreePath(core, options.name);
     const aliasFold = (name: string): string => name.normalize("NFC").toLowerCase();
+    const underParent = (rowPath: string, candidateParent: string): boolean => samePath(dirname(rowPath), candidateParent, platform);
+    const legacyPresent = fs.lstat(legacyPath);
+    const legacyRegistered = registrations.some((row): boolean => samePath(row.path, legacyPath, platform));
+    const legacyAlias = registrations.some(
+      (row): boolean => underParent(row.path, legacyParent) && basename(row.path) !== options.name && aliasFold(basename(row.path)) === aliasFold(options.name),
+    );
+    const home = userHomeDir(seams.env);
+    const defaultParent = home.path === null ? null : defaultWorktreeParent(home.path, core);
+    const defaultPath = home.path === null ? null : defaultWorktreePath(home.path, core, options.name);
+    const defaultRegistered = defaultPath !== null && registrations.some((row): boolean => samePath(row.path, defaultPath, platform));
+    if (legacyRegistered && defaultRegistered) {
+      throw new WorktreeRefusal("ambiguous", `--name '${options.name}' is registered at both '${legacyPath}' and '${defaultPath}'. Remove one registration yourself; nen will not guess which checkout to keep.`, [legacyPath, defaultPath!]);
+    }
+    const useLegacy = legacyRegistered || legacyPresent !== null || legacyAlias;
+    if (!useLegacy && home.path === null) {
+      throw new WorktreeRefusal("home", home.reason ?? "no absolute HOME is set");
+    }
+    const parent = useLegacy ? legacyParent : defaultParent!;
+    const path = useLegacy ? legacyPath : defaultPath!;
+    const parentRoot = useLegacy ? core : home.path!;
+    report = { ...report, path };
+
+    // THE PATH'S PARENTS, by lstat: a symlinked .nen or worktrees directory is refused.
+    proveParents(fs, managedParentChain(parent, parentRoot, platform));
+    // A NAME THAT IS ANOTHER REGISTRATION'S UNDER CASE OR NFC (Nobunaga N12).
     const alias = registrations.find(
       (row): boolean => samePath(dirname(row.path), parent, platform) && basename(row.path) !== options.name && aliasFold(basename(row.path)) === aliasFold(options.name),
     );
@@ -1304,7 +1357,7 @@ export function manageWorktree(
     report = { ...report, dropped };
 
     if (present !== null && present.isSymbolicLink()) {
-      throw new WorktreeRefusal("symlink", `'${path}' is a symlink -- refused; the worktree must stand at its own path under core.`);
+      throw new WorktreeRefusal("symlink", `'${path}' is a symlink -- refused; the worktree must stand at its own managed path.`);
     }
     if (present !== null && !registered) {
       const siblings = registrations
@@ -1352,7 +1405,9 @@ export function manageWorktree(
       state = dropped ? "recreated" : "created";
     }
 
-    const coreIgnored = git.yesNo(core, ["check-ignore", "-q", "--", `${WORKTREES_DIR}/${options.name}`], "checking whether core ignores the worktree");
+    const coreIgnored = useLegacy
+      ? git.yesNo(core, ["check-ignore", "-q", "--", `${WORKTREES_DIR}/${options.name}`], "checking whether core ignores the worktree")
+      : null;
     report = { ...report, state, reached: state, headBefore, head: tip, coreIgnored };
 
     // RETENTION AND THE COPY need the worktree on disk; a dry run that would
@@ -1437,6 +1492,8 @@ export function renderLines(report: WorktreeReport): string[] {
   if (report.coreIgnored === true) lines.push(`core-ignore:     ${WORKTREES_DIR}/${report.name} is gitignored in core`);
   else if (report.coreIgnored === false) {
     lines.push(`core-ignore:     WARNING ${WORKTREES_DIR}/${report.name} is NOT gitignored in core -- core will show it as untracked; add .nen/ to the repository's .gitignore in its own change`);
+  } else if (report.path !== null) {
+    lines.push(`core-ignore:     outside core -- IDEs can open this folder as its own repository`);
   }
   if (report.pr !== undefined) {
     lines.push(`PR #${report.pr}:       ${report.tip ?? report.pinnedHead}`);

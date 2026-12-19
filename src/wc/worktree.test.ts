@@ -34,6 +34,7 @@ import {
   type FileDigest,
   type WorktreeFs,
 } from "./worktree.js";
+import { defaultWorktreeParent, defaultWorktreePath, legacyWorktreePath } from "./worktree-home.js";
 
 type Kind = "dir" | "file" | "link";
 
@@ -122,9 +123,19 @@ function makeCore(): string {
 }
 
 const CORE = makeCore();
-const PARENT = join(CORE, ".nen", "worktrees");
-const PATH = join(PARENT, "kg");
+const TEST_HOME = join(CORE, "..", "home");
+mkdirSync(TEST_HOME, { recursive: true });
+const PARENT = defaultWorktreeParent(TEST_HOME, CORE);
+const PATH = defaultWorktreePath(TEST_HOME, CORE, "kg");
+const LEGACY_PATH = legacyWorktreePath(CORE, "kg");
 const GITDIR = join(CORE, ".git", "worktrees", "kg");
+
+function worktreeSeams(
+  script: readonly ScriptedCall[],
+  options: { env?: Readonly<Record<string, string | undefined>>; platform?: NodeJS.Platform } = {},
+): ScriptedSeams {
+  return new ScriptedSeams(script, { ...options, env: { HOME: TEST_HOME, ...(options.env ?? {}) } });
+}
 const TIP = "a".repeat(40);
 const OLD = "b".repeat(40);
 const FETCH = "git fetch --quiet --end-of-options origin refs/heads/main:refs/remotes/origin/main";
@@ -142,7 +153,6 @@ function base(core: string = CORE): ScriptedCall[] {
     { match: "git remote get-url origin", result: { stdout: "https://example.invalid/x.git\n" } },
     { match: "git rev-parse --verify --quiet --end-of-options refs/remotes/origin/main^{commit}", result: { stdout: `${TIP}\n` } },
     { match: FETCH, result: {} },
-    { match: "git check-ignore -q -- .nen/worktrees/kg", result: { code: 0 } },
   ];
 }
 
@@ -233,7 +243,7 @@ describe("the parsers and the fold", () => {
 
 describe("manageWorktree over scripted git", () => {
   it("--dry-run on an absent path fetches nothing, creates nothing, and says it would create", () => {
-    const seams = new ScriptedSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: corePorcelain(CORE) } }], {
+    const seams = worktreeSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: corePorcelain(CORE) } }], {
       env: { GIT_DIR: "/elsewhere/.git", GIT_CONFIG_KEY_0: "core.hooksPath" },
     });
     const fs = fakeFs({});
@@ -252,7 +262,7 @@ describe("manageWorktree over scripted git", () => {
 
   it("a real run creates the worktree and STAGES each copy in the worktree's git dir, never in the tree (F2), then records it (F3)", () => {
     const secret = "Kro/Config.xcconfig";
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       ...base(),
       { match: "git ls-files -z --full-name", result: { stdout: "README\0" } },
       { match: `git check-ignore -q -- ${secret}`, result: { code: 0 } },
@@ -296,14 +306,14 @@ describe("manageWorktree over scripted git", () => {
     const hashes = { [join(PATH, "a.env")]: same, [join(PATH, "b.env")]: "e".repeat(64) };
 
     const dryFs = fakeFs(entries, { hashes, texts: { [join(GITDIR, MANIFEST_FILE)]: manifest } });
-    const dry = manageWorktree(new ScriptedSeams(retentionScript("", ["a.env", "b.env"])), CORE, { ...OPTIONS, dryRun: true }, dryFs);
+    const dry = manageWorktree(worktreeSeams(retentionScript("", ["a.env", "b.env"])), CORE, { ...OPTIONS, dryRun: true }, dryFs);
     expect(dry.report).toMatchObject({ state: "reused", removed: [{ path: "a.env", action: "would-remove" }], kept: [{ path: "b.env", reason: "edited since copy" }] });
     expect(dryFs.unlinked).toEqual([]);
     expect(dryFs.swept).toEqual([]);
     expect(dryFs.written.get(join(GITDIR, MANIFEST_FILE))).toBe(manifest);
 
     const realFs = fakeFs(entries, { hashes, texts: { [join(GITDIR, MANIFEST_FILE)]: manifest } });
-    const real = manageWorktree(new ScriptedSeams(retentionScript("", ["a.env", "b.env"])), CORE, OPTIONS, realFs);
+    const real = manageWorktree(worktreeSeams(retentionScript("", ["a.env", "b.env"])), CORE, OPTIONS, realFs);
     expect(real.report).toMatchObject({ removed: [{ path: "a.env", action: "removed" }], kept: [{ path: "b.env", reason: "edited since copy" }] });
     expect(realFs.unlinked).toEqual([join(PATH, "a.env")]);
     expect(JSON.parse(realFs.written.get(join(GITDIR, MANIFEST_FILE)) ?? "{}")).toEqual({ contract: MANIFEST_CONTRACT, copies: [{ path: "b.env", hmac: same }] });
@@ -320,7 +330,7 @@ describe("manageWorktree over scripted git", () => {
     const hashes = { [join(PATH, "README")]: same, [join(PATH, "a.env")]: same };
     const fs = fakeFs(entries, { hashes, texts: { [join(GITDIR, MANIFEST_FILE)]: manifest } });
     // The trunk now tracks a.env too, with the same bytes; README was always tracked.
-    const outcome = manageWorktree(new ScriptedSeams(retentionScript("README\0a.env\0", ["a.env", "README"])), CORE, OPTIONS, fs);
+    const outcome = manageWorktree(worktreeSeams(retentionScript("README\0a.env\0", ["a.env", "README"])), CORE, OPTIONS, fs);
     expect(outcome.report).toMatchObject({ removed: [], kept: [{ path: "README", reason: "tracked at the tip" }, { path: "a.env", reason: "tracked at the tip" }] });
     expect(fs.unlinked).toEqual([]);
   });
@@ -328,7 +338,7 @@ describe("manageWorktree over scripted git", () => {
   it("retention keeps an entry that is no longer ignored (R1)", () => {
     const same = "d".repeat(64);
     const fs = fakeFs({ [PARENT]: "dir", [PATH]: "dir", [join(PATH, "plain.env")]: "file" }, { hashes: { [join(PATH, "plain.env")]: same }, texts: { [join(GITDIR, MANIFEST_FILE)]: record([{ path: "plain.env", hmac: same }]) } });
-    const outcome = manageWorktree(new ScriptedSeams(retentionScript("", [])), CORE, OPTIONS, fs);
+    const outcome = manageWorktree(worktreeSeams(retentionScript("", [])), CORE, OPTIONS, fs);
     expect(outcome.report).toMatchObject({ removed: [], kept: [{ path: "plain.env", reason: "not ignored" }] });
     expect(fs.unlinked).toEqual([]);
   });
@@ -338,7 +348,7 @@ describe("manageWorktree over scripted git", () => {
       hashes: { [join(PATH, "a.env")]: "d".repeat(64) },
       texts: { [join(GITDIR, MANIFEST_FILE)]: record([{ path: "a.env", hmac: "d".repeat(64) }], LEGACY_STATE_IDS.worktreeCopiesSha) },
     });
-    const outcome = manageWorktree(new ScriptedSeams(retentionScript("", ["a.env"])), CORE, OPTIONS, fs);
+    const outcome = manageWorktree(worktreeSeams(retentionScript("", ["a.env"])), CORE, OPTIONS, fs);
     expect(outcome.report).toMatchObject({ removed: [], kept: [{ path: "a.env", reason: "unverifiable record" }] });
     expect(fs.unlinked).toEqual([]);
     expect(JSON.parse(fs.written.get(join(GITDIR, MANIFEST_FILE)) ?? "{}")).toEqual({ contract: MANIFEST_CONTRACT, copies: [{ path: "a.env", hmac: null }] });
@@ -350,7 +360,7 @@ describe("manageWorktree over scripted git", () => {
       { [join(CORE, "a.env")]: "file", [join(CORE, "b.env")]: "file", [PARENT]: "dir", [PATH]: "dir", [join(PATH, "a.env")]: "link", [join(PATH, "b.env")]: "file" },
       { texts: { [join(GITDIR, MANIFEST_FILE)]: record([{ path: "b.env", hmac: same }]) } },
     );
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       ...base(),
       { match: "git ls-files -z --full-name", result: { stdout: "" } },
       { match: "git check-ignore -q -- a.env", result: { code: 0 } },
@@ -365,7 +375,7 @@ describe("manageWorktree over scripted git", () => {
 
   it("a raw filesystem error is a step error, redacted and stripped (N4)", () => {
     const fs = fakeFs({}, { mkdirp: (): void => { throw new Error("EACCES https://u:secret@host/x \u001b[2Kgone"); } });
-    const seams = new ScriptedSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: corePorcelain(CORE) } }]);
+    const seams = worktreeSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: corePorcelain(CORE) } }]);
     let caught: unknown;
     try {
       manageWorktree(seams, CORE, OPTIONS, fs);
@@ -379,7 +389,7 @@ describe("manageWorktree over scripted git", () => {
 
   it("no origin remote is refused as base before any fetch, dry or real (R5)", () => {
     for (const dryRun of [true, false]) {
-      const seams = new ScriptedSeams([
+      const seams = worktreeSeams([
         ...base().filter((call) => call.match !== "git remote get-url origin"),
         { match: "git remote get-url origin", result: { code: 2, stderr: "error: No such remote 'origin'" } },
       ]);
@@ -392,17 +402,17 @@ describe("manageWorktree over scripted git", () => {
 
   it("a copy record nen cannot read is exit 1, never guessed around", () => {
     const fs = fakeFs({ [PARENT]: "dir", [PATH]: "dir" }, { texts: { [join(GITDIR, MANIFEST_FILE)]: "{ not json" } });
-    expect(() => manageWorktree(new ScriptedSeams([...base(), ...registeredAt(TIP)]), CORE, OPTIONS, fs)).toThrow(WorktreeStepError);
+    expect(() => manageWorktree(worktreeSeams([...base(), ...registeredAt(TIP)]), CORE, OPTIONS, fs)).toThrow(WorktreeStepError);
   });
 
   it("a vanished registration: --dry-run keeps it; a real run removes ONLY that path and never prunes", () => {
     const porcelain = corePorcelain(CORE, `worktree ${PATH}`, `HEAD ${TIP}`, "detached", "prunable gitdir file points to non-existent location", "");
-    const dry = new ScriptedSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: porcelain } }]);
+    const dry = worktreeSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: porcelain } }]);
     const planned = manageWorktree(dry, CORE, { ...OPTIONS, dryRun: true }, fakeFs({ [PARENT]: "dir" }));
     expect(planned.report).toMatchObject({ state: "recreated", dropped: true, dryRun: true });
     expect(dry.calls.some((call) => call.args[1] === "remove")).toBe(false);
 
-    const real = new ScriptedSeams([
+    const real = worktreeSeams([
       ...base(),
       { match: "git worktree list --porcelain", result: { stdout: porcelain } },
       { match: `git worktree remove --force --end-of-options ${PATH}`, result: {} },
@@ -416,7 +426,7 @@ describe("manageWorktree over scripted git", () => {
 
   it.each([true, false])("a LOCKED vanished registration is refused, dry run %s, before any remove (N3)", (dryRun) => {
     const porcelain = corePorcelain(CORE, `worktree ${PATH}`, `HEAD ${TIP}`, "detached", "locked", "");
-    const seams = new ScriptedSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: porcelain } }]);
+    const seams = worktreeSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: porcelain } }]);
     const outcome = manageWorktree(seams, CORE, { ...OPTIONS, dryRun }, fakeFs({ [PARENT]: "dir" }));
     expect(outcome.report.refusal?.kind).toBe("locked");
     expect(seams.calls.some((call) => call.args[1] === "remove")).toBe(false);
@@ -424,14 +434,14 @@ describe("manageWorktree over scripted git", () => {
 
   it("a --name differing from a registration only by case or NFC is refused, naming the existing spelling (N12)", () => {
     const porcelain = corePorcelain(CORE, `worktree ${join(PARENT, "KG")}`, `HEAD ${TIP}`, "detached", "");
-    const seams = new ScriptedSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: porcelain } }]);
+    const seams = worktreeSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: porcelain } }]);
     const outcome = manageWorktree(seams, CORE, OPTIONS, fakeFs({ [PARENT]: "dir" }));
     expect(outcome.report.refusal?.kind).toBe("name-alias");
     expect(outcome.report.refusal?.reason).toContain("use 'KG'");
   });
 
   it("a dirty worktree is refused with its paths, and nothing after the status is run", () => {
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       ...base(),
       { match: "git worktree list --porcelain", result: { stdout: corePorcelain(CORE, `worktree ${PATH}`, `HEAD ${OLD}`, "detached", "") } },
       { match: "git rev-parse --path-format=absolute --show-toplevel", result: { stdout: `${PATH}\n` } },
@@ -445,7 +455,7 @@ describe("manageWorktree over scripted git", () => {
   });
 
   it("a clean worktree elsewhere is moved with checkout --detach behind --end-of-options", () => {
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       ...base(),
       ...registeredAt(OLD),
       { match: "git ls-files -z --others --ignored --exclude-standard --directory", result: { stdout: "build/\0" } },
@@ -462,7 +472,7 @@ describe("manageWorktree over scripted git", () => {
     ["a path under an ignored directory", "build/\0", "build/out.bin\0"],
     ["a path above an ignored file", "cache/x/y\0", "cache\0"],
   ])("a move that would overwrite an ignored, untracked file is refused -- %s (N9)", (_, ignored, changed) => {
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       ...base(),
       ...registeredAt(OLD),
       { match: "git ls-files -z --others --ignored --exclude-standard --directory", result: { stdout: ignored } },
@@ -476,7 +486,7 @@ describe("manageWorktree over scripted git", () => {
   });
 
   it("an ignored 'build/cache' does not stand in the way of a tip that adds 'build/out' (R3)", () => {
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       ...base(),
       ...registeredAt(OLD),
       { match: "git ls-files -z --others --ignored --exclude-standard --directory", result: { stdout: "build/\0" } },
@@ -487,15 +497,30 @@ describe("manageWorktree over scripted git", () => {
     expect(outcome.report).toMatchObject({ state: "moved" });
   });
 
-  it("a symlinked .nen is refused before the registration is read", () => {
-    const seams = new ScriptedSeams(base());
-    const outcome = manageWorktree(seams, CORE, OPTIONS, fakeFs({ [join(CORE, ".nen")]: "link" }));
+  it("a symlinked user-level .nen is refused", () => {
+    const seams = worktreeSeams([...base(), { match: "git worktree list --porcelain", result: { stdout: corePorcelain(CORE) } }]);
+    const outcome = manageWorktree(seams, CORE, OPTIONS, fakeFs({ [join(TEST_HOME, ".nen")]: "link" }));
     expect(outcome.report.refusal?.kind).toBe("parent-symlink");
-    expect(seams.calls.some((call) => call.args[0] === "worktree")).toBe(false);
+  });
+
+  it("a registered legacy worktree under <core>/.nen/worktrees is reused", () => {
+    const seams = worktreeSeams([
+      ...base(),
+      { match: "git check-ignore -q -- .nen/worktrees/kg", result: { code: 0 } },
+      { match: "git worktree list --porcelain", result: { stdout: corePorcelain(CORE, `worktree ${LEGACY_PATH}`, `HEAD ${TIP}`, "detached", "") } },
+      { match: "git rev-parse --path-format=absolute --show-toplevel", result: { stdout: `${LEGACY_PATH}\n` } },
+      { match: "git status --porcelain=v1 -z --untracked-files=all", result: { stdout: "" } },
+      { match: "git rev-parse --verify HEAD", result: { stdout: `${TIP}\n` } },
+      { match: "git symbolic-ref -q HEAD", result: { code: 1 } },
+      { match: "git rev-parse --path-format=absolute --git-dir", result: { stdout: `${GITDIR}\n` } },
+    ]);
+    const outcome = manageWorktree(seams, CORE, OPTIONS, fakeFs({ [join(CORE, ".nen")]: "dir", [join(CORE, ".nen", "worktrees")]: "dir", [LEGACY_PATH]: "dir" }));
+    expect(outcome.kind, JSON.stringify(outcome.report.refusal)).toBe("done");
+    expect(outcome.report).toMatchObject({ state: "reused", path: LEGACY_PATH, coreIgnored: true });
   });
 
   it("an --base git rejects is refused before any fetch", () => {
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       { match: "git rev-parse --path-format=absolute --git-common-dir", result: { stdout: `${join(CORE, ".git")}\n` } },
       { match: "git rev-parse --is-bare-repository", result: { stdout: "false\n" } },
       { match: "git check-ref-format --branch ma..in", result: { code: 1, stderr: "fatal: 'ma..in' is not a valid branch name" } },
@@ -506,14 +531,14 @@ describe("manageWorktree over scripted git", () => {
   });
 
   it("a copy SOURCE under a symlinked segment in core is refused as copy-source (F4)", () => {
-    const seams = new ScriptedSeams([...base(), { match: "git ls-files -z --full-name", result: { stdout: "" } }]);
+    const seams = worktreeSeams([...base(), { match: "git ls-files -z --full-name", result: { stdout: "" } }]);
     const outcome = manageWorktree(seams, CORE, { ...OPTIONS, copyFromCore: ["Alias/Config.xcconfig"] }, fakeFs({ [join(CORE, "Alias")]: "link", [join(CORE, "Alias", "Config.xcconfig")]: "file" }));
     expect(outcome.report.refusal?.kind).toBe("copy-source");
     expect(outcome.report.refusal?.reason).toMatch(/beneath 'Alias', a symlink in core/);
   });
 
   it("a copy source tracked in core under its NFD spelling is refused (F1)", () => {
-    const seams = new ScriptedSeams([...base(), { match: "git ls-files -z --full-name", result: { stdout: "cafe\u0301/app.env\0" } }]);
+    const seams = worktreeSeams([...base(), { match: "git ls-files -z --full-name", result: { stdout: "cafe\u0301/app.env\0" } }]);
     const outcome = manageWorktree(seams, CORE, { ...OPTIONS, copyFromCore: ["café/app.env"] }, fakeFs({ [join(CORE, "café")]: "dir", [join(CORE, "café", "app.env")]: "file" }));
     expect(outcome.report.refusal?.kind).toBe("copy-source");
     expect(outcome.report.refusal?.reason).toMatch(/is tracked in core/);
@@ -521,7 +546,7 @@ describe("manageWorktree over scripted git", () => {
 
   it("a copy destination tracked at the tip is refused from the tree, without the stray '--' (N10), before anything is created", () => {
     const secret = "Kro/Config.xcconfig";
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       ...base(),
       { match: "git ls-files -z --full-name", result: { stdout: "" } },
       { match: `git check-ignore -q -- ${secret}`, result: { code: 0 } },
@@ -550,7 +575,7 @@ describe("manageWorktree over scripted git", () => {
     // The HOST's platform: the record's containment check compares real
     // temp paths, which only the host's own rules spell (zheref/nen#397).
     const outcome = manageWorktree(
-      new ScriptedSeams(script),
+      worktreeSeams(script),
       CORE,
       { ...OPTIONS, copyFromCore: [nfc] },
       fakeFs({ [join(CORE, "café")]: "dir", [join(CORE, "café", "app.env")]: "file", [PARENT]: "dir", [PATH]: "dir", [join(PATH, "café")]: "dir" }),
@@ -561,7 +586,7 @@ describe("manageWorktree over scripted git", () => {
 
   it("a copy refusal after a move keeps the state reached (N7)", () => {
     const secret = "Kro/Config.xcconfig";
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       ...base(),
       { match: "git ls-files -z --full-name", result: { stdout: "" } },
       { match: `git check-ignore -q -- ${secret}`, result: { code: 0 } },
@@ -608,7 +633,7 @@ describe("win32 path identity, on any host: git's C:/ spelling against the nativ
   }
   const porcelain = (...records: string[][]): string =>
     [[`worktree ${GIT_CORE}`, `HEAD ${OLD}`, "branch refs/heads/main"], ...records].map((record) => [...record, ""].join("\n")).join("\n");
-  const seams = (script: readonly ScriptedCall[]): ScriptedSeams => new ScriptedSeams(script, { platform: "win32" });
+  const seams = (script: readonly ScriptedCall[]): ScriptedSeams => worktreeSeams(script, { platform: "win32" });
 
   it("a registration printed as c:/... (lower-case drive, forward slashes) matches its own worktree and is reused", () => {
     const outcome = manageWorktree(
@@ -689,28 +714,28 @@ describe("the tip walk folds case where the filesystem does, and NFC everywhere"
   const fs = (): FakeFs => fakeFs({ [join(CORE, "Kro")]: "dir", [join(CORE, "Kro", "Config.xcconfig")]: "file" });
 
   it.each(["darwin", "win32"] as const)("on %s, a tip tracking 'kro/config.xcconfig' refuses 'Kro/Config.xcconfig', naming the tip's spelling", (platform) => {
-    const seams = new ScriptedSeams(script(`040000 tree ${OLD}\tkro\0`, `100644 blob ${OLD}\tconfig.xcconfig\0`), { platform });
+    const seams = worktreeSeams(script(`040000 tree ${OLD}\tkro\0`, `100644 blob ${OLD}\tconfig.xcconfig\0`), { platform });
     const outcome = manageWorktree(seams, CORE, { ...OPTIONS, dryRun: true, copyFromCore: [secret] }, fs());
     expect(outcome.report.refusal?.kind).toBe("copy-destination");
     expect(outcome.report.refusal?.reason).toContain("as 'kro/config.xcconfig'");
   });
 
   it("on darwin, EVERY folded match is checked: a 'kro' symlink beside a 'Kro' directory is refused (R6)", () => {
-    const seams = new ScriptedSeams(script(`040000 tree ${OLD}\tKro\u0000120000 blob ${OLD}\tkro\0`, ""), { platform: "darwin" });
+    const seams = worktreeSeams(script(`040000 tree ${OLD}\tKro\u0000120000 blob ${OLD}\tkro\0`, ""), { platform: "darwin" });
     const outcome = manageWorktree(seams, CORE, { ...OPTIONS, dryRun: true, copyFromCore: [secret] }, fs());
     expect(outcome.report.refusal?.kind).toBe("copy-destination");
     expect(outcome.report.refusal?.reason).toMatch(/beneath 'kro', which is TRACKED as a symlink/);
   });
 
   it("on linux, where the names are two files, the walk does not match across case", () => {
-    const seams = new ScriptedSeams(script(`040000 tree ${OLD}\tkro\0`, `100644 blob ${OLD}\tconfig.xcconfig\0`), { platform: "linux" });
+    const seams = worktreeSeams(script(`040000 tree ${OLD}\tkro\0`, `100644 blob ${OLD}\tconfig.xcconfig\0`), { platform: "linux" });
     const outcome = manageWorktree(seams, CORE, { ...OPTIONS, dryRun: true, copyFromCore: [secret] }, fs());
     expect(outcome.kind).toBe("done");
   });
 
   it("on linux too, an NFD symlink parent at the tip refuses an NFC request (F1)", () => {
     const nfc = "café/app.env";
-    const seams = new ScriptedSeams(
+    const seams = worktreeSeams(
       [
         ...base(),
         { match: "git ls-files -z --full-name", result: { stdout: "" } },
@@ -838,7 +863,7 @@ describe("nen wc worktree -- CLI wiring and exit codes", () => {
   async function capture(argv: readonly string[], script: readonly ScriptedCall[] = [], repo: string = tmpdir()): Promise<{ code: number; err: string; calls: number }> {
     const err: string[] = [];
     const io: Io = { out: (): void => undefined, err: (line): void => void err.push(line) };
-    const seams = new ScriptedSeams(script);
+    const seams = worktreeSeams(script);
     const code = await runFamily(wcCommand, argv, repo, false, io, seams);
     return { code, err: err.join("\n"), calls: seams.calls.length };
   }
@@ -884,7 +909,7 @@ describe("nen wc worktree -- CLI wiring and exit codes", () => {
     const out: string[] = [];
     const err: string[] = [];
     const io: Io = { out: (line): void => void out.push(line), err: (line): void => void err.push(line) };
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       ...base(core).filter((call) => call.match !== FETCH),
       { match: FETCH, result: { code: 128, stderr: "fatal: unable to access 'https://u:secret@host/x/': Could not resolve host: host" } },
       { match: LS_REMOTE, result: { code: 128, stderr: "fatal: Could not resolve host: host" } },
@@ -897,7 +922,8 @@ describe("nen wc worktree -- CLI wiring and exit codes", () => {
 
   it("a worktree add that fails after the parent was made is exit 1 (N4)", async () => {
     const core = makeCore();
-    const path = join(core, ".nen", "worktrees", "kg");
+    const path = defaultWorktreePath(TEST_HOME, core, "kg");
+    const parent = defaultWorktreeParent(TEST_HOME, core);
     const result = await capture(ARGV, [
       ...base(core),
       { match: "git worktree list --porcelain", result: { stdout: corePorcelain(core) } },
@@ -905,12 +931,12 @@ describe("nen wc worktree -- CLI wiring and exit codes", () => {
     ], core);
     expect(result.code).toBe(1);
     expect(result.err).toMatch(/adding the worktree/);
-    expect(existsSync(join(core, ".nen", "worktrees"))).toBe(true);
+    expect(existsSync(parent)).toBe(true);
   });
 
   it("a registered path git cannot read as a work tree is a not-root refusal, exit 2 (N8)", async () => {
     const core = makeCore();
-    const path = join(core, ".nen", "worktrees", "kg");
+    const path = legacyWorktreePath(core, "kg");
     mkdirSync(path, { recursive: true });
     const result = await capture(ARGV, [
       ...base(core),
@@ -923,7 +949,7 @@ describe("nen wc worktree -- CLI wiring and exit codes", () => {
 
   it("a locked vanished registration is exit 2 (N3)", async () => {
     const core = makeCore();
-    const path = join(core, ".nen", "worktrees", "kg");
+    const path = legacyWorktreePath(core, "kg");
     const result = await capture(ARGV, [
       ...base(core),
       { match: "git worktree list --porcelain", result: { stdout: corePorcelain(core, `worktree ${path}`, `HEAD ${TIP}`, "detached", "locked", "") } },
@@ -935,7 +961,7 @@ describe("nen wc worktree -- CLI wiring and exit codes", () => {
 
 describe("NN#650 PR dry-run Git guard", () => {
   it("fails closed on Git 2.44 and passes read-only environment guards", () => {
-    const seams = new ScriptedSeams([
+    const seams = worktreeSeams([
       { match: "git --no-replace-objects --no-lazy-fetch rev-parse --path-format=absolute --git-common-dir",
         result: { code: 129, stderr: "unknown option: --no-lazy-fetch" } },
     ]);

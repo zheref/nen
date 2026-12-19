@@ -40,6 +40,8 @@ import { defaultSeams } from "../seam/exec.js";
 import { REAL_PROCESS_SUITE_OPTIONS } from "../testing/suite-budget.js";
 import { wcCommand } from "./command.js";
 import { KEY_FILE, MANIFEST_CONTRACT, MANIFEST_FILE, WORKTREE_CONTRACT } from "./worktree.js";
+import { defaultWorktreePath, legacyWorktreePath } from "./worktree-home.js";
+import type { Seams } from "../seam/exec.js";
 
 const PINNED = ["-c", "core.autocrlf=false", "-c", "protocol.file.allow=always"];
 
@@ -103,11 +105,20 @@ interface Run {
   readonly doc: Record<string, unknown>;
 }
 
+const homes = new Map<string, string>();
+
+function seamsFor(repo: string): Seams {
+  const base = defaultSeams();
+  const home = [...homes.entries()].find(([root]) => repo === root || repo.startsWith(`${root}/`) || repo.startsWith(`${root}\\`))?.[1];
+  if (home === undefined) return base;
+  return { ...base, env: { ...base.env, HOME: home, USERPROFILE: home } };
+}
+
 async function wc(argv: readonly string[], repo: string, json = false): Promise<Run> {
   const out: string[] = [];
   const err: string[] = [];
   const io: Io = { out: (line): void => void out.push(line), err: (line): void => void err.push(line) };
-  const code = await runFamily(wcCommand, ["wc", "worktree", ...argv], repo, json, io, defaultSeams());
+  const code = await runFamily(wcCommand, ["wc", "worktree", ...argv], repo, json, io, seamsFor(repo));
   const doc = json && out.length > 0 ? (JSON.parse(out.join("\n")) as Record<string, unknown>) : {};
   return { code, out: out.join("\n"), err: err.join("\n"), doc };
 }
@@ -156,6 +167,8 @@ interface World {
   readonly C: string;
   /** A second clone that moves the trunk. */
   readonly O: string;
+  /** Isolated HOME whose `.nen/worktrees` holds new managed checkouts. */
+  readonly home: string;
   /** The managed worktree's path. */
   readonly W: string;
   /** origin/main's first commit. */
@@ -168,6 +181,7 @@ interface World {
 const worlds: string[] = [];
 afterEach(() => {
   for (const root of worlds.splice(0)) rmSync(root, { recursive: true, force: true });
+  homes.clear();
 });
 
 /** A fresh project: origin with one commit, core with the secret, a second clone, an outside victim. */
@@ -178,6 +192,8 @@ function world(): World {
   const C = join(root, "core");
   const O = join(root, "other");
   const outside = join(root, "outside");
+  const home = join(root, "home");
+  mkdirSync(home);
   mustGit(root, ["init", "--quiet", "--bare", "--initial-branch=main", origin]);
   mustGit(root, [...PINNED, "clone", "--quiet", origin, C]);
   pin(C);
@@ -194,8 +210,13 @@ function world(): World {
   pin(O);
   mkdirSync(outside);
   writeFileSync(join(outside, "Config.xcconfig"), "victim\n");
-  const W = join(C, ".nen", "worktrees", "kagutsuchi");
-  return { root, origin, C, O, W, firstTip: headOf(C), outside, gitDir: join(C, ".git", "worktrees", "kagutsuchi") };
+  const core = realpathSync.native(C);
+  const W = defaultWorktreePath(home, core, "kagutsuchi");
+  homes.set(root, home);
+  homes.set(core, home);
+  homes.set(realpathSync.native(O), home);
+  homes.set(W, home);
+  return { root, origin, C: core, O, home, W, firstTip: headOf(C), outside, gitDir: join(core, ".git", "worktrees", "kagutsuchi") };
 }
 
 /** A world whose managed worktree already stands at the first tip, the secret copied. */
@@ -442,7 +463,8 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
     const w = world();
     const run = await wc([...KG, ...COPY], w.C, true);
     expect(run.code, run.err).toBe(0);
-    expect(run.doc).toMatchObject({ state: "created", copies: [{ path: SECRET, action: "copied" }], coreIgnored: true });
+    expect(run.doc).toMatchObject({ state: "created", copies: [{ path: SECRET, action: "copied" }], coreIgnored: null });
+    expect(w.W.startsWith(w.C)).toBe(false);
     expect(samePath(run.doc["path"] as string, w.W, process.platform)).toBe(true);
     expect(readFileSync(join(w.W, SECRET), "utf8")).toBe("SUPABASE_URL = x\n");
     expect(headOf(w.W)).toBe(w.firstTip);
@@ -692,7 +714,7 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
 
   it("a stray directory beside a SIBLING registration ('kagutsuchi2') is refused, and core does not move", async () => {
     const w = world();
-    mustGit(w.C, ["worktree", "add", "--quiet", "--detach", join(w.C, ".nen", "worktrees", "kagutsuchi2"), w.firstTip]);
+    mustGit(w.C, ["worktree", "add", "--quiet", "--detach", join(w.W, "..", "kagutsuchi2"), w.firstTip]);
     mkdirSync(w.W, { recursive: true });
     writeFileSync(join(w.W, "stray"), "");
     const before = { head: headOf(w.C), branch: mustGit(w.C, ["branch", "--show-current"]) };
@@ -706,10 +728,10 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
     expect(existsSync(join(w.W, "stray"))).toBe(true);
   });
 
-  it.skipIf(!LINKS)("a symlinked .nen/worktrees under core is refused", async () => {
+  it.skipIf(!LINKS)("a symlinked user-level .nen/worktrees is refused", async () => {
     const w = world();
-    mkdirSync(join(w.C, ".nen"), { recursive: true });
-    symlinkSync(w.outside, join(w.C, ".nen", "worktrees"));
+    mkdirSync(join(w.home, ".nen"), { recursive: true });
+    symlinkSync(w.outside, join(w.home, ".nen", "worktrees"));
     const run = await wc(KG, w.C, true);
     expect(run.code).toBe(2);
     expect(run.err).toMatch(/is a symlink/);
@@ -718,7 +740,7 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
 
   it.skipIf(!LINKS)("a symlink AT the fixed path is refused", async () => {
     const w = world();
-    mkdirSync(join(w.C, ".nen", "worktrees"), { recursive: true });
+    mkdirSync(join(w.W, ".."), { recursive: true });
     symlinkSync(w.outside, w.W);
     const run = await wc(KG, w.C, true);
     expect(run.code).toBe(2);
@@ -808,7 +830,7 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
       headBefore: w.firstTip,
       head: w.firstTip,
       dropped: false,
-      coreIgnored: true,
+      coreIgnored: null,
       copies: [{ path: SECRET, action: "copied" }],
       removed: [],
       kept: [],
@@ -912,6 +934,19 @@ describe.skipIf(!HAVE_GIT)("nen wc worktree -- against the real git, one world p
     expect(existsSync(join(w.gitDir, "nen-wc-worktree-copy.0123456789abcdef"))).toBe(false);
     expect(existsSync(join(w.gitDir, "nen-wc-worktree-copies.json.0123456789ab.tmp"))).toBe(false);
     expect(existsSync(join(w.gitDir, "nen-wc-worktree-copy.keep"))).toBe(true);
+  });
+
+  it("reuses an already-created legacy worktree under <core>/.nen/worktrees", async () => {
+    const w = world();
+    const legacy = legacyWorktreePath(w.C, "kagutsuchi");
+    mkdirSync(join(w.C, ".nen", "worktrees"), { recursive: true });
+    mustGit(w.C, ["worktree", "add", "--quiet", "--detach", legacy, w.firstTip]);
+    const run = await wc(KG, w.C, true);
+    expect(run.code, run.err).toBe(0);
+    expect(run.doc["state"]).toBe("reused");
+    expect(samePath(run.doc["path"] as string, legacy, process.platform)).toBe(true);
+    expect(existsSync(w.W)).toBe(false);
+    expect(mustGit(legacy, ["rev-parse", "--show-toplevel"]).length).toBeGreaterThan(0);
   });
 
   it("a checkout with no origin remote is refused as base, dry and real (R5)", async () => {

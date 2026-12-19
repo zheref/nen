@@ -553,7 +553,10 @@ worktree:
                     is the common git directory) is resolved through 'git
                     rev-parse --git-common-dir'.
   --name            one plain path segment; the worktree is
-                    <core>/${WORKTREES_DIR}/<name>. No trailing '.', no ':', no
+                    $HOME/.nen/worktrees/<repo-key>/<name>, outside the
+                    repository so IDEs recognise it as a git checkout. An
+                    already-created <core>/${WORKTREES_DIR}/<name> is kept.
+                    No trailing '.', no ':', no
                     '~<digit>', no reserved device name (CON, PRN, AUX, NUL,
                     COM1-9, LPT1-9, with or without an extension).
   --base            the branch whose fetched tip the worktree stands at, as
@@ -582,7 +585,7 @@ worktree:
 --onto, --message-file, --strategy, --abort and --set-upstream are refused
 here, as --name and --copy-from-core are on every other subcommand.
 
-THE STATE TABLE, at <core>/${WORKTREES_DIR}/<name>, DETACHED at the verified
+THE STATE TABLE, at the managed path, DETACHED at the verified
 PR pin or base tip. With --base, the tip is fetched ('git fetch --end-of-options origin
 refs/heads/<base>:refs/remotes/origin/<base>', after 'git remote get-url
 origin' proves there is an origin -- no origin is a refusal, dry or real --
@@ -599,13 +602,13 @@ other failure exit 1):
                                           reset, cleaned, stashed or discarded
   present and not this project's worktree -- a stray directory, a symlink, a
   directory beside a sibling registration ('<name>2' never matches '<name>'),
-  or a symlinked .nen or .nen/worktrees  -> refused
+  or a symlinked parent directory       -> refused
   registered, its directory gone       -> that ONE registration dropped ('git
                                           worktree remove --force' on its own
                                           path), then created         recreated
     -- refused instead when the registration is LOCKED
 A repository-wide 'git worktree prune' is never run. A --name that differs
-from a registration under ${WORKTREES_DIR} only by case or Unicode
+from a registration under the chosen parent only by case or Unicode
 normalisation is refused, naming the existing spelling.
 
 THE COPY. Names are compared FOLDED: NFC on every platform, and case-folded
@@ -668,7 +671,7 @@ tip | not ignored | unverifiable record) }], refusal:
 null | { kind, reason, paths } }. Under --dry-run state is what WOULD happen
 and fetched is false. On a refusal the document is still printed, with state
 'refused' and head null; refusal.kind is one of not-a-checkout, base, pr, head-mismatch,
-name-alias, parent-symlink, symlink, stray, locked, not-root, dirty,
+home, ambiguous, name-alias, parent-symlink, symlink, stray, locked, not-root, dirty,
 would-overwrite-ignored, copy-source, copy-destination.`;
 
 function printFoldedCommits(context: CommandContext, folded: readonly FoldedCommit[]): void {
@@ -1061,7 +1064,7 @@ function doWorktree(context: CommandContext): number {
   }
   const extra = extraPositionals(context);
   if (extra.length > 0) throw new VerbUsageError(plainLine(`'wc worktree' takes no positional argument; got '${extra[0]}'.`));
-  const name = requireValue(context.args, "name", `The worktree's directory under <core>/${WORKTREES_DIR}/.`);
+  const name = requireValue(context.args, "name", "The worktree's directory name under $HOME/.nen/worktrees/<repo-key>/, or under the legacy <core>/.nen/worktrees/ when that checkout already exists.");
   const prText = context.args.values["pr"];
   const head = context.args.values["head"];
   const base = context.args.values["base"];
