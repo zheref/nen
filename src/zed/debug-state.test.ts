@@ -95,4 +95,80 @@ describe("findCoreWindow", () => {
     if (!parsed.ok) return;
     expect(findCoreWindow(parsed.windows, "/Users/me/src/nen")?.id).toBe(2);
   });
+
+  it("matches the core basename anywhere in a comma-separated multi-root title", () => {
+    const parsed = parseDebugState(
+      JSON.stringify({
+        windows: [
+          { id: 1, title: "docs, other — README.md", platform: { window_number: 3 } },
+          {
+            id: 2,
+            title: "hatsu, nen, akatsuki-ai, WebStorm, bankai-site, watchman — worktree.ts",
+            platform: { window_number: 11 },
+          },
+        ],
+      }),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(findCoreWindow(parsed.windows, "/Users/me/src/nen")?.id).toBe(2);
+  });
+
+  it("strips em-dash, en-dash, and spaced-hyphen active-file suffixes before splitting roots", () => {
+    for (const title of [
+      "hatsu, nen — worktree.ts",
+      "hatsu, nen – worktree.ts",
+      "hatsu, nen - worktree.ts",
+    ]) {
+      const parsed = parseDebugState(JSON.stringify({ windows: [{ id: 4, title }] }));
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) return;
+      expect(findCoreWindow(parsed.windows, "/Users/me/src/nen")?.id, title).toBe(4);
+    }
+  });
+
+  it("does not treat a core basename that appears only in the active-file suffix as a match", () => {
+    const parsed = parseDebugState(
+      JSON.stringify({
+        windows: [{ id: 1, title: "docs, other — nen.ts" }],
+      }),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(findCoreWindow(parsed.windows, "/Users/me/src/nen")).toBeNull();
+  });
+
+  it("does not match a longer folder name that merely contains the core basename", () => {
+    const parsed = parseDebugState(
+      JSON.stringify({
+        windows: [{ id: 1, title: "hatsu, nen-tools, watchman — worktree.ts" }],
+      }),
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(findCoreWindow(parsed.windows, "/Users/me/src/nen")).toBeNull();
+  });
+
+  it("prefers a case-sensitive title segment, then falls back to macOS case-insensitive equality", () => {
+    const mixed = parseDebugState(
+      JSON.stringify({
+        windows: [
+          { id: 1, title: "hatsu, Nen, watchman — worktree.ts" },
+          { id: 2, title: "hatsu, nen, watchman — command.ts" },
+        ],
+      }),
+    );
+    expect(mixed.ok).toBe(true);
+    if (!mixed.ok) return;
+    expect(findCoreWindow(mixed.windows, "/Users/me/src/nen")?.id).toBe(2);
+
+    const folded = parseDebugState(
+      JSON.stringify({
+        windows: [{ id: 3, title: "hatsu, Nen, watchman — worktree.ts" }],
+      }),
+    );
+    expect(folded.ok).toBe(true);
+    if (!folded.ok) return;
+    expect(findCoreWindow(folded.windows, "/Users/me/src/nen")?.id).toBe(3);
+  });
 });

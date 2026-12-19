@@ -117,17 +117,28 @@ export function canonicalPath(path: string): string {
   }
 }
 
-function titleMatchesCore(title: string, core: string): boolean {
+/** Workspace part of a Zed title: drop ` — file`, ` – file`, or ` - file`. */
+function workspaceTitle(title: string): string {
+  const cut = title.search(/\s+[—–-]\s+|[—–]/);
+  return (cut === -1 ? title : title.slice(0, cut)).trim();
+}
+
+function titleSegments(title: string): string[] {
+  return workspaceTitle(title)
+    .split(",")
+    .map((segment) => segment.trim())
+    .filter((segment) => segment !== "");
+}
+
+function titleMatchesCore(title: string, core: string, foldCase: boolean): boolean {
   const base = basename(canonicalPath(core));
   if (base === "") return false;
-  if (title === base) return true;
-  return (
-    title.startsWith(`${base} `) ||
-    title.startsWith(`${base}—`) ||
-    title.startsWith(`${base} —`) ||
-    title.startsWith(`${base},`) ||
-    title.startsWith(`${base} -`)
-  );
+  const want = foldCase ? base.toLowerCase() : base;
+  for (const segment of titleSegments(title)) {
+    const got = foldCase ? segment.toLowerCase() : segment;
+    if (got === want) return true;
+  }
+  return false;
 }
 
 /**
@@ -135,7 +146,9 @@ function titleMatchesCore(title: string, core: string): boolean {
  *
  * Roots win when any window exposed them: a same-named folder elsewhere is
  * not a match. Title matching is the fallback only when the snapshot named
- * no roots at all, which is the GPUI 1.33.0 diagnostic shape.
+ * no roots at all, which is the GPUI 1.33.0 diagnostic shape. Multi-root
+ * titles are comma-separated folder names, optionally followed by the
+ * active file.
  */
 export function findCoreWindow(windows: readonly ZedWindow[], core: string): ZedWindow | null {
   const want = canonicalPath(core);
@@ -147,7 +160,12 @@ export function findCoreWindow(windows: readonly ZedWindow[], core: string): Zed
     return null;
   }
   for (const window of windows) {
-    if (window.title !== null && titleMatchesCore(window.title, core)) return window;
+    if (window.title !== null && titleMatchesCore(window.title, core, false)) return window;
+  }
+  // macOS default volumes are case-insensitive, so a second pass folds case
+  // only after every window has been tried with the exact basename.
+  for (const window of windows) {
+    if (window.title !== null && titleMatchesCore(window.title, core, true)) return window;
   }
   return null;
 }

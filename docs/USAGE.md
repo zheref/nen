@@ -6464,8 +6464,11 @@ else on macOS `/Applications/Zed.app/Contents/MacOS/cli`), canonicalises
 `<core-checkout>` and `<worktree>` to real paths, and reads `zed --debug-state`.
 When a window already holds the core checkout, that window is focused on
 macOS and `zed -a <worktree> [files...]` attaches the worktree. When none
-does, `zed <core-checkout> <worktree> [files...]` opens a new multi-root
-workspace. Optional `files...` may use Zed's `path:line:column` specs.
+does, `zed -n <core-checkout> <worktree> [files...]` opens a new multi-root
+workspace in a fresh window. When `--debug-state` names no workspace roots,
+a window matches if any comma-separated segment of its title equals the
+core checkout's folder name. Optional `files...` may use Zed's
+`path:line:column` specs.
 
 **Usage**
 

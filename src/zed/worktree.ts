@@ -134,7 +134,10 @@ export function openWorktreeInZed(request: WorktreeRequest, seams: Seams): Workt
     };
   }
 
-  const open = [resolved.path, core, worktree, ...request.files];
+  // `-n` forces a new window. Without it Zed 1.33.0 reuses the frontmost
+  // window and mutates that project's folders instead of opening a fresh
+  // multi-root workspace.
+  const open = [resolved.path, "-n", core, worktree, ...request.files];
   commands.push(open);
   if (!request.dryRun) runZed(seams, resolved.path, open.slice(1));
   return {

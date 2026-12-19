@@ -30,7 +30,7 @@ Routing: 'zed --debug-state' is read for open windows. When a window already
 holds <core-checkout>, that window is focused on macOS (AppleScript / System
 Events; an Accessibility refusal is noted and 'zed -e' is used instead) and
 'zed -a <worktree> [files...]' attaches the worktree. When no window holds
-it, 'zed <core-checkout> <worktree> [files...]' opens a new multi-root
+it, 'zed -n <core-checkout> <worktree> [files...]' opens a new multi-root
 workspace.
 
   --zed-bin <path>  Use this Zed CLI instead of searching PATH.

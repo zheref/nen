@@ -102,10 +102,35 @@ describe("nen zed worktree -- routing", () => {
     recording.when(`${bin} --debug-state`, {
       stdout: debugState([{ id: 1, title: "other", roots: ["/tmp/other-project"] }]),
     });
-    recording.when(`${bin} ${core} ${worktree}`, { stdout: "" });
+    recording.when(`${bin} -n ${core} ${worktree}`, { stdout: "" });
     const result = await capture(["zed", "worktree", "--zed-bin", bin, core, worktree], recording.asSeams());
     expect(result.code, result.err.join("\n")).toBe(0);
-    expect(recording.commands()).toEqual([`${bin} --debug-state`, `${bin} ${core} ${worktree}`]);
+    expect(recording.commands()).toEqual([`${bin} --debug-state`, `${bin} -n ${core} ${worktree}`]);
+  });
+
+  it("attaches when --debug-state names the core only inside a multi-root window title", async () => {
+    const bin = dummyBin();
+    const root = makeTempDir("nen-zed-multiroot-");
+    const core = join(root, "nen");
+    const worktree = join(root, "worktree");
+    mkdirSync(core);
+    mkdirSync(worktree);
+    const recording = new RecordingSeams({ platform: "linux" });
+    recording.when(`${bin} --debug-state`, {
+      stdout: debugState([
+        {
+          id: 8,
+          title: "hatsu, nen, akatsuki-ai, WebStorm, bankai-site, watchman — worktree.ts",
+          platform: { window_number: 11 },
+        },
+      ]),
+    });
+    recording.when(`${bin} -e ${core}`, { stdout: "" });
+    recording.when(`${bin} -a ${worktree}`, { stdout: "" });
+    const result = await capture(["zed", "worktree", "--zed-bin", bin, core, worktree], recording.asSeams());
+    expect(result.code, result.err.join("\n")).toBe(0);
+    expect(recording.commands()).toContain(`${bin} -a ${worktree}`);
+    expect(recording.commands().some((line) => line.includes(" -n "))).toBe(false);
   });
 
   it("passes path:line:column files through on both the attach and the open path", async () => {
@@ -123,10 +148,10 @@ describe("nen zed worktree -- routing", () => {
 
     const open = new RecordingSeams({ platform: "linux" });
     open.when(`${bin} --debug-state`, { stdout: debugState([]) });
-    open.when(`${bin} ${core} ${worktree} ${file}`, { stdout: "" });
+    open.when(`${bin} -n ${core} ${worktree} ${file}`, { stdout: "" });
     const opened = await capture(["zed", "worktree", "--zed-bin", bin, core, worktree, file], open.asSeams());
     expect(opened.code, opened.err.join("\n")).toBe(0);
-    expect(open.commands()).toContain(`${bin} ${core} ${worktree} ${file}`);
+    expect(open.commands()).toContain(`${bin} -n ${core} ${worktree} ${file}`);
   });
 
   it("matches a core checkout reached through a symlink", async () => {
@@ -165,14 +190,21 @@ describe("nen zed worktree -- dry-run, json, and errors", () => {
     const { core, worktree } = trees();
     const recording = new RecordingSeams({ platform: "linux" });
     recording.when(`${bin} --debug-state`, { stdout: debugState([]) });
-    recording.when(`${bin} ${core} ${worktree}`, { stdout: "" });
+    recording.when(`${bin} -n ${core} ${worktree}`, { stdout: "" });
     const result = await capture(["zed", "worktree", "--zed-bin", bin, "--json", core, worktree], recording.asSeams(), true);
     expect(result.code, result.err.join("\n")).toBe(0);
-    const body = JSON.parse(result.out.join("\n")) as { contract: string; action: string; core: string; worktree: string };
+    const body = JSON.parse(result.out.join("\n")) as {
+      contract: string;
+      action: string;
+      core: string;
+      worktree: string;
+      commands: string[][];
+    };
     expect(body.contract).toBe("nen.zed.worktree/v1");
     expect(body.action).toBe("open");
     expect(body.core).toBe(core);
     expect(body.worktree).toBe(worktree);
+    expect(body.commands).toEqual([[bin, "-n", core, worktree]]);
   });
 
   it("refuses a missing core or worktree path at exit 2", async () => {
