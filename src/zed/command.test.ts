@@ -1,5 +1,5 @@
 // src/zed/command.test.ts -- `nen zed worktree` through the real runFamily.
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COMMANDS } from "../cli/registry.js";
@@ -21,7 +21,9 @@ function trees(): { core: string; worktree: string } {
   const worktree = join(root, "worktree");
   mkdirSync(core);
   mkdirSync(worktree);
-  return { core, worktree };
+  // macOS spells the temp dir `/tmp`, a symlink to `/private/tmp`. The verb
+  // canonicalises with realpath, so the scripted Zed argv must use that spelling.
+  return { core: realpathSync(core), worktree: realpathSync(worktree) };
 }
 
 async function capture(
@@ -92,6 +94,7 @@ describe("nen zed worktree -- routing", () => {
     expect(recording.commands()).toContain(`${bin} --debug-state`);
     expect(recording.commands().some((line) => line.startsWith("osascript "))).toBe(true);
     expect(recording.commands()).toContain(`${bin} -a ${worktree}`);
+    expect(recording.commands().some((line) => line.startsWith(`${bin} -e `))).toBe(false);
     expect(recording.commands().some((line) => line.includes(`${bin} ${core}`))).toBe(false);
   });
 
@@ -111,10 +114,10 @@ describe("nen zed worktree -- routing", () => {
   it("attaches when --debug-state names the core only inside a multi-root window title", async () => {
     const bin = dummyBin();
     const root = makeTempDir("nen-zed-multiroot-");
-    const core = join(root, "nen");
-    const worktree = join(root, "worktree");
-    mkdirSync(core);
-    mkdirSync(worktree);
+    mkdirSync(join(root, "nen"));
+    mkdirSync(join(root, "worktree"));
+    const core = realpathSync(join(root, "nen"));
+    const worktree = realpathSync(join(root, "worktree"));
     const recording = new RecordingSeams({ platform: "linux" });
     recording.when(`${bin} --debug-state`, {
       stdout: debugState([
@@ -129,6 +132,7 @@ describe("nen zed worktree -- routing", () => {
     recording.when(`${bin} -a ${worktree}`, { stdout: "" });
     const result = await capture(["zed", "worktree", "--zed-bin", bin, core, worktree], recording.asSeams());
     expect(result.code, result.err.join("\n")).toBe(0);
+    expect(recording.commands()).toContain(`${bin} -e ${core}`);
     expect(recording.commands()).toContain(`${bin} -a ${worktree}`);
     expect(recording.commands().some((line) => line.includes(" -n "))).toBe(false);
   });
@@ -144,6 +148,7 @@ describe("nen zed worktree -- routing", () => {
     attach.when(`${bin} -a ${worktree} ${file}`, { stdout: "" });
     const attached = await capture(["zed", "worktree", "--zed-bin", bin, core, worktree, file], attach.asSeams());
     expect(attached.code, attached.err.join("\n")).toBe(0);
+    expect(attach.commands()).toContain(`${bin} -e ${core}`);
     expect(attach.commands()).toContain(`${bin} -a ${worktree} ${file}`);
 
     const open = new RecordingSeams({ platform: "linux" });
@@ -165,6 +170,7 @@ describe("nen zed worktree -- routing", () => {
     recording.when(`${bin} -a ${worktree}`, { stdout: "" });
     const result = await capture(["zed", "worktree", "--zed-bin", bin, link, worktree], recording.asSeams());
     expect(result.code, result.err.join("\n")).toBe(0);
+    expect(recording.commands()).toContain(`${bin} -e ${core}`);
     expect(recording.commands()).toContain(`${bin} -a ${worktree}`);
   });
 });
@@ -181,6 +187,9 @@ describe("nen zed worktree -- dry-run, json, and errors", () => {
     );
     expect(result.code, result.err.join("\n")).toBe(0);
     expect(result.out.join("\n")).toMatch(/would run:/);
+    // Dry-run does not attempt Accessibility focus, so the plan reuses the
+    // matching project with `-e` and then attaches.
+    expect(result.out.join("\n")).toContain(`${bin} -e ${core}`);
     expect(result.out.join("\n")).toContain(`${bin} -a ${worktree}`);
     expect(recording.commands()).toEqual([`${bin} --debug-state`]);
   });
@@ -241,7 +250,35 @@ describe("nen zed worktree -- dry-run, json, and errors", () => {
     const result = await capture(["zed", "worktree", "--zed-bin", bin, core, worktree], recording.asSeams());
     expect(result.code, result.err.join("\n")).toBe(0);
     expect(result.err.join("\n") + result.out.join("\n")).toMatch(/Accessibility|assistive|focus/i);
+    expect(recording.commands()).toContain(`${bin} -e ${core}`);
     expect(recording.commands()).toContain(`${bin} -a ${worktree}`);
+  });
+
+  it("opens with canonical paths when the checkouts sit under a symlinked parent", async () => {
+    const bin = dummyBin();
+    const real = makeTempDir("nen-zed-real-");
+    const core = join(real, "core");
+    const worktree = join(real, "worktree");
+    mkdirSync(core);
+    mkdirSync(worktree);
+    const parent = join(makeTempDir("nen-zed-parent-"), "tmp-link");
+    symlinkSync(real, parent);
+    const linkedCore = join(parent, "core");
+    const linkedWorktree = join(parent, "worktree");
+    const canonicalCore = realpathSync(core);
+    const canonicalWorktree = realpathSync(worktree);
+    const recording = new RecordingSeams({ platform: "linux" });
+    recording.when(`${bin} --debug-state`, { stdout: debugState([]) });
+    recording.when(`${bin} -n ${canonicalCore} ${canonicalWorktree}`, { stdout: "" });
+    const result = await capture(
+      ["zed", "worktree", "--zed-bin", bin, linkedCore, linkedWorktree],
+      recording.asSeams(),
+    );
+    expect(result.code, result.err.join("\n")).toBe(0);
+    expect(recording.commands()).toEqual([
+      `${bin} --debug-state`,
+      `${bin} -n ${canonicalCore} ${canonicalWorktree}`,
+    ]);
   });
 });
 
