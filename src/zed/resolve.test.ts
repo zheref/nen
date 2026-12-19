@@ -1,7 +1,7 @@
 // src/zed/resolve.test.ts -- Zed CLI discovery: PATH first, then the macOS
 // app-bundle fallback, with --zed-bin / NEN_ZED_BIN winning when named.
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { makeTempDir } from "../testing/tempdir.js";
 import { MACOS_ZED_CLI, resolveZedBin } from "./resolve.js";
@@ -96,7 +96,7 @@ describe("resolveZedBin", () => {
     const onPath = touchExe(second, "zed");
     const resolved = resolveZedBin({
       override: null,
-      env: { PATH: `${first}:${second}` },
+      env: { PATH: `${first}${delimiter}${second}` },
       platform: "linux",
       exists: (path): boolean => path === join(first, "zed") || path === onPath,
       isFile: (path): boolean => path === onPath,
