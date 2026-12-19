@@ -1646,7 +1646,7 @@ export const NEN_VERB_TABLE: Readonly<Record<string, NenFamilyEntry>> = {
       // zheref/nen#299: WRITES BY DEFAULT -- fetches origin/<base>, adds,
       // moves or drops-and-recreates one worktree and copies files into it.
       // --dry-run fetches nothing and writes nothing, so it alone is a read.
-      worktree: DRY("fetches origin/<base>, adds, moves or recreates one worktree at <core>/.nen/worktrees/<name> and copies files from core into it, unless --dry-run is given"),
+      worktree: DRY("fetches origin/<base>, adds, moves or recreates one worktree at $HOME/.nen/worktrees/<repo-key>/<name> (or the legacy <core>/.nen/worktrees/<name> when that checkout already exists) and copies files from core into it, unless --dry-run is given"),
       overlap: RO("compares the efforts' git diff --name-only against a base; writes nothing"),
       // zheref/nen#551: rev-parse, merge-base --is-ancestor, rev-list --count, diff --numstat, all
       // under GIT_NO_LAZY_FETCH=1, so not even a partial clone fetches. READ-ONLY HOLDS ONLY BECAUSE

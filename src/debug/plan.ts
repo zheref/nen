@@ -16,6 +16,7 @@ import { resolveIde, type IdeResolution } from "./canon.js";
 import { readAmaterasuSessions, sessionConflicts, type SessionConflict } from "./amaterasu.js";
 import { resolveStack, type StackGuess } from "./stack.js";
 import { ensureDebugConfigs, type ConfigWrite } from "./config.js";
+import { isLegacyIgnoredWorktree, LEGACY_IDE_WARNING } from "../wc/worktree-home.js";
 
 export const DEBUG_LAUNCH_CONTRACT = "nen.debug.launch/v1";
 export const DEBUG_CANON_CONTRACT = "nen.debug.canon/v1";
@@ -167,6 +168,9 @@ export function buildLaunchPlan(options: {
   }
   if (ide.ideMode) {
     notes.push("Grok Build opens with --classic so the folder lands in the IDE editor, never the Agents Window");
+  }
+  if (isLegacyIgnoredWorktree(options.worktree)) {
+    notes.push(LEGACY_IDE_WARNING);
   }
   if (!ide.autoDebug) {
     notes.push(`copy-paste into the IDE terminal: ${handoff}`);

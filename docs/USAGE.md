@@ -1174,7 +1174,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`wc`](#family-wc) | [`nen wc prune`](#nen-wc-prune) | validate an explicit cleanup plan and remove named remote branches; worktree/local-branch/tracking-ref removals refuse; host links are read-only | plan file, local Git refs/worktrees, exact configured remote branch reads | yes |
 | [`wc`](#family-wc) | [`nen wc worktrees`](#nen-wc-worktrees) | list every checkout of the project, core first: core/in mark, branch or detached, uncommitted count, +ahead/-behind against `origin/<base>`, HEAD, last commit and age, path | git (rev-parse --git-common-dir, worktree list, status, rev-list, log) | yes |
 | [`wc`](#family-wc) | [`nen wc swap`](#nen-wc-swap) | bring a worktree's committed tree into the core checkout (view: HEAD detached; `--take`: the branch), `--return` it with core's parked work restored, `--status`; core's work parked in a pinned commit, never stashed; exit 3 on a dirty tree | git (worktree list, status, read-tree/add/write-tree/commit-tree through a temporary index, update-ref, reset --hard, clean -fd, checkout, diff) | yes |
-| [`wc`](#family-wc) | [`nen wc worktree`](#nen-wc-worktree) | keep ONE detached worktree at `<core>/.nen/worktrees/<name>` at `origin/<base>`'s fetched tip -- created, reused, moved, or (its registration outliving its directory) that one registration dropped and recreated; refused, never discarded, when dirty, and refused for a stray directory, a symlink or a sibling registration; `--copy-from-core` copies gitignored, untracked regular files from core after proving the source in core and the destination at the tip and in the worktree, through a temp file and a rename | git (rev-parse --git-common-dir/--git-dir, check-ref-format, fetch, ls-remote, rev-parse, ls-files, check-ignore, ls-tree, worktree list/add/remove, status -z, diff --name-only, checkout --detach), the files named by --copy-from-core in core, the copy record in the worktree's git dir | yes |
+| [`wc`](#family-wc) | [`nen wc worktree`](#nen-wc-worktree) | keep ONE detached worktree at `$HOME/.nen/worktrees/<repo-key>/<name>` (or the legacy `<core>/.nen/worktrees/<name>` when that checkout already exists) at `origin/<base>`'s fetched tip -- created, reused, moved, or (its registration outliving its directory) that one registration dropped and recreated; refused, never discarded, when dirty, and refused for a stray directory, a symlink or a sibling registration; `--copy-from-core` copies gitignored, untracked regular files from core after proving the source in core and the destination at the tip and in the worktree, through a temp file and a rename | git (rev-parse --git-common-dir/--git-dir, check-ref-format, fetch, ls-remote, rev-parse, ls-files, check-ignore, ls-tree, worktree list/add/remove, status -z, diff --name-only, checkout --detach), the files named by --copy-from-core in core, the copy record in the worktree's git dir | yes |
 | [`wc`](#family-wc) | [`nen wc overlap`](#nen-wc-overlap) | file disjointness of parallel efforts, computed: each effort's merge-base diff against `--base` (default `origin/<branch.base>`), plus an always-overlapping list counted as every effort's; verdict `disjoint` / `stack(<order>)` (git's chain when the branches chain, else the `--efforts` order) / `unknown`; `--declared` paths stand in before authoring | git (diff --name-only -z `<base>...<effort>`, merge-base --is-ancestor), nen/workflow.json under --repo (alwaysOverlaps; branch.base without --base), the `--declared` file | yes |
 | [`wc`](#family-wc) | [`nen wc stage`](#nen-wc-stage) | stage literal paths including deletions; absent untracked paths skipped, gitignored paths refused; verdict `staged` (exit 0) / `nothing-to-stage` (exit 3) | git index and named paths, git check-ignore | yes |
 | [`wc`](#family-wc) | [`nen wc ahead`](#nen-wc-ahead) | the commits and diff stat beyond a NAMED reviewed head, read from the clone with no fetch; verdict `ahead <n>` (exit 0) / `even` (exit 3) / `diverged` -- the reviewed head is not an ancestor, never a count (exit 1) / `unreadable` -- a ref the clone does not hold, never zero (exit 2) | git (rev-parse --verify `<ref>^{commit}`, merge-base --is-ancestor, rev-list --count `<of>..<head>`, diff --numstat -z --no-renames `<of> <head>`) | yes |
@@ -6057,8 +6057,11 @@ project or dependency files changed -- the IDE may ask to reload or re-resolve p
 
 ### `nen wc worktree`
 
-Keeps **one detached worktree at a fixed path**, `<core>/.nen/worktrees/<name>`,
-standing at `origin/<base>`'s fetched tip, and copies the maintainer's own
+Keeps **one detached worktree at a fixed path**,
+`$HOME/.nen/worktrees/<repo-key>/<name>`, outside the parent repository so
+Cursor / Grok Build recognise the folder as a git checkout. An already-created
+legacy worktree at `<core>/.nen/worktrees/<name>` is kept at that path.
+The worktree stands at `origin/<base>`'s fetched tip, and copies the maintainer's own
 gitignored files into it **from core** ([#299](https://github.com/zheref/nen/issues/299)).
 It is the verb behind Hatsu's kagutsuchi § 3b clean build worktree, and it
 ports that skill's `scripts/kagutsuchi_worktree.sh` state table and copy proofs.
@@ -6076,7 +6079,7 @@ nen wc worktree --repo <path> --name <name> (--base <branch> | --pr <n> --head <
 | Flag | Required | Meaning |
 |---|---|---|
 | `--repo <path>` | **yes** | any checkout of the project; core is resolved from it |
-| `--name <name>` | **yes** | one plain path segment (letters, digits, `.`, `_`, `-`; no `..`; not ending in `.lock`); the worktree is `<core>/.nen/worktrees/<name>` |
+| `--name <name>` | **yes** | one plain path segment (letters, digits, `.`, `_`, `-`; no `..`; not ending in `.lock`); the worktree is `$HOME/.nen/worktrees/<repo-key>/<name>`, or the legacy `<core>/.nen/worktrees/<name>` when that checkout already exists |
 | `--base <branch>` | unless `--pr`/`--head` | the branch whose fetched tip the worktree stands at, as `origin/<base>`; a short name `git check-ref-format --branch` returns unchanged, never shaped like an option, a refspec or a force |
 | `--pr <n>` / `--head <sha>` | together, instead of `--base` | Fetch `refs/pull/<n>/head` into an isolated scratch ref and compare against the full lowercase 40-character SHA before placement. |
 | `--copy-from-core <path>` | no, repeatable | a repo-relative path copied from core into the worktree. Only this flag names the list today; reading `nen/contract.json` → `project.fromCore[]` is a follow-up |
@@ -6122,16 +6125,17 @@ network or authentication, is exit `1`.
 | this project's worktree, clean, anywhere else (a branch at the tip included) | `git checkout --detach <tip>` inside it | `moved` |
 | the same, when the move would overwrite an **ignored, untracked** file the tip tracks (git does that silently) | refused, every path listed | `refused` (`would-overwrite-ignored`) |
 | this project's worktree, **dirty** | refused, every path listed; **never** reset, cleaned, stashed or discarded | `refused` (`dirty`) |
-| a stray directory, a symlink, a directory beside a **sibling** registration (`<name>2` never matches `<name>`), or a symlinked `.nen` / `.nen/worktrees` | refused | `refused` |
+| a stray directory, a symlink, a directory beside a **sibling** registration (`<name>2` never matches `<name>`), or a symlinked parent directory | refused | `refused` |
 | a registration whose directory is gone | **that one** registration dropped (`git worktree remove --force` on its own path), then created | `recreated` |
 | the same, when the registration is **locked** | refused: a lock says the directory is coming back | `refused` (`locked`) |
 
 A repository-wide `git worktree prune` is never run, because it would drop
 other sessions' vanished registrations. A `--name` that differs from a
-registration under `.nen/worktrees` only by case or Unicode normalisation is
+registration under the chosen parent only by case or Unicode normalisation is
 refused (`name-alias`), and the refusal names the existing spelling. Whether
 core's own ignore rules cover the worktree's path is printed as `core-ignore:`
-and carried as `coreIgnored`. Nothing assumes it.
+and carried as `coreIgnored`. A worktree outside core reports `coreIgnored: null`.
+Nothing assumes it.
 
 **The copy.** Names are compared **folded**: NFC on every platform, and
 case-folded on darwin and win32. A trunk that tracks the NFD spelling of a
@@ -6226,7 +6230,7 @@ copies: [{ path, action }], removed: [{ path, action }], kept: [{ path, reason
   `not a regular file`, `tracked at the tip`, `not ignored` or
   `unverifiable record`.
 - `refusal` is `null`, or `{ kind, reason, paths }`. `kind` is one of
-  `not-a-checkout`, `base`, `name-alias`, `parent-symlink`, `symlink`,
+  `not-a-checkout`, `base`, `pr`, `head-mismatch`, `home`, `ambiguous`, `name-alias`, `parent-symlink`, `symlink`,
   `stray`, `locked`, `not-root`, `dirty`, `would-overwrite-ignored`,
   `copy-source` or `copy-destination`.
 - On a refusal the document is still printed, with `head: null`.
@@ -6238,9 +6242,9 @@ nen wc worktree --repo . --name kagutsuchi --base main --copy-from-core FixtureA
 ```
 ```text
 core:            /work/app
-core-ignore:     .nen/worktrees/kagutsuchi is gitignored in core
+core-ignore:     outside core -- IDEs can open this folder as its own repository
 origin/main:   4f5c11a2b9e0d6c1a7f3e2b8d4c6a0f1e3b5d7c9
-worktree:        /work/app/.nen/worktrees/kagutsuchi (created)
+worktree:        /home/me/.nen/worktrees/app-1a2b3c4d5e6f/kagutsuchi (created)
 head:            4f5c11a2b9e0d6c1a7f3e2b8d4c6a0f1e3b5d7c9
 copied:          FixtureApp/Config.xcconfig (from core, gitignored)
 ```
@@ -6547,7 +6551,7 @@ then fails.
 **Example**
 
 ```bash
-nen zed worktree /Users/me/src/nen /Users/me/src/nen/.nen/worktrees/review src/index.ts:12:1
+nen zed worktree /Users/me/src/nen /Users/me/.nen/worktrees/nen-1a2b3c4d5e6f/review src/index.ts:12:1
 ```
 
 <a id="family-stage"></a>
@@ -14939,6 +14943,8 @@ nen debug launch [worktree] [--repo <path>] [--target <name>] [--ide <id>] [--st
 | `--json` | no | machine-readable plan | `nen.debug.launch/v1`; top-level keys: `contract`, `worktree`, `lifecycle`, `stack`, `target`, `launch`, `ide`, `handoff`, `configs`, `amaterasu`, `xcodeProject`, `notes` |
 
 Grok Build argv is `grok-build --classic <worktree>`. If that spawn fails because the binary ran and exited non-zero, the retry is `grok-build --classic -n <worktree>` so the folder still lands in the IDE editor. If `grok-build` is not on `PATH`, launch falls back to `cursor --classic <worktree>` and emits a spawn/deprecation warning on stderr, in the text output, and in `--json` `warnings`: `grok-build` was not found and the `cursor` CLI may be deprecated in future versions. The agent TUI (`grok`) is never spawned. Xcode AppleScript waits until `loaded of workspace document 1` is true, then `debug`s; a missing macOS Automation permission opens Xcode and prints a note.
+
+When the worktree still sits under a parent repository's gitignored `.nen/` directory, launch adds a note: Cursor / Grok Build often report that folder as not a git repository. New `nen wc worktree` checkouts live under `$HOME/.nen/worktrees/` and do not trigger that note.
 
 Exit 0 planned/opened, 1 a conflict or a spawn failure, 2 usage.
 
