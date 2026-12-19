@@ -1105,6 +1105,13 @@ export const NEN_VERB_TABLE: Readonly<Record<string, NenFamilyEntry>> = {
       write: MUT("commits the index -- git commit -F on a validated message file; a local write, but a write"),
     },
   },
+  debug: {
+    subcommands: {
+      launch: DRY("writes IDE debug configs and opens the canonical IDE unless --dry-run is given"),
+      canon: RO("prints the stack-to-IDE table; reads nothing from the worktree"),
+      lifecycle: RO("prints nen/workflow.json lifecycle.mode; reads one file"),
+    },
+  },
   decisions: { subcommands: { summary: RO("reads and counts nen/decisions.json; writes nothing") } },
   dev: { subcommands: { test: DEV_FORWARDING_CHECKER, lint: DEV_FORWARDING_CHECKER, replay: DEV_CHECKER } },
   direct: {
@@ -1646,6 +1653,7 @@ export const NEN_VERB_TABLE: Readonly<Record<string, NenFamilyEntry>> = {
       // ../wc/command.ts doAhead refuses every other wc flag (--dry-run, --run, ...) at exit 2;
       // izanami.test.ts drives wc's whole FlagSpec through that refusal to keep this row honest.
       ahead: RO("counts the commits and diff stat beyond a named reviewed head over local git reads; fetches and writes nothing"),
+      merge: DRY("checks out the named integration branch and runs git merge --no-ff unless --dry-run is given"),
     },
   },
   zed: {

@@ -97,6 +97,7 @@ describe("checkTaxonomy", () => {
       "nen/workflow.json#idle",
       // The paths wc overlap counts as touched by every effort (NN#488 AC-2).
       "nen/workflow.json#alwaysOverlaps",
+      "nen/workflow.json#lifecycle",
       "nen/decisions.json",
       // The canon mirror row (zheref/nen#262): absent bindings read absent (optional).
       ".claude/rules/",
@@ -127,6 +128,7 @@ describe("checkTaxonomy", () => {
       "nen/workflow.json#release",
       "nen/workflow.json#idle",
       "nen/workflow.json#alwaysOverlaps",
+      "nen/workflow.json#lifecycle",
       "nen/colors.yml",
       "nen/decisions.json",
       // Absent bindings: the canon mirror row (zheref/nen#262) is ok.

@@ -101,6 +101,7 @@ describe("loadWorkflow -- an absent file is a POLICY, not an error", () => {
       forbiddenTrailers: [],
     });
     expect(workflow.monitor).toMatchObject({ maxCycles: 20, pollSeconds: 300 });
+    expect(workflow.lifecycle).toEqual({ mode: "production", declared: false, raw: {} });
   });
 
   it("invents NO name: models, launch.default and iteration.lane come back empty", () => {
@@ -974,8 +975,8 @@ describe("futon.advanceGo -- duplicate names after namespace normalization are r
 });
 
 describe("a workflow's NINETEEN blocks", () => {
-  it("says twenty-three, including privateNames, the CI declaration, the idle profile, spec, alwaysOverlaps and canon", () => {
-    expect(() => parseWorkflow("<doc>", { reviews: {} })).toThrow(/A workflow's twenty-three blocks are/);
+  it("says twenty-four, including privateNames, the CI declaration, the idle profile, spec, alwaysOverlaps, canon and lifecycle", () => {
+    expect(() => parseWorkflow("<doc>", { reviews: {} })).toThrow(/A workflow's twenty-four blocks are/);
   });
 });
 
@@ -1481,6 +1482,26 @@ describe("severity metadata cannot become an ordered label", () => {
   });
 });
 
+
+describe("lifecycle.mode", () => {
+  it("defaults to production when the block or mode is omitted", () => {
+    expect(parseWorkflow("<doc>", {}).lifecycle).toEqual({ mode: "production", declared: false, raw: {} });
+    expect(parseWorkflow("<doc>", { lifecycle: {} }).lifecycle.mode).toBe("production");
+    expect(parseWorkflow("<doc>", { lifecycle: {} }).lifecycle.declared).toBe(false);
+  });
+
+  it.each(["mvp-vibe", "mvp-local", "production"] as const)("reads declared mode %s", (mode) => {
+    const parsed = parseWorkflow("<doc>", { lifecycle: { mode } });
+    expect(parsed.lifecycle.mode).toBe(mode);
+    expect(parsed.lifecycle.declared).toBe(true);
+  });
+
+  it("refuses an unknown mode and a near-miss key by pointer", () => {
+    expect(() => parseWorkflow("<doc>", { lifecycle: { mode: "yolo" } })).toThrow(/lifecycle\.mode/);
+    expect(() => parseWorkflow("<doc>", { lifecycle: { modes: "production" } })).toThrow(/lifecycle\.modes.*one letter away from 'mode'/);
+    expect(() => parseWorkflow("<doc>", { lifecyle: { mode: "production" } })).toThrow(/one letter away from 'lifecycle'/);
+  });
+});
 
 describe("workflow ci declaration (#440)", () => {
   it("preserves provider, tiers, rulings and extension metadata", () => {

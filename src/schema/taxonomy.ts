@@ -40,6 +40,7 @@ import {
   describeWorkflow,
   describeAlwaysOverlaps,
   describeIdle,
+  describeLifecycle,
   DEFAULT_TARGET_NONE,
   loadWorkflow,
   WORKFLOW_FILE,
@@ -1037,6 +1038,8 @@ export function checkTaxonomy(options: CheckOptions = {}): CheckReport {
     idleCheck(root),
     // The paths `nen wc overlap` counts as touched by every effort (NN#488 AC-2).
     pointerCheck(root, "alwaysOverlaps", describeAlwaysOverlaps),
+    // Which delivery loop this repository runs; omitted is production.
+    pointerCheck(root, "lifecycle", describeLifecycle),
     // The canon prose lint's rules contract and baseline (zheref/nen#481), only when declared.
     ...[canonLintCheck(root)].filter((check): check is SchemaCheck => check !== null),
     // `nen/decisions.json` LAST OF THE nen/ FILES: newest file, optional, and read by the

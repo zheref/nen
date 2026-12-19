@@ -11,8 +11,8 @@ binary](#getting-the-binary)), or as `bun src/index.ts` from a checkout of this
 repository — the two are the same program, and every example below is written
 with the `nen` spelling. This document covers the binary this repository
 builds — `nen --version` names it, and [CHANGELOG.md](../CHANGELOG.md) says
-what each version changed: 53 command
-families, 197 verbs, every flag checked against that binary.
+what each version changed: 54 command
+families, 201 verbs, every flag checked against that binary.
 
 ## Conventions
 
@@ -256,7 +256,7 @@ including every refusal reason. The raw NUL-delimited stream
 > in its own section below and held there by `src/cli/json-shape.test.ts`.
 
 The list records the current Nen writer contracts and bundled file schemas.
-It covers **134 shapes** and **134 ids**. `nen.shu.<verb>/v1` stands for the
+It covers **138 shapes** and **138 ids**. `nen.shu.<verb>/v1` stands for the
 per-verb contract `nen.shu.${verb}/v1`.
 
 Nen 1.x reads older Nen-written state without changing it on disk. When an
@@ -340,6 +340,7 @@ command family and is not always one (including file schemas).
 - **`classify`** — `nen.classify.apply/v1` · `nen.classify.install/v1` · `nen.classify.labels/v1` · `nen.classify.status/v1`
 - **`commit`** — `nen.commit.check/v1` · `nen.commit.write/v1`
 - **`contract`** — `nen.contract/v1`
+- **`debug`** — `nen.debug.canon/v1` · `nen.debug.launch/v1` · `nen.debug.lifecycle/v1`
 - **`decisions`** — `nen.decisions.summary/v1` · `nen.decisions/v1`
 - **`dev`** — `nen.dev.release-publish/v1`
 - **`exits`** — `nen.exits/v1`
@@ -370,7 +371,7 @@ command family and is not always one (including file schemas).
 - **`surface`** — `nen.surface.marker/v1` · `nen.surface.capabilities/v1` · `nen.surface.install/v1` · `nen.surface.mirror.check-installed/v1` · `nen.surface.mirror.check-plugin/v1` · `nen.surface.mirror.check/v1` · `nen.surface.mirror.generate/v1` · `nen.surface.status/v1`
 - **`tests`** — `nen.tests.map/v1`
 - **`usage`** — `nen.usage.ledger/v1`
-- **`wc`** — `nen.wc.catch-up/v1` · `nen.wc.prune/v1` · `nen.wc.publish/v1` · `nen.wc.squash/v1` · `nen.wc.stage/v1` · `nen.wc.swap.state/v1` · `nen.wc.swap/v1` · `nen.wc.worktree.copies/v1` · `nen.wc.worktree/v1` · `nen.wc.worktrees/v1`
+- **`wc`** — `nen.wc.catch-up/v1` · `nen.wc.merge/v1` · `nen.wc.prune/v1` · `nen.wc.publish/v1` · `nen.wc.squash/v1` · `nen.wc.stage/v1` · `nen.wc.swap.state/v1` · `nen.wc.swap/v1` · `nen.wc.worktree.copies/v1` · `nen.wc.worktree/v1` · `nen.wc.worktrees/v1`
 - **`zed`** — `nen.zed.worktree/v1`
 - **`workflow`** — `nen.workflow/v1`
 - **`tool`** — `nen.tool.install/v1`
@@ -568,6 +569,8 @@ verb does by default:
 | [`stop answer`](#nen-stop-answer) | no | `--dry-run` | reserves an id and creates one record under the git common directory; the dry form still runs `git rev-parse --git-common-dir` and reads the question and typed files, prints the record and the next free id, and writes nothing. `answer show` writes nothing and refuses `--dry-run`. A `stop` subcommand typed after a flag (`nen stop --gate G5 answer ...`) classifies **unknown** in izanami's table, never as the family-wide `--mark` row |
 | [`zed worktree`](#nen-zed-worktree) | no | `--dry-run` | still reads `zed --debug-state` so the preview names attach vs open, then prints the Zed/osascript commands as `would run:` and focuses or opens nothing |
 | [`shu warmup`](#nen-shu-warmup) | no | `--dry-run` | **the only verb in the `shu` family that mutates git state.** `--dry-run` prints every git command *and* every delegated toolchain command, in order, and runs **none** of them — not even the fetch. Unlike the ten rows above, that form still classifies **mutating** in izanami's table, dry run included: nobody watches a warm-up, so the fail-closed answer costs nothing. `--discard` is its *other* dangerous flag, and it is the destructive one: without it a dirty tree is refused at exit 2 with every path listed, and with it the tree is reset and cleaned (`git reset --hard`, then `git clean -fd`) and then **read again**, refusing at 2 if anything survived — but **never** `git clean -x` and never a second `-f`, because an ignored file is the developer's own cache and a nested repository is not this verb's to delete |
+| [`debug launch`](#nen-debug-launch) | no | `--dry-run` | writes IDE debug configs and opens the canonical IDE; the dry form plans the same launch and writes nothing, spawns nothing |
+| [`wc merge`](#nen-wc-merge) | no | `--dry-run` | checks out the named integration branch and runs `git merge --no-ff`; the dry form prints those two lines and runs neither |
 
 "Still reads GitHub" matters in CI: a dry run of those five needs a token even
 though it writes nothing.
@@ -859,6 +862,7 @@ they assumed instead); they come back empty or `null`.
 | `models.<surface>.<tier>` / `models.roles` / `models.rule` | which model alias a role gets on a surface. Surface and tier names are open, with string aliases | callers |
 | `models.antigravity.persona.<tier>` | optional agent key for a declared tier, one of `inherit`, `flash`, `pro`. Lead routing keeps the original alias | `surface mirror` |
 | `canon.lint` | the canon prose lint's declared inputs (zheref/nen#481): `rules` (required once `lint` is declared) and `baseline` (optional) are repository-relative paths -- never empty, absolute or climbing with `..` -- and `skillPaths` (optional, non-empty globs) names the files the marker limit and the reading rule apply to when the rules contract declares none. A near-miss key is refused by pointer. **No default.** [`schema check`](#nen-schema-check) validates both files on the `nen/workflow.json#canon.lint` row, which appears only when the block is declared | [`canon lint`](#nen-canon-lint) |
+| `lifecycle.mode` | which delivery loop this repository runs. Closed set: `mvp-vibe` (fastest interactive IDE loop; optional local merge or formal PR), `mvp-local` (local reviews and local integration-branch merges, no PR/network/CI), `production` (formal PRs, review rounds and CI). **Default `production`** when the block or `mode` is omitted, so a file written before the key existed keeps its meaning. An unknown mode or a near-miss key is refused by pointer. [`schema check`](#nen-schema-check) reports it on the `nen/workflow.json#lifecycle` row; [`debug lifecycle`](#nen-debug-lifecycle) prints it | [`debug lifecycle`](#nen-debug-lifecycle), [`wc merge`](#nen-wc-merge) |
 | `profile.default` / `profile.allowed` | which RUN PROFILE a bare turn runs under, and which a caller may ask for (v0.13.0, [#227](https://github.com/zheref/nen/issues/227)). The names are **closed** — `fast`, `standard`, `thorough` — and their meaning is the turn loop's, not nen's: nen refuses a fourth name by pointer, an empty or repeating `allowed`, and a `default` outside `allowed`. Default `{ "default": "standard", "allowed": ["fast", "standard", "thorough"] }`; an `allowed` with no `default` falls back to `standard` when listed, else its first entry | callers ([`schema check`](#nen-schema-check) prints it as the `nen/workflow.json#profile` row) |
 | `release.unitPaths` | the release-unit bounds: a string `"=README.md"` for one exact path, an existing segment prefix or narrow glob, an object `{"path":"package.json","keys":["version"]}` for JSON leaves, or `{"path":"src/version.ts","lines":["<whole-line regex>"]}` for text; `{"path":"changelog.d/","deleteOnly":true}` permits only removals under that literal path prefix. Both removed and added lines must match. Content-bound object paths are exact; `keys`, `lines` and `deleteOnly` are mutually exclusive, and the first two are non-empty lists. See [release unit-check](#nen-release-unit-check) for validation, full-content reads and fail-closed limits. `null` or absent means undeclared and both unit gates refuse; empty lists and universal string globs (`**`, `**/*`) are refused by pointer. No default | [`release unit-check`](#nen-release-unit-check), [`nen pr merge`](#nen-pr-merge) (policy read from the PR's BASE commit); [`schema check`](#nen-schema-check) reports `nen/workflow.json#release` |
 | `futon.advanceGo` | which repo KINDS (`product` \| `process` \| `library`, `../repo/classify.ts`'s own closed three) a named skill's advance-go step is gated to, keyed by skill name with any `plugin:` prefix stripped and lower-cased. A skill this DECLARED map does not name is UNGATED. When the map itself is EMPTY -- the key absent, the whole file absent, an explicit `{}`, or a body carrying only `$`-prefixed metadata keys (none of which count as a declared skill) -- the gate does not read as "no gate" at all: the built-in `DEFAULT_ADVANCE_GO` policy applies instead, and every step it annotates carries `source: "default"`. A map naming even ONE skill is a genuine declaration and replaces the default wholesale (`source: "declared"`) -- see [`parse futon`](#nen-parse-futon)'s "declared vs. default" section | [`parse futon`](#nen-parse-futon) |
@@ -1130,7 +1134,7 @@ job that already has one `nen` and wants a pinned second one.
 
 [Goal freeze](#nen-goal-freeze) captures a session scope; [goal check](#nen-goal-check) evaluates it.
 
-All 197 verbs, grouped as the README groups them. **Reads** is what a
+All 201 verbs, grouped as the README groups them. **Reads** is what a
 verb actually opens — a taxonomy file under `--repo`, a caller-supplied
 file, `git`, or GitHub through `gh`; it is the fastest way to tell which
 verbs need a token and which run offline. Every verb accepts the global
@@ -1174,6 +1178,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`wc`](#family-wc) | [`nen wc overlap`](#nen-wc-overlap) | file disjointness of parallel efforts, computed: each effort's merge-base diff against `--base` (default `origin/<branch.base>`), plus an always-overlapping list counted as every effort's; verdict `disjoint` / `stack(<order>)` (git's chain when the branches chain, else the `--efforts` order) / `unknown`; `--declared` paths stand in before authoring | git (diff --name-only -z `<base>...<effort>`, merge-base --is-ancestor), nen/workflow.json under --repo (alwaysOverlaps; branch.base without --base), the `--declared` file | yes |
 | [`wc`](#family-wc) | [`nen wc stage`](#nen-wc-stage) | stage literal paths including deletions; absent untracked paths skipped, gitignored paths refused; verdict `staged` (exit 0) / `nothing-to-stage` (exit 3) | git index and named paths, git check-ignore | yes |
 | [`wc`](#family-wc) | [`nen wc ahead`](#nen-wc-ahead) | the commits and diff stat beyond a NAMED reviewed head, read from the clone with no fetch; verdict `ahead <n>` (exit 0) / `even` (exit 3) / `diverged` -- the reviewed head is not an ancestor, never a count (exit 1) / `unreadable` -- a ref the clone does not hold, never zero (exit 2) | git (rev-parse --verify `<ref>^{commit}`, merge-base --is-ancestor, rev-list --count `<of>..<head>`, diff --numstat -z --no-renames `<of> <head>`) | yes |
+| [`wc`](#family-wc) | [`nen wc merge`](#nen-wc-merge) | merge a local feature branch into a named local integration branch with `git merge --no-ff`; refuses a dirty tree and refuses the trunk unless `--allow-main`; `--allow-main` is valid only when `lifecycle.mode` is `mvp-local`; `--dry-run` plans and writes nothing | git (status, checkout, merge --no-ff), nen/workflow.json under --repo (`branch.base`, `lifecycle.mode`) | yes |
 | [`zed`](#family-zed) | [`nen zed worktree`](#nen-zed-worktree) | open a git worktree in the Zed window that already holds its core checkout, or a new multi-root workspace when none does | Zed CLI (`--debug-state`, then `-a` / `-e` or a multi-root open), optional macOS AppleScript focus | yes |
 | [`stage`](#family-stage) | [`nen stage triage`](#nen-stage-triage) | flag secret-shaped, binary, out-of-scope and unmentioned-deletion files before staging; report git-ignored paths separately, never counted toward the exit code; `--range <base>..<head>` triages a committed range instead of the working copy — names and blob sizes over every change any commit made (`in-history` for a finding not in the net change), deletions and mentions over the net diff from the merge base — an unresolved, malformed or unrelated range exit 2 and never a fall back | git status --porcelain; with --range: git rev-parse, merge-base, rev-list --count, log --raw, diff --raw, cat-file --batch-check | yes |
 | [`stage`](#family-stage) | [`nen stage list`](#nen-stage-list) | the exact add list — every modified, added, renamed, deleted and untracked path triage called clean, minus flagged and git-ignored ones, each exclusion named with its reasons, unmerged paths, embedded repositories and undecodable names held off with the list withheld, a worktree rename's original included; `--repo` must be the top; newline (C-quoted where needed) or `--nul` form to feed `git add --pathspec-from-file=-` verbatim, withheld on a flag (exit 1), exit 3 when empty | git status --porcelain | yes |
@@ -1304,6 +1309,9 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`spec`](#family-spec) | [`nen spec tasks groups`](#nen-spec-tasks-groups) | tasks.md grouped by story and platform, each group's state (open, clarifying, captured, delivered) and dependencies in topological order, and per story group the dispatch title and an issue body quoting its scenarios as fenced source data | spec.md/tasks.md under --repo; git rev-parse HEAD for the pinned sha | yes |
 | [`spec`](#family-spec) | [`nen spec trace`](#nen-spec-trace) | `<root>/traceability.md` for one family: per FR and SC, each member's parity state or citation count, the tasks and open markers; reports current / stale / hand-edited / absent and `--write` refuses a hand edit | spec.md/tasks.md/parity.md and nen/repos.json under --repo; WRITES `<root>/traceability.md` under --write unless --dry-run | yes |
 | [`spec`](#family-spec) | [`nen spec due`](#nen-spec-due) | per family of nen/repos.json `families[]`, each member's newest `v<major>.<minor>.<patch>` tag held against the commit `capture/<CODE>/inventory.json` records, decided by GitHub's compare: due · current · no-capture · not-decided (a member's tags, compare or capture entry unread); writes nothing, starts no recapture | nen/repos.json and capture/<CODE>/inventory.json under --repo; github (gh api tags --paginate, gh api compare) | yes |
+| [`debug`](#family-debug) | [`nen debug launch`](#nen-debug-launch) | open a worktree in the canonical IDE for its stack, with a debug/run configuration ready; Grok Build is opened with `--classic` (IDE editor, never Agent mode); refuses a live Amaterasu session collision; `--dry-run` writes and spawns nothing | the worktree, nen/contract.json `project.launch`, nen/workflow.json, `.nen/amaterasu/sessions.json`; writes IDE configs unless --dry-run | yes |
+| [`debug`](#family-debug) | [`nen debug canon`](#nen-debug-canon) | print the stack-to-IDE table, or one stack's resolution, including every Apple platform, JetBrains mapping, Windows vs other-host .NET, and the Zed fallback | none (the table ships in the binary); `--stack` / `--ide` / `--platform` select one row | yes |
+| [`debug`](#family-debug) | [`nen debug lifecycle`](#nen-debug-lifecycle) | print `nen/workflow.json` `lifecycle.mode` (default `production`) | nen/workflow.json under --repo | yes |
 | [`decisions`](#family-decisions) | [`nen decisions summary`](#nen-decisions-summary) | rows per class and per gate and the G5 ids of nen/decisions.json, so prose never carries those numbers | nen/decisions.json under --repo | yes |
 | [`tests`](#family-tests) | [`nen tests map`](#nen-tests-map) | each acceptance criterion of an issue body with the tests whose names carry its id (mapped · unmapped · unrequested); `--require-red` reads one run as the red checkpoint, `--before-report` reads two as red-first · green-only · failing · untested | the issue body and test report files (any `shu test-report` format); no git/gh | yes |
 | [`shu`](#family-shu) | [`nen shu detect`](#nen-shu-detect) | read the markers on disk and PROPOSE a nen/contract.json project block; never writes without --write and never overwrites one | the target repo's own files (framework configs, package.json, project files); writes nen/contract.json only with --write | yes |
@@ -5147,8 +5155,10 @@ one worktree's committed tree into the core checkout and back (`swap`); and
 keeps one detached worktree at a fixed path at the trunk's fetched tip, with
 the maintainer's gitignored files copied in from core (`worktree`); removes
 what an explicit cleanup plan names (`prune`); computes whether parallel
-efforts touch disjoint files (`overlap`, read-only); and counts the commits
-and diff stat beyond a named reviewed head (`ahead`, read-only).
+efforts touch disjoint files (`overlap`, read-only); counts the commits
+and diff stat beyond a named reviewed head (`ahead`, read-only); and
+merges a local feature branch into a named local integration branch
+(`merge`, `git merge --no-ff`).
 
 
 `--json`: the full `VerifyResult` — `{ ok, error, missing[], duplicated[], altered[], extra[], filesInOriginal, filesInBranches }`, where each entry of the four arrays carries `{ path, header }` and `duplicated` adds `branches[]`, `altered` adds `branch` and `diff`.
@@ -6448,6 +6458,46 @@ base: origin/integration/sdd-plan-2026-10-22
   shared src/loop/command.ts: origin/opus/kurapika/sdd-n8-schema-keys, origin/opus/kurapika/sdd-n1-loop-ledger
 ```
 (exit 1; a real run against this repository's own two open SDD sub-PR branches, re-rendered in this build's shape)
+
+### `nen wc merge`
+
+Merges a local feature or effort branch into a named local integration
+branch with `git merge --no-ff`. This is the local-merge verb for
+`mvp-vibe` / `mvp-local` (and any other) integration branches: no PR, no
+network, no CI. The trunk (`branch.base` from `nen/workflow.json`, default
+`main`) is refused unless `--allow-main` is given. `--allow-main` itself is
+valid only when `lifecycle.mode` is `mvp-local`; `mvp-vibe` and `production`
+refuse the flag. A dirty tree is refused.
+`--dry-run` prints the plan and runs neither checkout nor merge.
+
+**Usage**
+
+```text
+nen wc merge --repo <path> --into <branch> [--from <branch>] [--allow-main] [--dry-run] [--json]
+```
+
+**Arguments**
+
+| Flag | Required | Meaning | Notes |
+|---|---|---|---|
+| `--repo <path>` | **yes** | the working-tree root whose branches are merged | omitting it exits 2 |
+| `--into <branch>` | **yes** | the local integration branch that receives the merge | the trunk is refused unless `--allow-main` |
+| `--from <branch>` | no | the feature/effort branch to merge | default HEAD's branch; required when HEAD is detached |
+| `--allow-main` | no | permit merging into the trunk | valid only when `lifecycle.mode` is `mvp-local`; `mvp-vibe` and `production` refuse the flag. Without it, `--into main` (or `branch.base`) exits 2 |
+| `--dry-run` | no | print the checkout and merge lines | runs neither |
+| `--json` | no | machine-readable result | `nen.wc.merge/v1`; top-level keys: `contract`, `verdict`, `into`, `from`, `trunk`, `dryRun`, `sha`, `reason` |
+
+**Output and exit codes**
+
+| Verdict | Exit | When |
+|---|---|---|
+| `merged` / `planned` | `0` | the merge commit was created, or `--dry-run` printed the plan |
+| `conflict` / `failed` | `1` | the merge stopped on a conflict (left in progress) or git failed |
+| `refused` | `2` | dirty tree, `--allow-main` outside `mvp-local`, trunk without `--allow-main`, a missing ref, or usage |
+
+```json
+{ "contract": "nen.wc.merge/v1", "verdict": "merged", "into": "integrate", "from": "feat", "trunk": "main", "dryRun": false, "sha": "abc", "reason": null }
+```
 
 <a id="family-zed"></a>
 
@@ -9003,7 +9053,10 @@ of the `idle` block nen does not read (anything but `decisions`, `terminal`,
 ignores is never accepted silently. A policy that did not load leaves the row
 `ok`, `not read -- … see that row`. **The `nen/workflow.json#alwaysOverlaps`
 row**, under `#idle`, reports the [always-overlapping paths](#nenworkflowjson)
-[`wc overlap`](#nen-wc-overlap) counts as every effort's, or `none declared`. The
+[`wc overlap`](#nen-wc-overlap) counts as every effort's, or `none declared`. **The
+`nen/workflow.json#lifecycle` row**, under `#alwaysOverlaps`, reports
+[`lifecycle.mode`](#nenworkflowjson) (`mode production (default)` when the
+block or `mode` is omitted). The
 `nen/repos.json` row adds `families: <name> (<n> members), …` when a registry
 declares [product families](#product-families-families), and the contract row
 adds `precedence (<n> sources: …)` when it declares a
@@ -14845,6 +14898,75 @@ current: 1 family(ies) -- 0 due · 1 current · 0 no-capture · 0 not-decided
   port: current -- no member released since the capture
 ```
 (exit 0; from `src/spec/due.test.ts`)
+
+<a id="family-debug"></a>
+
+**`nen debug`**
+
+Opens a worktree in the canonical IDE for its stack, with a debug/run
+configuration ready, or inspects the IDE Canon and `lifecycle.mode`.
+Grok Build is opened with `--classic` so the folder lands in the IDE
+editor, never the Agents Window. Xcode on macOS is asked to debug once
+the workspace document is loaded. Other IDEs print a one-line handoff
+command for the integrated terminal.
+
+### `nen debug launch`
+
+Resolves the stack (`--stack`, else the contract lane, else filesystem
+markers), picks the IDE (`--ide` overrides), refuses a live Amaterasu
+session that already holds the same target, port, device or simulator,
+writes the IDE's debug configs without clobbering user-authored files,
+and opens the IDE. `--dry-run` plans only.
+
+**Usage**
+
+```text
+nen debug launch [worktree] [--repo <path>] [--target <name>] [--ide <id>] [--stack <id>] [--lane <name>] [--platform <apple-os>] [--dry-run] [--json]
+```
+
+**Arguments**
+
+| Flag | Required | Meaning | Notes |
+|---|---|---|---|
+| `[worktree]` | no | the worktree to open | a positional worktree and `--repo` together are refused |
+| `--repo <path>` | no | the worktree root | default the current directory |
+| `--target <name>` | no | `project.launch` key | default `workflow.launch.default` when set |
+| `--ide <id>` | no | override the canon | closed set of IDE ids |
+| `--stack <id>` | no | override the detected/declared stack | |
+| `--lane <name>` | no | contract lane whose stack is read | |
+| `--platform <apple-os>` | no | `ios`, `ipados`, `macos`, `watchos`, `tvos`, `visionos` | forces Xcode |
+| `--dry-run` | no | plan only | writes nothing, spawns nothing |
+| `--json` | no | machine-readable plan | `nen.debug.launch/v1`; top-level keys: `contract`, `worktree`, `lifecycle`, `stack`, `target`, `launch`, `ide`, `handoff`, `configs`, `amaterasu`, `xcodeProject`, `notes` |
+
+Grok Build argv is `grok-build --classic <worktree>`. If that spawn fails because the binary ran and exited non-zero, the retry is `grok-build --classic -n <worktree>` so the folder still lands in the IDE editor. If `grok-build` is not on `PATH`, launch falls back to `cursor --classic <worktree>` and emits a spawn/deprecation warning on stderr, in the text output, and in `--json` `warnings`: `grok-build` was not found and the `cursor` CLI may be deprecated in future versions. The agent TUI (`grok`) is never spawned. Xcode AppleScript waits until `loaded of workspace document 1` is true, then `debug`s; a missing macOS Automation permission opens Xcode and prints a note.
+
+Exit 0 planned/opened, 1 a conflict or a spawn failure, 2 usage.
+
+### `nen debug canon`
+
+Prints the stack-to-IDE table, or one stack's resolution.
+
+**Usage**
+
+```text
+nen debug canon [--stack <id>] [--ide <id>] [--platform <apple-os>] [--json]
+```
+
+`--json` is `nen.debug.canon/v1`. With `--stack`, top-level keys: `contract`, `platform`, `stack`, `applePlatform`, `ide`, `displayName`, `reason`, `ideMode`, `openArgv`, `configFiles`, `autoDebug`. Without `--stack`, top-level keys: `contract`, `platform`, `rows`.
+
+TypeScript/Node stacks (`nextjs`, `expo`, `gatsby`, `bun-cli`, `typescript`, `node`) open in Grok Build with `--classic`. Every Apple platform and Swift/Xcode stack opens in Xcode. JetBrains stacks map to Android Studio, IntelliJ IDEA, PyCharm, GoLand, RustRover, CLion, PhpStorm, RubyMine or DataGrip. `.NET` opens in Visual Studio on Windows and JetBrains Rider elsewhere. Every other stack falls back to Zed.
+
+### `nen debug lifecycle`
+
+Prints `nen/workflow.json` `lifecycle.mode`. An omitted block is `production`.
+
+**Usage**
+
+```text
+nen debug lifecycle [--repo <path>] [--json]
+```
+
+`--json` is `nen.debug.lifecycle/v1`; top-level keys: `contract`, `path`, `present`, `mode`, `declared`. Exit 0 with the mode; 1 when the policy file does not validate; 2 usage.
 
 <a id="family-decisions"></a>
 
