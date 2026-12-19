@@ -104,24 +104,33 @@ function runLaunch(context: CommandContext): number {
     return 0;
   }
 
+  const warnings: string[] = [];
+  const openedOk = (result: { spawnFailed: boolean; code: number }): boolean => !result.spawnFailed && result.code === 0;
   const open = context.seams.run(plan.ide.openArgv[0]!, plan.ide.openArgv.slice(1), { cwd: worktree });
-  if (open.spawnFailed || open.code !== 0) {
-    const fallback = plan.ide.ide === "grok-build"
-      ? context.seams.run("grok-build", ["--classic", "-n", worktree], { cwd: worktree })
-      : open;
-    if (fallback.spawnFailed || fallback.code !== 0) {
-      const legacy = plan.ide.ide === "grok-build"
-        ? context.seams.run("cursor", ["--classic", worktree], { cwd: worktree })
-        : fallback;
-      if (legacy.spawnFailed || legacy.code !== 0) {
-        emit(context.io, context.json, { ...plan, dryRun: false, opened: false, openError: open.stderr || "could not start the IDE" }, [
-          ...renderLaunchPlan(plan),
-          `note: could not open ${plan.ide.displayName}; run: ${plan.ide.openArgv.join(" ")}`,
-          `handoff: ${plan.handoff}`,
-        ]);
-        return 1;
+  let opened = openedOk(open);
+  if (!opened && plan.ide.ide === "grok-build") {
+    if (!open.spawnFailed) {
+      const retry = context.seams.run("grok-build", ["--classic", "-n", worktree], { cwd: worktree });
+      opened = openedOk(retry);
+    }
+    if (!opened && open.spawnFailed) {
+      const legacy = context.seams.run("cursor", ["--classic", worktree], { cwd: worktree });
+      if (openedOk(legacy)) {
+        opened = true;
+        const warning = "warning: grok-build was not found on PATH; opened with cursor --classic. The cursor CLI may be deprecated in future versions.";
+        warnings.push(warning);
+        context.io.err(warning);
       }
     }
+  }
+  if (!opened) {
+    emit(context.io, context.json, { ...plan, dryRun: false, opened: false, warnings, openError: open.stderr || "could not start the IDE" }, [
+      ...renderLaunchPlan(plan),
+      ...warnings,
+      `note: could not open ${plan.ide.displayName}; run: ${plan.ide.openArgv.join(" ")}`,
+      `handoff: ${plan.handoff}`,
+    ]);
+    return 1;
   }
 
   let autoDebug: "started" | "skipped" | "permission" = "skipped";
@@ -129,8 +138,9 @@ function runLaunch(context: CommandContext): number {
     const scripted = context.seams.run("osascript", ["-e", xcodeDebugScript(plan.xcodeProject)], { cwd: worktree });
     if (scripted.spawnFailed || scripted.code !== 0) {
       autoDebug = "permission";
-      emit(context.io, context.json, { ...plan, dryRun: false, opened: true, autoDebug, handoff: plan.handoff }, [
+      emit(context.io, context.json, { ...plan, dryRun: false, opened: true, autoDebug, warnings, handoff: plan.handoff }, [
         ...renderLaunchPlan(plan),
+        ...warnings,
         "note: Xcode opened, but AppleScript debug did not run (macOS Automation permission may be missing). Start debug from Xcode, or grant Automation for Terminal/osascript.",
       ]);
       return 0;
@@ -138,8 +148,9 @@ function runLaunch(context: CommandContext): number {
     autoDebug = "started";
   }
 
-  emit(context.io, context.json, { ...plan, dryRun: false, opened: true, autoDebug }, [
+  emit(context.io, context.json, { ...plan, dryRun: false, opened: true, autoDebug, warnings }, [
     ...renderLaunchPlan(plan),
+    ...warnings,
     autoDebug === "started" ? "debug: Xcode debug started" : `handoff: ${plan.handoff}`,
   ]);
   return 0;

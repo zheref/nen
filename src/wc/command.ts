@@ -168,12 +168,15 @@ merge:
   --into         the local integration branch that receives the merge.
   --from         the feature/effort branch to merge; default HEAD's branch.
   --allow-main   permit merging into the trunk (branch.base, default main).
-                 Without it, merging into the trunk is refused at exit 2.
+                 Valid only when lifecycle.mode is mvp-local. mvp-vibe and
+                 production refuse the flag. Without it, merging into the
+                 trunk is refused at exit 2.
   --dry-run      print the checkout and merge lines; run neither.
   --json         nen.wc.merge/v1 { contract, verdict, into, from, trunk,
                  dryRun, sha, reason }.
 
-Mechanism: refuse a dirty tree, refuse the trunk unless --allow-main, then
+Mechanism: refuse a dirty tree, refuse --allow-main unless lifecycle.mode
+is mvp-local, refuse the trunk unless --allow-main, then
 'git checkout <into>' and 'git merge --no-ff --no-edit <from>'. A conflict
 stops with the merge in progress. Exit 0 merged/planned, 1 conflict or git
 failure, 2 usage or a refused trunk/dirty tree.

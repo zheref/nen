@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runFamily, type Io } from "../index.js";
 import { defaultSeams } from "../seam/exec.js";
@@ -57,9 +57,40 @@ describe("nen wc merge", REAL_GIT_SUITE_OPTIONS, () => {
     expect(refused.code).toBe(2);
     expect(refused.report).toMatchObject({ verdict: "refused", into: "main" });
     expect(git(root, "symbolic-ref", "--short", "HEAD")).toBe("feat");
-    const allowed = await merge(root, ["--into", "main", "--from", "feat", "--allow-main"]);
+  });
+
+  it("permits --allow-main only when lifecycle.mode is mvp-local", async () => {
+    const local = repo();
+    mkdirSync(join(local, "nen"));
+    writeFileSync(join(local, "nen", "workflow.json"), JSON.stringify({ lifecycle: { mode: "mvp-local" } }));
+    git(local, "add", "nen/workflow.json");
+    git(local, "commit", "-m", "lifecycle mvp-local");
+    const allowed = await merge(local, ["--into", "main", "--from", "feat", "--allow-main"]);
     expect(allowed.code).toBe(0);
-    expect(git(root, "show", "main:feat.txt")).toBe("feat");
+    expect(git(local, "show", "main:feat.txt")).toBe("feat");
+  });
+
+  it.each(["mvp-vibe", "production"] as const)("rejects --allow-main when lifecycle.mode is %s", async (mode) => {
+    const root = repo();
+    mkdirSync(join(root, "nen"));
+    writeFileSync(join(root, "nen", "workflow.json"), JSON.stringify({ lifecycle: { mode } }));
+    git(root, "add", "nen/workflow.json");
+    git(root, "commit", "-m", `lifecycle ${mode}`);
+    const refused = await merge(root, ["--into", "main", "--from", "feat", "--allow-main"]);
+    expect(refused.code).toBe(2);
+    expect(refused.report).toMatchObject({ verdict: "refused" });
+    expect(String(refused.report?.["reason"])).toMatch(/mvp-local/);
+    expect(git(root, "symbolic-ref", "--short", "HEAD")).toBe("feat");
+    expect(git(root, "ls-tree", "--name-only", "main")).not.toContain("feat.txt");
+  });
+
+  it("rejects --allow-main when lifecycle.mode is omitted (production default)", async () => {
+    const root = repo();
+    const refused = await merge(root, ["--into", "main", "--from", "feat", "--allow-main"]);
+    expect(refused.code).toBe(2);
+    expect(refused.report).toMatchObject({ verdict: "refused" });
+    expect(String(refused.report?.["reason"])).toMatch(/production/);
+    expect(git(root, "symbolic-ref", "--short", "HEAD")).toBe("feat");
   });
 
   it("refuses a dirty tree and writes nothing", async () => {

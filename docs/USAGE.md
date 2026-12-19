@@ -1176,7 +1176,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`wc`](#family-wc) | [`nen wc overlap`](#nen-wc-overlap) | file disjointness of parallel efforts, computed: each effort's merge-base diff against `--base` (default `origin/<branch.base>`), plus an always-overlapping list counted as every effort's; verdict `disjoint` / `stack(<order>)` (git's chain when the branches chain, else the `--efforts` order) / `unknown`; `--declared` paths stand in before authoring | git (diff --name-only -z `<base>...<effort>`, merge-base --is-ancestor), nen/workflow.json under --repo (alwaysOverlaps; branch.base without --base), the `--declared` file | yes |
 | [`wc`](#family-wc) | [`nen wc stage`](#nen-wc-stage) | stage literal paths including deletions; absent untracked paths skipped, gitignored paths refused; verdict `staged` (exit 0) / `nothing-to-stage` (exit 3) | git index and named paths, git check-ignore | yes |
 | [`wc`](#family-wc) | [`nen wc ahead`](#nen-wc-ahead) | the commits and diff stat beyond a NAMED reviewed head, read from the clone with no fetch; verdict `ahead <n>` (exit 0) / `even` (exit 3) / `diverged` -- the reviewed head is not an ancestor, never a count (exit 1) / `unreadable` -- a ref the clone does not hold, never zero (exit 2) | git (rev-parse --verify `<ref>^{commit}`, merge-base --is-ancestor, rev-list --count `<of>..<head>`, diff --numstat -z --no-renames `<of> <head>`) | yes |
-| [`wc`](#family-wc) | [`nen wc merge`](#nen-wc-merge) | merge a local feature branch into a named local integration branch with `git merge --no-ff`; refuses a dirty tree and refuses the trunk unless `--allow-main`; `--dry-run` plans and writes nothing | git (status, checkout, merge --no-ff), nen/workflow.json under --repo (`branch.base`) | yes |
+| [`wc`](#family-wc) | [`nen wc merge`](#nen-wc-merge) | merge a local feature branch into a named local integration branch with `git merge --no-ff`; refuses a dirty tree and refuses the trunk unless `--allow-main`; `--allow-main` is valid only when `lifecycle.mode` is `mvp-local`; `--dry-run` plans and writes nothing | git (status, checkout, merge --no-ff), nen/workflow.json under --repo (`branch.base`, `lifecycle.mode`) | yes |
 | [`stage`](#family-stage) | [`nen stage triage`](#nen-stage-triage) | flag secret-shaped, binary, out-of-scope and unmentioned-deletion files before staging; report git-ignored paths separately, never counted toward the exit code; `--range <base>..<head>` triages a committed range instead of the working copy — names and blob sizes over every change any commit made (`in-history` for a finding not in the net change), deletions and mentions over the net diff from the merge base — an unresolved, malformed or unrelated range exit 2 and never a fall back | git status --porcelain; with --range: git rev-parse, merge-base, rev-list --count, log --raw, diff --raw, cat-file --batch-check | yes |
 | [`stage`](#family-stage) | [`nen stage list`](#nen-stage-list) | the exact add list — every modified, added, renamed, deleted and untracked path triage called clean, minus flagged and git-ignored ones, each exclusion named with its reasons, unmerged paths, embedded repositories and undecodable names held off with the list withheld, a worktree rename's original included; `--repo` must be the top; newline (C-quoted where needed) or `--nul` form to feed `git add --pathspec-from-file=-` verbatim, withheld on a flag (exit 1), exit 3 when empty | git status --porcelain | yes |
 | [`stage`](#family-stage) | [`nen stage check`](#nen-stage-check) | `--exclusive`: exit 1 when an issue (or any of `--issues`) carries two stage-family labels at once, the family read from `nen/labels.json` (`<namespace>:stage/<leaf>`), exit 2 when it declares none; names both, picks neither | nen/labels.json under --repo, github (gh issue view --json labels) | yes |
@@ -6462,7 +6462,9 @@ Merges a local feature or effort branch into a named local integration
 branch with `git merge --no-ff`. This is the local-merge verb for
 `mvp-vibe` / `mvp-local` (and any other) integration branches: no PR, no
 network, no CI. The trunk (`branch.base` from `nen/workflow.json`, default
-`main`) is refused unless `--allow-main` is given. A dirty tree is refused.
+`main`) is refused unless `--allow-main` is given. `--allow-main` itself is
+valid only when `lifecycle.mode` is `mvp-local`; `mvp-vibe` and `production`
+refuse the flag. A dirty tree is refused.
 `--dry-run` prints the plan and runs neither checkout nor merge.
 
 **Usage**
@@ -6478,7 +6480,7 @@ nen wc merge --repo <path> --into <branch> [--from <branch>] [--allow-main] [--d
 | `--repo <path>` | **yes** | the working-tree root whose branches are merged | omitting it exits 2 |
 | `--into <branch>` | **yes** | the local integration branch that receives the merge | the trunk is refused unless `--allow-main` |
 | `--from <branch>` | no | the feature/effort branch to merge | default HEAD's branch; required when HEAD is detached |
-| `--allow-main` | no | permit merging into the trunk | without it, `--into main` (or `branch.base`) exits 2 |
+| `--allow-main` | no | permit merging into the trunk | valid only when `lifecycle.mode` is `mvp-local`; `mvp-vibe` and `production` refuse the flag. Without it, `--into main` (or `branch.base`) exits 2 |
 | `--dry-run` | no | print the checkout and merge lines | runs neither |
 | `--json` | no | machine-readable result | `nen.wc.merge/v1`; top-level keys: `contract`, `verdict`, `into`, `from`, `trunk`, `dryRun`, `sha`, `reason` |
 
@@ -6488,7 +6490,7 @@ nen wc merge --repo <path> --into <branch> [--from <branch>] [--allow-main] [--d
 |---|---|---|
 | `merged` / `planned` | `0` | the merge commit was created, or `--dry-run` printed the plan |
 | `conflict` / `failed` | `1` | the merge stopped on a conflict (left in progress) or git failed |
-| `refused` | `2` | dirty tree, trunk without `--allow-main`, a missing ref, or usage |
+| `refused` | `2` | dirty tree, `--allow-main` outside `mvp-local`, trunk without `--allow-main`, a missing ref, or usage |
 
 ```json
 { "contract": "nen.wc.merge/v1", "verdict": "merged", "into": "integrate", "from": "feat", "trunk": "main", "dryRun": false, "sha": "abc", "reason": null }
@@ -14882,7 +14884,7 @@ nen debug launch [worktree] [--repo <path>] [--target <name>] [--ide <id>] [--st
 | `--dry-run` | no | plan only | writes nothing, spawns nothing |
 | `--json` | no | machine-readable plan | `nen.debug.launch/v1`; top-level keys: `contract`, `worktree`, `lifecycle`, `stack`, `target`, `launch`, `ide`, `handoff`, `configs`, `amaterasu`, `xcodeProject`, `notes` |
 
-Grok Build argv is `grok-build --classic <worktree>`. If that spawn fails, the retry is `grok-build --classic -n <worktree>` so the folder still lands in the IDE editor. The agent TUI (`grok`) is never spawned. Xcode AppleScript waits until `loaded of workspace document 1` is true, then `debug`s; a missing macOS Automation permission opens Xcode and prints a note.
+Grok Build argv is `grok-build --classic <worktree>`. If that spawn fails because the binary ran and exited non-zero, the retry is `grok-build --classic -n <worktree>` so the folder still lands in the IDE editor. If `grok-build` is not on `PATH`, launch falls back to `cursor --classic <worktree>` and emits a spawn/deprecation warning on stderr, in the text output, and in `--json` `warnings`: `grok-build` was not found and the `cursor` CLI may be deprecated in future versions. The agent TUI (`grok`) is never spawned. Xcode AppleScript waits until `loaded of workspace document 1` is true, then `debug`s; a missing macOS Automation permission opens Xcode and prints a note.
 
 Exit 0 planned/opened, 1 a conflict or a spawn failure, 2 usage.
 

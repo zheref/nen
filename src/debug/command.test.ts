@@ -208,6 +208,37 @@ describe("nen debug launch --dry-run / --json", () => {
     expect(seams.calls.map((call) => call.command)).toEqual(["open", "osascript"]);
   });
 
+  it("falls back to cursor --classic when grok-build is missing and warns about deprecation", async () => {
+    const root = worktree("package.json");
+    const seams = new ScriptedSeams([
+      { match: `grok-build --classic ${root}`, result: { code: -1, spawnFailed: true, stderr: "spawn grok-build ENOENT" } },
+      { match: `cursor --classic ${root}`, result: { code: 0 } },
+    ]);
+    const text = await capture(["debug", "launch", "--stack", "node"], root, false, seams);
+    expect(text.code).toBe(0);
+    expect(text.err.join("\n")).toMatch(/grok-build was not found on PATH/);
+    expect(text.err.join("\n")).toMatch(/cursor CLI may be deprecated/);
+    expect(text.out.join("\n")).toMatch(/grok-build was not found on PATH/);
+    expect(seams.calls.map((call) => [call.command, ...call.args].join(" "))).toEqual([
+      `grok-build --classic ${root}`,
+      `cursor --classic ${root}`,
+    ]);
+
+    const jsonRoot = worktree("package.json");
+    const jsonSeams = new ScriptedSeams([
+      { match: `grok-build --classic ${jsonRoot}`, result: { code: -1, spawnFailed: true, stderr: "spawn grok-build ENOENT" } },
+      { match: `cursor --classic ${jsonRoot}`, result: { code: 0 } },
+    ]);
+    const json = await capture(["debug", "launch", "--stack", "node", "--json"], jsonRoot, true, jsonSeams);
+    expect(json.code).toBe(0);
+    const report = JSON.parse(json.out.join("\n")) as { opened: boolean; warnings: string[] };
+    expect(report.opened).toBe(true);
+    expect(report.warnings).toEqual([
+      "warning: grok-build was not found on PATH; opened with cursor --classic. The cursor CLI may be deprecated in future versions.",
+    ]);
+    expect(json.err.join("\n")).toMatch(/grok-build was not found on PATH/);
+  });
+
   it("opens Xcode and notes a missing Automation permission when AppleScript debug fails", async () => {
     const root = worktree();
     mkdirSync(join(root, "App.xcworkspace"));
