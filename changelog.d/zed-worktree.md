@@ -1,0 +1,1 @@
+- **zed** — `nen zed worktree <core-checkout> <worktree> [files...]` opens a git worktree in the Zed window that already holds its core checkout, or a new multi-root workspace (`zed -n`) when none does. The Zed CLI is resolved from `--zed-bin`, `NEN_ZED_BIN`, `PATH`, then the macOS app-bundle fallback.

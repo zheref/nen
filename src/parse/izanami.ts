@@ -1656,6 +1656,11 @@ export const NEN_VERB_TABLE: Readonly<Record<string, NenFamilyEntry>> = {
       merge: DRY("checks out the named integration branch and runs git merge --no-ff unless --dry-run is given"),
     },
   },
+  zed: {
+    subcommands: {
+      worktree: DRY("opens a worktree in Zed unless --dry-run is given, which reads --debug-state and prints the commands"),
+    },
+  },
 };
 
 // The three commands ../index.ts answers BEFORE the registry (its own header

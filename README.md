@@ -525,17 +525,18 @@ maintainer decision, not this file.
 
 ## The verb surface
 
-`nen --help` lists every command family (53); each
+`nen --help` lists every command family (54); each
 family's own `--help` (`nen pr --help`, `nen board --help`, ...) documents
 its verbs and flags in full. [`docs/USAGE.md`](docs/USAGE.md) documents all
-200 verbs outside the binary — each one's purpose, arguments, exit codes and
+201 verbs outside the binary — each one's purpose, arguments, exit codes and
 `--json` shape — plus the conventions they share and the developer workflows
 they compose into. The families group roughly as:
 
 - **Readiness & pull requests** — `pr` (ready, version-collision, staleness, body-check, fetch,
   next-blocker, cascade-main, retarget, request-reviews, edit-body,
   edit-title, mark-ready, threads, open, merge), `gate`, `split`, `wc` (classify, squash,
-  catch-up, publish, prune, worktrees, swap, worktree, merge), `stage` (triage, list),
+  catch-up, publish, prune, worktrees, swap, worktree, merge), `zed` (`worktree`: open a
+  git worktree in the Zed window that already holds its core checkout), `stage` (triage, list),
   `debug` (launch, canon, lifecycle)
 - **Backlog & boards** — `backlog`, `board`, `epic`, `effort`, `loop`,
   `phase`, `usage` (the per-effort timing and spend ledgers; `phase list`
