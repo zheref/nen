@@ -62,6 +62,7 @@ import {
   type SwapOutcome,
 } from "./swap.js";
 import { copyPathRefusal, foldName, KEY_FILE, manageWorktree, MANIFEST_CONTRACT, MANIFEST_FILE, nameRefusal, WORKTREE_CONTRACT, WORKTREES_DIR } from "./worktree.js";
+import { runMerge } from "./merge.js";
 
 const SQUASH_CONTRACT = "nen.wc.squash/v1";
 
@@ -159,6 +160,23 @@ nen wc publish -- push this branch, under its own name, to its upstream's remote
 nen wc worktrees -- every checkout of this project: branch, dirt, distance, last commit.
 nen wc swap -- bring a worktree's committed tree into the core checkout, and put core back.
 nen wc worktree -- one detached worktree at a fixed path, at origin/<base>'s tip; files copied in from core.
+nen wc merge -- merge a local feature branch into a named local integration branch with --no-ff.
+
+merge:
+  nen wc merge --repo <path> --into <branch> [--from <branch>] [--allow-main] [--dry-run] [--json]
+
+  --into         the local integration branch that receives the merge.
+  --from         the feature/effort branch to merge; default HEAD's branch.
+  --allow-main   permit merging into the trunk (branch.base, default main).
+                 Without it, merging into the trunk is refused at exit 2.
+  --dry-run      print the checkout and merge lines; run neither.
+  --json         nen.wc.merge/v1 { contract, verdict, into, from, trunk,
+                 dryRun, sha, reason }.
+
+Mechanism: refuse a dirty tree, refuse the trunk unless --allow-main, then
+'git checkout <into>' and 'git merge --no-ff --no-edit <from>'. A conflict
+stops with the merge in progress. Exit 0 merged/planned, 1 conflict or git
+failure, 2 usage or a refused trunk/dirty tree.
 
 classify:
   nen wc classify --repo <path> [--base main]
@@ -1202,16 +1220,16 @@ export const wcCommand: Command = {
     { verb: "wc stage", code: 3, meaning: "nothing-to-stage: every named path is absent and untracked; nothing staged" },
   ],
   name: "wc",
-  subcommands: ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead", "stage"],
-  summary: "Classify the working copy, squash it, catch it up, publish it, list the worktrees, swap one into core, keep one at a fixed path, compute whether efforts overlap, count the commits beyond a reviewed head, or stage named paths (deletions included; see also nen stage).",
+  subcommands: ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead", "stage", "merge"],
+  summary: "Classify the working copy, squash it, catch it up, publish it, list the worktrees, swap one into core, keep one at a fixed path, compute whether efforts overlap, count the commits beyond a reviewed head, stage named paths, or merge a local branch into an integration branch.",
   usage: USAGE,
   flags: {
-    values: ["base", "onto", "message-file", "strategy", "remote", "name", "plan", "efforts", "always-overlaps", "declared", "of", "head", "pr", "trailer"],
-    booleans: ["dry-run", "abort", "set-upstream", "take", "return", "status", "run"],
+    values: ["base", "onto", "message-file", "strategy", "remote", "name", "plan", "efforts", "always-overlaps", "declared", "of", "head", "pr", "trailer", "into", "from"],
+    booleans: ["dry-run", "abort", "set-upstream", "take", "return", "status", "run", "allow-main"],
     lists: ["copy-from-core"],
   },
   run(context: CommandContext): number {
-    const subcommand = requireSubcommand("wc", context.args, ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead", "stage"]);
+    const subcommand = requireSubcommand("wc", context.args, ["classify", "squash", "catch-up", "publish", "worktrees", "swap", "worktree", "prune", "overlap", "ahead", "stage", "merge"]);
     if (subcommand !== "worktree" && context.args.values["pr"] !== undefined) {
       throw new VerbUsageError("--pr is only read by wc worktree.");
     }
@@ -1254,6 +1272,10 @@ export const wcCommand: Command = {
         throw new VerbUsageError(`--copy-from-core is not read by 'wc ${subcommand}'; only 'wc worktree' takes it. A flag accepted and ignored is worse than one refused.`);
       }
     }
+    if (subcommand !== "merge" && (context.args.values["into"] !== undefined || context.args.values["from"] !== undefined || context.args.booleans.has("allow-main"))) {
+      throw new VerbUsageError("--into, --from and --allow-main are only read by wc merge.");
+    }
+    if (subcommand === "merge") return runMerge(context);
     if (subcommand === "squash") return squash(context);
     if (subcommand === "catch-up") return doCatchUp(context);
     if (subcommand === "publish") return doPublish(context);

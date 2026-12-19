@@ -684,6 +684,12 @@ export interface Workflow {
    * rule apply to when the contract declares none. Null when undeclared.
    */
   readonly canon?: CanonPolicy | null;
+  /**
+   * `lifecycle` -- which delivery loop this repository runs. Default
+   * `production` when the block or `mode` is omitted, so an older file is
+   * unchanged. See LifecyclePolicy.
+   */
+  readonly lifecycle: LifecyclePolicy;
   /** The document exactly as the file states it, every key preserved. */
   readonly raw: Readonly<Record<string, unknown>>;
 }
@@ -697,6 +703,25 @@ export interface CanonLintPolicy {
 
 export interface CanonPolicy {
   readonly lint: CanonLintPolicy | null;
+  readonly raw: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * `lifecycle.mode` -- which delivery loop this repository runs.
+ *
+ * CLOSED. An omitted block, or an omitted `mode`, is `production`: the formal
+ * PR / review / CI process every existing repository already runs, so a file
+ * written before this key existed keeps its meaning. The two faster modes
+ * (`mvp-vibe`, `mvp-local`) are opt-in.
+ */
+export const LIFECYCLE_MODES = ["mvp-vibe", "mvp-local", "production"] as const;
+export type LifecycleMode = (typeof LIFECYCLE_MODES)[number];
+export const DEFAULT_LIFECYCLE_MODE: LifecycleMode = "production";
+
+export interface LifecyclePolicy {
+  readonly mode: LifecycleMode;
+  /** True when the file stated `lifecycle.mode`; false when the default filled it. */
+  readonly declared: boolean;
   readonly raw: Readonly<Record<string, unknown>>;
 }
 
@@ -797,6 +822,7 @@ export function defaultWorkflow(): Workflow {
     idle: null,
     spec: defaultSpecPolicy(),
     alwaysOverlaps: [],
+    lifecycle: { mode: DEFAULT_LIFECYCLE_MODE, declared: false, raw: empty },
     raw: empty,
   };
 }
@@ -828,6 +854,7 @@ const ROOT_KEYS: readonly string[] = [
   "spec",
   "alwaysOverlaps",
   "canon",
+  "lifecycle",
 ];
 
 const BRANCH_KEYS: readonly string[] = ["template", "base"];
@@ -2543,7 +2570,7 @@ function parseCi(path: string, value: unknown): CiPolicy | null {
 export function parseWorkflow(path: string, value: unknown): Workflow {
   const raw = requireRecord(path, "(root)", value);
   checkNenSchema(path, raw["$schema"], "nen.workflow/v1");
-  refuseNearMissKey(path, "", raw, ROOT_KEYS, "A workflow's twenty-three blocks are");
+  refuseNearMissKey(path, "", raw, ROOT_KEYS, "A workflow's twenty-four blocks are");
   const monitor = parseMonitor(path, raw["monitor"]);
   const idle = parseIdle(path, raw["idle"]);
   // ONE RULE, ONE VALUE: a repository that states the slot rule under both
@@ -2578,8 +2605,33 @@ export function parseWorkflow(path: string, value: unknown): Workflow {
     spec: parseSpecPolicy(path, raw["spec"]),
     alwaysOverlaps: parseAlwaysOverlaps(path, raw["alwaysOverlaps"]),
     canon: parseCanonPolicy(path, raw["canon"]),
+    lifecycle: parseLifecycle(path, raw["lifecycle"]),
     raw,
   };
+}
+
+/**
+ * `lifecycle` -- optional block; omitted `mode` is `production`.
+ *
+ * A near-miss (`lifecyle`, `modes`) is refused by pointer. An unknown mode
+ * string is refused naming the closed set. `$` keys are metadata and ignored.
+ */
+function parseLifecycle(path: string, value: unknown): LifecyclePolicy {
+  const empty: Readonly<Record<string, unknown>> = {};
+  if (value === undefined || value === null) {
+    return { mode: DEFAULT_LIFECYCLE_MODE, declared: false, raw: empty };
+  }
+  const raw = block(path, "lifecycle", value, LIFECYCLE_KEYS, "A lifecycle policy's one key is");
+  if (raw["mode"] === undefined || raw["mode"] === null) {
+    return { mode: DEFAULT_LIFECYCLE_MODE, declared: false, raw };
+  }
+  return { mode: requireEnum(path, "lifecycle.mode", raw["mode"], LIFECYCLE_MODES), declared: true, raw };
+}
+
+/** The `nen/workflow.json#lifecycle` row `nen schema check` prints. */
+export function describeLifecycle(workflow: Workflow): string {
+  const { mode, declared } = workflow.lifecycle;
+  return declared ? `mode ${mode}` : `mode ${mode} (default)`;
 }
 
 /**
@@ -2682,6 +2734,7 @@ function parseSpecPolicy(path: string, value: unknown): SpecPolicy {
   };
 }
 
+const LIFECYCLE_KEYS: readonly string[] = ["mode"];
 const CANON_KEYS: readonly string[] = ["lint"];
 const CANON_LINT_KEYS: readonly string[] = ["rules", "baseline", "skillPaths"];
 
