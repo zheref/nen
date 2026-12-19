@@ -75,6 +75,7 @@ import { wakeCommand } from "../wake/command.js";
 import { warmupCommand } from "../warmup/command.js";
 import { watchCommand } from "../watch/command.js";
 import { wcCommand } from "../wc/command.js";
+import { zedCommand } from "../zed/command.js";
 
 export const COMMANDS: readonly Command[] = [
   auditCommand,
@@ -127,6 +128,7 @@ export const COMMANDS: readonly Command[] = [
   warmupCommand,
   watchCommand,
   wcCommand,
+  zedCommand,
 ];
 
 export function findCommand(name: string): Command | undefined {

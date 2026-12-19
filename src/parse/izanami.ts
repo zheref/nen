@@ -1648,6 +1648,11 @@ export const NEN_VERB_TABLE: Readonly<Record<string, NenFamilyEntry>> = {
       ahead: RO("counts the commits and diff stat beyond a named reviewed head over local git reads; fetches and writes nothing"),
     },
   },
+  zed: {
+    subcommands: {
+      worktree: DRY("opens a worktree in Zed unless --dry-run is given, which reads --debug-state and prints the commands"),
+    },
+  },
 };
 
 // The three commands ../index.ts answers BEFORE the registry (its own header

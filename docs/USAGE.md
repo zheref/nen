@@ -11,8 +11,8 @@ binary](#getting-the-binary)), or as `bun src/index.ts` from a checkout of this
 repository — the two are the same program, and every example below is written
 with the `nen` spelling. This document covers the binary this repository
 builds — `nen --version` names it, and [CHANGELOG.md](../CHANGELOG.md) says
-what each version changed: 52 command
-families, 196 verbs, every flag checked against that binary.
+what each version changed: 53 command
+families, 197 verbs, every flag checked against that binary.
 
 ## Conventions
 
@@ -256,7 +256,7 @@ including every refusal reason. The raw NUL-delimited stream
 > in its own section below and held there by `src/cli/json-shape.test.ts`.
 
 The list records the current Nen writer contracts and bundled file schemas.
-It covers **133 shapes** and **133 ids**. `nen.shu.<verb>/v1` stands for the
+It covers **134 shapes** and **134 ids**. `nen.shu.<verb>/v1` stands for the
 per-verb contract `nen.shu.${verb}/v1`.
 
 Nen 1.x reads older Nen-written state without changing it on disk. When an
@@ -371,6 +371,7 @@ command family and is not always one (including file schemas).
 - **`tests`** — `nen.tests.map/v1`
 - **`usage`** — `nen.usage.ledger/v1`
 - **`wc`** — `nen.wc.catch-up/v1` · `nen.wc.prune/v1` · `nen.wc.publish/v1` · `nen.wc.squash/v1` · `nen.wc.stage/v1` · `nen.wc.swap.state/v1` · `nen.wc.swap/v1` · `nen.wc.worktree.copies/v1` · `nen.wc.worktree/v1` · `nen.wc.worktrees/v1`
+- **`zed`** — `nen.zed.worktree/v1`
 - **`workflow`** — `nen.workflow/v1`
 - **`tool`** — `nen.tool.install/v1`
 <!-- contract-ids:end -->
@@ -565,6 +566,7 @@ verb does by default:
 | [`shu tools`](#nen-shu-tools) | yes — nen writes nothing, but see the note | `--install` | the **only verb in this CLI whose blast radius is the developer's machine**, and the only row with three izanami answers rather than two. The bare check form spawns the version probes the *target repository* declares, so it classifies **`unknown`** — refused, and honestly labelled "not provably a read" rather than mislabelled "writes"; `--install` classifies **mutating**; and `--dry-run` classifies **read-only**, because that form spawns nothing at all, probes included. `--install --dry-run` is refused anyway: the write flag is decisive, because a read-only claim that hinges on one adjacent token still being present is exactly what the write-flag rule exists for |
 | [`stop`](#nen-stop) | **yes** | `--mark` | The bare banner and table only render. `--mark` writes the attention markers. `--prompt-shown` records a durable prompt receipt. `--sixth-stop-from` and `--repair-hold` write sixth-stop evidence. The read-only watch classifier refuses these write forms. |
 | [`stop answer`](#nen-stop-answer) | no | `--dry-run` | reserves an id and creates one record under the git common directory; the dry form still runs `git rev-parse --git-common-dir` and reads the question and typed files, prints the record and the next free id, and writes nothing. `answer show` writes nothing and refuses `--dry-run`. A `stop` subcommand typed after a flag (`nen stop --gate G5 answer ...`) classifies **unknown** in izanami's table, never as the family-wide `--mark` row |
+| [`zed worktree`](#nen-zed-worktree) | no | `--dry-run` | still reads `zed --debug-state` so the preview names attach vs open, then prints the Zed/osascript commands as `would run:` and focuses or opens nothing |
 | [`shu warmup`](#nen-shu-warmup) | no | `--dry-run` | **the only verb in the `shu` family that mutates git state.** `--dry-run` prints every git command *and* every delegated toolchain command, in order, and runs **none** of them — not even the fetch. Unlike the ten rows above, that form still classifies **mutating** in izanami's table, dry run included: nobody watches a warm-up, so the fail-closed answer costs nothing. `--discard` is its *other* dangerous flag, and it is the destructive one: without it a dirty tree is refused at exit 2 with every path listed, and with it the tree is reset and cleaned (`git reset --hard`, then `git clean -fd`) and then **read again**, refusing at 2 if anything survived — but **never** `git clean -x` and never a second `-f`, because an ignored file is the developer's own cache and a nested repository is not this verb's to delete |
 
 "Still reads GitHub" matters in CI: a dry run of those five needs a token even
@@ -1128,7 +1130,7 @@ job that already has one `nen` and wants a pinned second one.
 
 [Goal freeze](#nen-goal-freeze) captures a session scope; [goal check](#nen-goal-check) evaluates it.
 
-All 196 verbs, grouped as the README groups them. **Reads** is what a
+All 197 verbs, grouped as the README groups them. **Reads** is what a
 verb actually opens — a taxonomy file under `--repo`, a caller-supplied
 file, `git`, or GitHub through `gh`; it is the fastest way to tell which
 verbs need a token and which run offline. Every verb accepts the global
@@ -1172,6 +1174,7 @@ verbs need a token and which run offline. Every verb accepts the global
 | [`wc`](#family-wc) | [`nen wc overlap`](#nen-wc-overlap) | file disjointness of parallel efforts, computed: each effort's merge-base diff against `--base` (default `origin/<branch.base>`), plus an always-overlapping list counted as every effort's; verdict `disjoint` / `stack(<order>)` (git's chain when the branches chain, else the `--efforts` order) / `unknown`; `--declared` paths stand in before authoring | git (diff --name-only -z `<base>...<effort>`, merge-base --is-ancestor), nen/workflow.json under --repo (alwaysOverlaps; branch.base without --base), the `--declared` file | yes |
 | [`wc`](#family-wc) | [`nen wc stage`](#nen-wc-stage) | stage literal paths including deletions; absent untracked paths skipped, gitignored paths refused; verdict `staged` (exit 0) / `nothing-to-stage` (exit 3) | git index and named paths, git check-ignore | yes |
 | [`wc`](#family-wc) | [`nen wc ahead`](#nen-wc-ahead) | the commits and diff stat beyond a NAMED reviewed head, read from the clone with no fetch; verdict `ahead <n>` (exit 0) / `even` (exit 3) / `diverged` -- the reviewed head is not an ancestor, never a count (exit 1) / `unreadable` -- a ref the clone does not hold, never zero (exit 2) | git (rev-parse --verify `<ref>^{commit}`, merge-base --is-ancestor, rev-list --count `<of>..<head>`, diff --numstat -z --no-renames `<of> <head>`) | yes |
+| [`zed`](#family-zed) | [`nen zed worktree`](#nen-zed-worktree) | open a git worktree in the Zed window that already holds its core checkout, or a new multi-root workspace when none does | Zed CLI (`--debug-state`, then `-a` / `-e` or a multi-root open), optional macOS AppleScript focus | yes |
 | [`stage`](#family-stage) | [`nen stage triage`](#nen-stage-triage) | flag secret-shaped, binary, out-of-scope and unmentioned-deletion files before staging; report git-ignored paths separately, never counted toward the exit code; `--range <base>..<head>` triages a committed range instead of the working copy — names and blob sizes over every change any commit made (`in-history` for a finding not in the net change), deletions and mentions over the net diff from the merge base — an unresolved, malformed or unrelated range exit 2 and never a fall back | git status --porcelain; with --range: git rev-parse, merge-base, rev-list --count, log --raw, diff --raw, cat-file --batch-check | yes |
 | [`stage`](#family-stage) | [`nen stage list`](#nen-stage-list) | the exact add list — every modified, added, renamed, deleted and untracked path triage called clean, minus flagged and git-ignored ones, each exclusion named with its reasons, unmerged paths, embedded repositories and undecodable names held off with the list withheld, a worktree rename's original included; `--repo` must be the top; newline (C-quoted where needed) or `--nul` form to feed `git add --pathspec-from-file=-` verbatim, withheld on a flag (exit 1), exit 3 when empty | git status --porcelain | yes |
 | [`stage`](#family-stage) | [`nen stage check`](#nen-stage-check) | `--exclusive`: exit 1 when an issue (or any of `--issues`) carries two stage-family labels at once, the family read from `nen/labels.json` (`<namespace>:stage/<leaf>`), exit 2 when it declares none; names both, picks neither | nen/labels.json under --repo, github (gh issue view --json labels) | yes |
@@ -6445,6 +6448,54 @@ base: origin/integration/sdd-plan-2026-10-22
   shared src/loop/command.ts: origin/opus/kurapika/sdd-n8-schema-keys, origin/opus/kurapika/sdd-n1-loop-ledger
 ```
 (exit 1; a real run against this repository's own two open SDD sub-PR branches, re-rendered in this build's shape)
+
+<a id="family-zed"></a>
+
+**`nen zed`**
+
+Opens a git worktree in Zed inside the project window that already holds its
+core checkout, so a review does not land in whichever Zed window happens to
+be focused.
+
+### `nen zed worktree`
+
+Resolves the Zed CLI (`--zed-bin`, else `NEN_ZED_BIN`, else `zed` on `PATH`,
+else on macOS `/Applications/Zed.app/Contents/MacOS/cli`), canonicalises
+`<core-checkout>` and `<worktree>` to real paths, and reads `zed --debug-state`.
+When a window already holds the core checkout, that window is focused on
+macOS and `zed -a <worktree> [files...]` attaches the worktree. When none
+does, `zed <core-checkout> <worktree> [files...]` opens a new multi-root
+workspace. Optional `files...` may use Zed's `path:line:column` specs.
+
+**Usage**
+
+```text
+nen zed worktree <core-checkout> <worktree> [files...] [--zed-bin <path>] [--dry-run] [--json]
+```
+
+**Arguments**
+
+| Flag | Required | Meaning | Notes |
+|---|---|---|---|
+| `<core-checkout>` | yes | The project's core checkout. | Must exist; resolved with realpath. |
+| `<worktree>` | yes | The git worktree to open. | Must exist; resolved with realpath. |
+| `[files...]` | no | Paths to open, including `path:line:column`. | Passed through to the Zed CLI. |
+| `--zed-bin <path>` | no | Explicit Zed CLI. | Also `NEN_ZED_BIN`. A missing override is exit 2. |
+| `--dry-run` | no | Print the planned commands. | Still reads `--debug-state`; does not focus or open. |
+| `--json` | no | `nen.zed.worktree/v1` | top-level keys: `contract`, `zedBin`, `zedBinSource`, `core`, `worktree`, `files`, `action`, `dryRun`, `matchedWindow`, `commands`, `notes`. |
+
+**Output and exit codes** — human rendering names the action (`attach` or
+`open`), the canonical paths, and each Zed/osascript command. `--json` prints
+the full `nen.zed.worktree/v1` object with those top-level keys. Exit 0 on
+success; exit 2 when the CLI or either directory is missing, or the
+invocation is otherwise a usage error; exit 1 when the Zed CLI starts and
+then fails.
+
+**Example**
+
+```bash
+nen zed worktree /Users/me/src/nen /Users/me/src/nen/.nen/worktrees/review src/index.ts:12:1
+```
 
 <a id="family-stage"></a>
 
